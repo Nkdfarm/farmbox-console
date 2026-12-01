@@ -3112,6 +3112,14 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .rep-ops ul { margin: 4px 0 0; padding-left: 16px; max-height: 140px; overflow-y: auto; }
 .rep-ops li.bad { color: var(--error); }
 .rep-in .rep-note { flex: 1 1 auto; min-height: 60px; }
+/* Dev reports (0298) */
+.dev-chips { margin: 0 0 var(--space-3); }
+.dev-what .fbk-tags { margin-top: 2px; }
+.dev-drawer footer { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+.dev-drawer footer .row { align-items: center; gap: var(--space-2); }
+.dev-plan { white-space: pre-wrap; font: inherit; font-size: var(--text-sm); margin: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.dev-shot img { max-width: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.dev-reply { width: 100%; }
 
 /* AI build mode P6 (0288): a step's reason and what was not checked; FarmNet › Irrigation's Valves and bays, EC and pH per crop */
 .ai-step { flex-wrap: wrap; }

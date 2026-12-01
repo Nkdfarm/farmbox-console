@@ -184,6 +184,7 @@ async function live(path, opts) {
 // says "needs a connection" offline, rather than a write replaying an old "ok".
 const READ_RPCS = new Set([
   'trap_map', 'trap_spot', 'zone_health', 'zone_opinions', 'crop_calendar', 'crop_detail', 'crop_library', 'crop_map', 'crop_timeline', 'orders', 'dashboard',
+  'dev_reports', 'dev_report',   // Dev reports (0298): reads, kept like the others; decide_report is not one
   'family_tree', 'farm_market', 'farm_models', 'farm_network', 'harvest_overview',
   'issues', 'ipm', 'labour_week', 'maintenance', 'market_trends', 'people', 'team_setup', 'price_table', 'procedure',
   'procedures', 'purchasing', 'seedling_orders', 'reports', 'system_catalog', 'integration_status', 'task_families',

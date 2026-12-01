@@ -16,6 +16,7 @@ import { renderPrices } from './prices.js';
 import { renderReports, reportRange } from './reports.js';
 import { renderNetwork } from './network.js';
 import { renderRoadmapBoard, renderRoadmapQuestions } from './roadmap.js';
+import { renderDevReports } from './dev-reports.js';
 import { renderPresentations } from './presentations.js';
 import { renderIssues } from './issues.js';
 import { renderOperations } from './operations.js';
@@ -131,6 +132,8 @@ const SECTIONS = {
 };
 // Roadmap › Presentations (0294): the decks made in Claude Slides, played full screen with their click steps
 SECTIONS.roadmap.tabs.push(['presentations', 'Presentations', renderPresentations]);
+// Dev reports (0298, owner 2 Dec 2026): the reports sent from Naked Heart, for the franchisor and each farm's admins
+SECTIONS.dev = { title: 'Dev reports', tabs: [['reports', 'Reports', renderDevReports]] };
 // Tabs only some people may open (0092): People is for the unit's Admin and Farm manager,
 // the franchisee's admin and the franchisor. The database asks the same question
 // (app.may_manage_people), so hiding the tab is a courtesy, not the lock.
@@ -464,10 +467,15 @@ async function loadFarms() {
   // so the rail shows that page to whoever has more than one to choose from
   paintUnitsLink();
 }
+// Dev reports (0298): whoever manages the people of a farm (app.may_manage_people) — the database decides which reports
+const mayDev = () => myRoles.some(r => r.role === 'franchisor_admin' || (r.role === 'franchisee_admin' && r.org_id)
+  || ((r.role === 'farm_admin' || r.role === 'farm_manager') && r.farm_id));
 function paintUnitsLink() {
   const show = choices.length > 1 || myRoles.some(r => r.role === 'franchisor_admin');
-  $('unitsLink').hidden = !show; $('franchisorSep').hidden = !show;
+  $('unitsLink').hidden = !show;
   $('roadmapLink').hidden = !myRoles.some(r => r.role === 'franchisor_admin');   // the franchisor's alone
+  $('devLink').hidden = !mayDev();
+  $('franchisorSep').hidden = !show && !mayDev();
 }
 
 // What am I here? Franchisor first — it outranks anything farm-level.
@@ -630,6 +638,7 @@ function currentRoute() {
   if (!SECTIONS[sec]) { sec = 'dashboard'; tab = ''; }
   // the roadmap is the franchisor's alone (the database refuses anybody else too): a link to it lands on the dashboard
   if (sec === 'roadmap' && !myRoles.some(r => r.role === 'franchisor_admin')) { sec = 'dashboard'; tab = ''; }
+  if (sec === 'dev' && !mayDev()) { sec = 'dashboard'; tab = ''; }
   const tabs = tabsOf(sec);
   const t = tabs.find(x => x[0] === tab) || tabs[0];
   return { sec, tab: t };

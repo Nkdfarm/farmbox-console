@@ -62,15 +62,17 @@ export async function openReport({ origin = 'manual', kind = 'bug', failure = nu
           shot: null, shotUrl: null, ops: [], facts: screenFacts(), request: host.lastQuestion?.() || '', busy: 'capture', big: false };
   const mine = rep;
   // the screen is pictured as it is, before the lock dims it and the band changes (a second or two)
-  // a build waiting for review is dimmed by its own lock: shown undimmed for the picture (pointer and keys stay locked)
+  // locked at once, but undimmed while the screen is pictured (a full page takes several seconds): what is drawn is the
+  // screen as it was; a build waiting for review is shown undimmed too (body.rep-capturing)
   document.body.classList.add('rep-capturing');
+  lock(true);
+  toast('Taking a picture of the screen for the report…', '');
   let shot, ops;
   try { [shot, ops] = await Promise.all([screenshot(), lastOperations(farm.id)]); }
   finally { document.body.classList.remove('rep-capturing'); }
   if (rep !== mine) return;
   rep.shot = shot; rep.ops = ops; rep.busy = '';
   if (shot) rep.shotUrl = URL.createObjectURL(shot);
-  lock(true);
   host.open();
   mount();
 }

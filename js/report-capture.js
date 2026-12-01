@@ -12,7 +12,7 @@ import { VERSION } from './update.js';
 import { compactOps, OPS_N } from './report-rules.js';
 
 const LIB = 'https://cdn.jsdelivr.net/npm/modern-screenshot@4.7.0/+esm';
-const SHOT_MS = 8000;
+const SHOT_MS = 20000;              // a full dashboard takes 5 to 7 s to draw (live, 2 Dec 2026), the library's first load more
 const MAX_W = 1600;                   // the picture is at most this wide (a 4K screen is drawn at less than its size)
 const timed = (p, ms) => Promise.race([p, new Promise((_, bad) => setTimeout(() => bad(new Error('no picture in time')), ms))]);
 
@@ -23,9 +23,9 @@ export async function screenshot() {
     const w = innerWidth, h = innerHeight;
     const blob = await timed(m.domToBlob(document.body, {
       width: w, height: h, scale: Math.min(1, MAX_W / w), type: 'image/jpeg', quality: 0.72, backgroundColor: getComputedStyle(document.body).backgroundColor || '#111',
-      // a frame of another site cannot be drawn; a hidden file input or a script draws nothing
-      filter: n => !(n instanceof HTMLIFrameElement) && !(n instanceof HTMLScriptElement),
-      timeout: 4000,
+      // a frame of another site cannot be drawn; a script draws nothing; the notices ("Taking a picture…") stay out
+      filter: n => !(n instanceof HTMLIFrameElement) && !(n instanceof HTMLScriptElement) && !n.classList?.contains('toast'),
+      font: false, timeout: 3000,
     }), SHOT_MS);
     return blob && blob.size ? blob : null;
   } catch (e) {
@@ -38,7 +38,7 @@ export async function screenshot() {
 export async function lastOperations(farmId) {
   if (!farmId) return [];
   try {
-    const d = await timed(rpc('operations', { p_farm: farmId, p_limit: OPS_N }, { quiet: true }), SHOT_MS);
+    const d = await timed(rpc('operations', { p_farm: farmId, p_limit: OPS_N }, { quiet: true }), 8000);
     return compactOps(d?.ops || []);
   } catch { return []; }
 }

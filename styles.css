@@ -3094,9 +3094,9 @@ body.ai-reporting #aiTray, body.ai-reporting .drawer:not([data-emergency]), body
 body.ai-reporting .rail, body.ai-reporting #page, body.ai-reporting #head > :not(#aiBand), body.ai-reporting #aiTray,
 body.ai-reporting .drawer:not([data-emergency]) { filter: saturate(0.4) opacity(0.6); }
 body.ai-locked.ai-reporting #head > #aiBand { pointer-events: auto; user-select: auto; filter: none; }   /* above the build's lock */
-body.ai-reporting #aiBand { box-shadow: inset 0 0 0 2px var(--accent); }
+body.ai-reporting:not(.rep-capturing) #aiBand { box-shadow: inset 0 0 0 2px var(--accent); }
 .ai-report-chip { border-style: dashed; }
-body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *, body.rep-capturing .drawer { filter: none !important; }   /* the picture, undimmed */
+body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *, body.rep-capturing .drawer, body.rep-capturing #aiTray { filter: none !important; }   /* the picture, undimmed */
 .rep-head .rep-origin { color: var(--text-faint); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rep-fail { padding: 8px 10px; border-radius: var(--radius-sm); font-size: var(--text-sm); border-left: 3px solid var(--error);
   background: color-mix(in srgb, var(--error) 10%, transparent); }

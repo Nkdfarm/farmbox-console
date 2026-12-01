@@ -38,7 +38,8 @@ export async function screenshot() {
 export async function lastOperations(farmId) {
   if (!farmId) return [];
   try {
-    const d = await timed(rpc('operations', { p_farm: farmId, p_limit: OPS_N }, { quiet: true }), 8000);
+    // read while the picture is drawn, which keeps the page busy: the same 20 s (8 s gave none on the live dashboard)
+    const d = await timed(rpc('operations', { p_farm: farmId, p_limit: OPS_N }, { quiet: true }), SHOT_MS);
     return compactOps(d?.ops || []);
   } catch { return []; }
 }

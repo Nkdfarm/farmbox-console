@@ -1,5 +1,5 @@
 {
-  "version": "0.29.01",
+  "version": "0.29.02",
   "released": "2026-12-02",
-  "note": "Reports keep their picture of the screen"
+  "note": "Reports keep the last operations"
 }

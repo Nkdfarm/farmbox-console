@@ -585,7 +585,7 @@ function version() {
 
 // ── version log ────────────────────────────────────────────────────────────
 // Every release of the console, newest first (release_note, migration 0048;
-// mirrored in the Notion twin's Version Log). Numbers were pulled back to
+// copied to the Notion twin's Version Log until 26 Nov 2026). Numbers were pulled back to
 // 0.7.x on 18 Sept 2026; the number a release had before is shown beside it.
 function versionLog() {
   const list = el('div', 'set-list');

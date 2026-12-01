@@ -78,7 +78,17 @@ export async function highlight(node) {
 // ── the lock ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const EMERGENCY_CMDS = () => listCommands().filter(c => c.emergency).map(c => `[data-cmd="${c.name}"]`);
 const EMERGENCY = () => [...EMERGENCY_CMDS(), '[data-emergency]'];
-const allowed = node => !!node?.closest?.('#aiBuildBand, #aiTray, ' + EMERGENCY().join(', '));
+export const emergencySelectors = EMERGENCY;   // the report's lock leaves the same controls free (report-ui.js)
+// while a report is open (report-ui.js, body.ai-reporting) the assistant band holds it, and it is the one thing to use
+const allowed = node => !!node?.closest?.('#aiBuildBand, #aiTray, ' + (document.body.classList.contains('ai-reporting') ? '#aiBand, ' : '') + EMERGENCY().join(', '));
+
+// ── a failed build (reports, 0297): told once per build to whoever listens (report-ui.js), which decides with
+// report-rules.js whether it is reported — never for a connection failure, never for the person's own Stop or Discard
+let failureListener = null;
+export function onBuildFailure(cb) { failureListener = cb; }
+function tellFailure(f, plan) {
+  try { failureListener?.({ failure: f, plan }); } catch (e) { console.warn('ai-build: the report listener failed', e); }
+}
 function onKey(e) {
   if (!current) return;
   current.build.touch();
@@ -91,7 +101,9 @@ function onFocus(e) {
 const onPointer = () => current?.build.touch();
 function lock(on) {
   document.body.classList.toggle('ai-locked', on);
-  document.querySelectorAll('.rail, #page, #head > :not(#aiBuildBand)').forEach(n => { if (on) n.setAttribute('aria-disabled', 'true'); else n.removeAttribute('aria-disabled'); });
+  // a report still open (report-ui.js) keeps the page disabled when the build's lock ends under it
+  const kept = n => document.body.classList.contains('ai-reporting') && n.matches('.rail, #page');
+  document.querySelectorAll('.rail, #page, #head > :not(#aiBuildBand)').forEach(n => { if (on) n.setAttribute('aria-disabled', 'true'); else if (!kept(n)) n.removeAttribute('aria-disabled'); });
   if (on && !styleEl) {
     styleEl = el('style');
     // #shell: above the specificity of the lock's own rules (#page > *), so an emergency control stays live inside the page
@@ -256,6 +268,10 @@ function paint(s) {
   if (!current) return;
   // the plan counts as built from its first staged draft (a build refused by the cap or a switch can be tried again)
   if (s.staged && !current.staged) { current.staged = true; try { current.ctx.onStaged?.(); } catch (e) { console.warn(e); } }
+  // a failure is told after this paint (the screen then shows it: the tray's notice, or the toast once ended)
+  // once per failure: a staging stop that left drafts, then a Validate failure of the same build, are two
+  const failed = s.failure && s.failure !== current.told ? s.failure : null;
+  if (failed) { current.told = failed; current.failed = true; const plan = current.plan; setTimeout(() => tellFailure(failed, plan), 60); }
   const on = s.locked;
   document.body.classList.toggle('ai-building', on);
   lock(on);
@@ -346,7 +362,7 @@ async function begin(plan, ctx, farm, release) {
   };
   if (current) return null;   // only this function sets it, behind `starting`
   if (startGone) { toast('The build did not start: the FarmBox or the person changed meanwhile', 'bad'); return null; }
-  current = { ctx, open: null, build: null, release, staged: false };
+  current = { ctx, open: null, build: null, release, staged: false, plan, failed: false };
   current.build = createBuild(plan, {
     farm, farmFor, navigate, locate, highlight, fix, mayBuild, budget, run: runCommand,
     newId: () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16))),
@@ -360,6 +376,10 @@ async function begin(plan, ctx, farm, release) {
   return { started: current.build.start().catch(e => {
     // never left locked: whatever went wrong, the build is ended and the screen given back
     toast('The build stopped: ' + (e?.message || e), 'bad');
+    if (!mine.failed) {
+      mine.failed = true;
+      tellFailure({ at: 'crash', step: null, command: null, summary: null, error: String(e?.message || e), status: typeof e?.status === 'number' ? e.status : null, timeout: false }, plan);
+    }
     if (current === mine) { try { mine.build.discard(); } catch { /* none */ } close(); }
     return null;
   }) };

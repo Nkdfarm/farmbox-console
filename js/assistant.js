@@ -35,6 +35,7 @@ import { createMic, readAllOn } from './assistant-local.js';
 import { SHAPE_CHIPS, splitShape, answerLines, planLines, cardsAfter, cardsLine, planPagesLine, effortBadge, STEP_MARK } from './assistant-shape.js';
 import { runCommand, getCommand } from './registry.js';
 import { startBuild, abandonBuild, building } from './ai-build-ui.js';
+import { initReports, openReport, reportHeard, closeReport } from './report-ui.js';
 
 // the changes a card may carry — the same list the function accepts
 const ALLOWED = new Set(['plan_position', 'plan_succession', 'steady_apply', 'move_batch', 'resize_batch', 'change_batch_crop',
@@ -62,6 +63,7 @@ const KEEP_DAYS = 30;   // a page's conversation not opened for this long is dro
 
 let ctx = null;              // { farm(), refresh() } from app.js
 let band, grip, list, input, sendBtn, checkBtn, fileIn, busyRow, peek, ctxRow, titleEl, ageEl, mic, buildRow;
+let outEl, innEl;               // the band's two halves, put back when a report (report-ui.js) gives the band back
 let ctxOff = { page: false, units: false };   // the chips the person dropped for the next question
 let shapePick = null, shapeRow;   // the shape ticked for the next question (null = auto); it goes back to auto once sent
 const convos = new Map();    // person | farm id → { messages (as the function returned them), view, notes, chatId, at, fresh, stamp }
@@ -730,7 +732,13 @@ function shapeChips() {
   };
   follow.onclick = () => { followPage = !followPage; paintFollow(); };
   paintFollow();
-  row.append(el('div', 'spacer'), follow);
+  // "Report" (0297, owner 1 Dec 2026): a problem or an idea, written up by the AI with a picture of the screen and the last
+  // operations, checked by the person before it is sent; a failed build opens the same by itself (report-ui.js)
+  const report = el('button', 'ai-shape ai-report-chip', 'Report');
+  report.type = 'button';
+  report.title = 'Report a problem or an idea: the AI writes it up with a picture of the screen and the last operations; you check it before it is sent';
+  report.onclick = () => { if (!sending) openReport({ origin: 'manual' }); };
+  row.append(el('div', 'spacer'), report, follow);
   return row;
 }
 
@@ -748,7 +756,8 @@ export function initAssistant(context) {
   const out = el('div', 'ai-out'), inn = el('div', 'ai-in');
   const head = el('div', 'ai-head');
   // the voice: one button in the question box, record by clicks (assistant-local.js)
-  mic = createMic({ ask: t => send(t, { voice: true }) });
+  // while a report is open what is said goes into its note, not to the assistant (report-ui.js)
+  mic = createMic({ ask: t => (reportHeard(t) ? Promise.resolve(null) : send(t, { voice: true })) });
   titleEl = el('b', 'ai-title', 'New chat');
   ageEl = el('span', 'ai-age');
   peek = el('span', 'ai-peek');
@@ -796,6 +805,7 @@ export function initAssistant(context) {
   inn.append(shapeRow, buildRow, input, row, fileIn);
   paintShapes();
   band.replaceChildren(out, inn);
+  outEl = out; innEl = inn;
 
   // the middle mouse button starts and stops the voice from anywhere on the page (not over a link or a field, where it keeps
   // its own job: a new tab, a paste). mousedown is stopped so that Windows does not begin its scroll-by-mouse
@@ -819,6 +829,20 @@ export function initAssistant(context) {
   band.after(grip);
   wireGrip();
   setFrac(0, false);
+
+  initReports({
+    farm: () => ctx.farm(),
+    show: (left, right) => { mic.cancel(); band.replaceChildren(left, right); },
+    restore: () => {
+      mic.cancel();
+      ctxRow.before(mic.button, mic.note);   // the voice button goes back beside the paper clip
+      band.replaceChildren(outEl, innEl);
+      paint();
+    },
+    open: () => { if (frac < 1 / 3) setFrac(1 / 3, false); },
+    lastQuestion: () => [...convo().view].reverse().find(v => v.role === 'user')?.text || '',
+    micInto: row => row.append(mic.button, mic.note),
+  });
 }
 
 // signed in (or another person on this tab): their own height on this screen, their conversation
@@ -837,5 +861,5 @@ export function assistantRouteChanged() {
 // sign-out: nothing of the last person's conversations stays in this tab (0.7.162)
 // the dashboard's "To decide" tile for cards that wait for a manager opens them here
 export function showAssistantWaiting() { mode = 'waiting'; setOpen(true); }
-export function forgetAssistant() { abandonBuild(); mic?.destroy(); mode = 'chat'; convos.clear(); synced.clear(); followPage = true; if (band) { setFrac(0, false); paint(); } }
-export function assistantFarmChanged() { abandonBuild(); mic?.cancel(); mode = 'chat'; if (band) paint(); }
+export function forgetAssistant() { closeReport(); abandonBuild(); mic?.destroy(); mode = 'chat'; convos.clear(); synced.clear(); followPage = true; if (band) { setFrac(0, false); paint(); } }
+export function assistantFarmChanged() { closeReport(); abandonBuild(); mic?.cancel(); mode = 'chat'; if (band) paint(); }

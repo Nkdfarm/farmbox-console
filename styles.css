@@ -3087,6 +3087,31 @@ body.ai-building .toast { z-index: 1004; }
 .ai-tray.min { bottom: auto; }
 .ai-tray.min > :not(.ai-tray-head) { display: none; }
 @media (max-width: 640px) { body.ai-locked #page { padding-bottom: 60vh; } .ai-tray.min { top: auto; bottom: 8px; height: auto; } }
+/* reports (0297, owner 1 Dec 2026): a mode of the band; until it is sent or discarded only the band and the emergency
+   controls are used (body.ai-reporting; report-ui.js keeps the keys and the focus in the band) */
+body.ai-reporting .rail, body.ai-reporting #page > *, body.ai-reporting #head > :not(#aiBand),
+body.ai-reporting #aiTray, body.ai-reporting .drawer:not([data-emergency]), body.ai-reporting .scrim:not([data-emergency]) { pointer-events: none; user-select: none; }
+body.ai-reporting .rail, body.ai-reporting #page, body.ai-reporting #head > :not(#aiBand), body.ai-reporting #aiTray,
+body.ai-reporting .drawer:not([data-emergency]) { filter: saturate(0.4) opacity(0.6); }
+body.ai-locked.ai-reporting #head > #aiBand { pointer-events: auto; user-select: auto; filter: none; }   /* above the build's lock */
+body.ai-reporting #aiBand { box-shadow: inset 0 0 0 2px var(--accent); }
+.ai-report-chip { border-style: dashed; }
+body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *, body.rep-capturing .drawer { filter: none !important; }   /* the picture, undimmed */
+.rep-head .rep-origin { color: var(--text-faint); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rep-fail { padding: 8px 10px; border-radius: var(--radius-sm); font-size: var(--text-sm); border-left: 3px solid var(--error);
+  background: color-mix(in srgb, var(--error) 10%, transparent); }
+.rep-fail.unsure { border-left-color: var(--warning, #d97706); background: color-mix(in srgb, var(--warning, #d97706) 10%, transparent); }
+.rep-draft { display: grid; gap: 6px; }
+.rep-field { display: grid; gap: 2px; font-size: var(--text-xs); color: var(--text-muted); }
+.rep-field .input { font-size: var(--text-sm); color: var(--text); resize: vertical; }
+.rep-att { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.rep-shot { max-height: 90px; max-width: 220px; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: zoom-in; }
+.rep-shot.big { max-height: none; max-width: 100%; cursor: zoom-out; }
+.rep-ops { flex: 1 1 100%; font-size: var(--text-xs); color: var(--text-muted); }
+.rep-ops summary { cursor: pointer; }
+.rep-ops ul { margin: 4px 0 0; padding-left: 16px; max-height: 140px; overflow-y: auto; }
+.rep-ops li.bad { color: var(--error); }
+.rep-in .rep-note { flex: 1 1 auto; min-height: 60px; }
 
 /* AI build mode P6 (0288): a step's reason and what was not checked; FarmNet › Irrigation's Valves and bays, EC and pH per crop */
 .ai-step { flex-wrap: wrap; }

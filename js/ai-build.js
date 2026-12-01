@@ -125,7 +125,10 @@ export function createBuild(plan, deps) {
   const steps = (plan?.steps || []).map((s, i) => ({ ...s, n: i + 1 }));
   const home = deps.farm?.id || null;   // the unit a step without one runs on (step references: the same unit)
   // staged: how many drafts were ever staged (end() empties drafts, not this) — the plan counts as built from the first
-  const st = { phase: 'building', at: 0, total: steps.length, drafts: [], staged: 0, notice: '', stopped: false, result: null, group: null };
+  // failure (reports, 0297): what made the build stop by itself — a step that could not be staged, an exception, a step of
+  // Validate refused or not answered — { at: staging|validate, step, command, summary, error, status (HTTP), timeout };
+  // never the person's Stop or Discard, the cap, the 5 minutes or a sign-out (report-rules.js decides what is reported)
+  const st = { phase: 'building', at: 0, total: steps.length, drafts: [], staged: 0, notice: '', stopped: false, result: null, group: null, failure: null };
   let timer = null, seq = 0;
   const building = () => st.phase === 'building';
   const tell = () => { try { deps.onChange?.(view()); } catch (e) { console.warn('ai-build: onChange failed', e); } };
@@ -213,11 +216,20 @@ export function createBuild(plan, deps) {
         st.at = i + 1; tell();
         const r = await stage(steps[i]);
         if (!building() || r.gone) break;
-        if (r.stop) { st.stopped = true; st.notice = r.stop; break; }
+        if (r.stop) {
+          st.stopped = true; st.notice = r.stop;
+          st.failure = { at: 'staging', step: steps[i].n, command: steps[i].command, summary: steps[i].summary || null, error: r.stop, status: null, timeout: false };
+          break;
+        }
         tell();
       }
     } catch (e) {
-      if (building()) { st.stopped = true; st.notice = `Staging stopped at step ${st.at}: ${e?.message || e}`; }
+      if (building()) {
+        st.stopped = true; st.notice = `Staging stopped at step ${st.at}: ${e?.message || e}`;
+        const s = steps[st.at - 1];
+        st.failure = { at: 'staging', step: st.at || null, command: s?.command || null, summary: s?.summary || null, error: st.notice,
+                       status: typeof e?.status === 'number' ? e.status : null, timeout: false };
+      }
     } finally {
       toReview();
     }
@@ -294,6 +306,8 @@ export function createBuild(plan, deps) {
         d.status = 'applied';
       } catch (e) {
         d.status = e?.timeout ? 'unknown' : 'failed'; d.error = e?.message || String(e); failed = d;
+        st.failure = { at: 'validate', step: d.n, command: d.command, summary: d.summary, error: d.error,
+                       status: typeof e?.status === 'number' ? e.status : null, timeout: !!e?.timeout };
       }
       tell();
     }

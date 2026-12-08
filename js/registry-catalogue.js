@@ -75,7 +75,7 @@ const PROGRAM_CHANGES = {
     starts: { type: 'array', max: 20, label: 'the start slots that change', items: { type: 'object', fields: {
       i: { type: 'int', required: true, min: 0, max: 9, label: 'the slot' },
       st: secs('its start (a cycling program: its window from), after midnight', 0, 86399),
-      et: secs('a cycling program\'s window until, after midnight', 0, 86400),
+      et: secs('a cycling program\'s window until, after midnight — NEVER on a timer program (FarmNet refuses it): a timer start\'s end follows its start, and how long the water runs is each valve\'s stm', 0, 86400),
       ad: { type: 'int', min: 0, max: 200, unit: '%', label: 'run-time adjustment' },
       use: { type: 'boolean', label: 'in use' },
     } } },

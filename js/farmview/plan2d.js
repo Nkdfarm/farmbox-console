@@ -1,0 +1,261 @@
+// Farm view › the plan in 2D (8 Dec 2026): FarmBox1 to scale, front wall at the bottom, the service area on the left.
+// One SVG for what is drawn (walls, bays, pillars, spots, cameras and their view, vents) and one layer of HTML cards on
+// top of it for what is read (the crop of each bay, its scouting, its climate, each tank's level). Everything that
+// is read opens its page: a bay's crop → Grow › Crop planner on that zone, its scouting → Scouting on that zone, a
+// value → FarmNet, a camera → FarmNet › Cameras. Each piece carries data-layer="…" so the page's Layers menu hides it.
+import { el, farmToday, shortDay, toast } from '../ui.js';
+import { cachedRpc, select } from '../api.js';
+import { spots, spotName, BAY_W, BAY_L, CORRIDOR, PILLAR, NBAYS } from '../site/fb1.js';
+
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}, cls) => {
+  const n = document.createElementNS(NS, tag);
+  Object.entries(attrs).forEach(([k, v]) => v != null && n.setAttribute(k, String(v)));
+  if (cls) n.setAttribute('class', cls);
+  return n;
+};
+const title = (n, text) => { const t = document.createElementNS(NS, 'title'); t.textContent = text; n.append(t); return n; };
+// temperature as a hue, as FarmNet › Overview: 12 °C blue … 22 °C green … 32 °C red
+const hueOf = t => Math.max(0, Math.min(210, 210 - (t - 12) * 10.5));
+// a vent's opening: green fully open, orange partly, red closed (owner, 8 Dec 2026)
+const ventTone = p => p == null ? 'none' : p >= 95 ? 'open' : p <= 5 ? 'shut' : 'part';
+const fmt = (n, dp = 0) => n == null ? '—' : Number(n).toFixed(dp);
+
+export function drawPlan(slot, fv) {
+  const { site, X, Y, M, width, planHeight } = fv;
+  const wrap = el('div', 'fv-plan2d');
+  const svg = svgEl('svg', { width, height: planHeight, viewBox: `0 0 ${width} ${planHeight}`, role: 'img', 'aria-label': `${site.name} from above` }, 'fv-svg');
+  const over = el('div', 'fv-over');
+  wrap.append(svg, over);
+  slot.append(wrap);
+  const rect = (s0, d0, s1, d1, cls, attrs = {}) => svgEl('rect', { x: X(s0), y: Y(d1), width: M(s1 - s0), height: M(d1 - d0), ...attrs }, cls);
+  // an HTML card over the plan, its top-left at plan metres (s, d)
+  const place = (node, s, d, w) => { node.style.left = X(s) + 'px'; node.style.top = Y(d) + 'px'; if (w) node.style.width = w + 'px'; over.append(node); return node; };
+  const go = (node, address, layer) => { node.dataset.go = address; if (layer) node.dataset.layer = layer; node.addEventListener('click', e => { e.stopPropagation(); fv.go(node.dataset.go); }); return node; };
+
+  // ── the buildings: the service area, the bays, the front corridor, the pillars
+  const g = svgEl('g', {}, 'fv-base');
+  site.service.forEach(a => {
+    g.append(title(rect(a.s0, a.d0, a.s1, a.d1, 'fv-service'), a.name));
+    g.append(Object.assign(svgEl('text', { x: X((a.s0 + a.s1) / 2), y: Y(a.d1) - 8, 'text-anchor': 'middle' }, 'fv-label'), { textContent: a.name }));
+  });
+  site.things.forEach(t => {
+    const n = t.r ? svgEl('circle', { cx: X(t.s), cy: Y(t.d), r: M(t.r) }, 'fv-thing fv-' + t.kind) : rect(t.s0, t.d0, t.s1, t.d1, 'fv-thing fv-' + t.kind);
+    g.append(title(n, t.name));
+    if (t.kind !== 'db') g.append(Object.assign(svgEl('text', { x: t.r ? X(t.s) : X((t.s0 + t.s1) / 2), y: t.r ? Y(t.d) + 5 : Y((t.d0 + t.d1) / 2) + 5, 'text-anchor': 'middle' }, 'fv-thing-label'), { textContent: t.name }));
+  });
+  const bayRects = new Map();
+  site.bays.forEach(b => {
+    const r = rect(b.s0, b.d0, b.s1, b.d1, 'fv-bay');
+    r.dataset.bay = b.n;
+    bayRects.set(b.n, r);
+    g.append(title(r, `Bay ${b.n} · ${b.kind}`));
+  });
+  // the front corridor (3 m inside the front wall, owner 8 Dec 2026), across all the bays
+  g.append(title(rect(0, 0, NBAYS * BAY_W, CORRIDOR, 'fv-corridor'), `Corridor, ${CORRIDOR} m`));
+  g.append(Object.assign(svgEl('text', { x: X(NBAYS * BAY_W / 2), y: Y(CORRIDOR / 2) + 5, 'text-anchor': 'middle' }, 'fv-corridor-label'), { textContent: `corridor · ${CORRIDOR} m` }));
+  // the pillars: on every bay boundary, every 2 m
+  const pil = svgEl('g', {}, 'fv-pillars');
+  for (let k = 0; k <= NBAYS; k++) for (let d = 0; d <= BAY_L + 0.01; d += PILLAR) {
+    const p = M(0.25);
+    pil.append(svgEl('rect', { x: X(k * BAY_W) - p / 2, y: Y(d) - p / 2, width: p, height: p }));
+  }
+  g.append(pil);
+  // pillar numbers up the left wall of Bay 1, every 5th, and the bay names at the back
+  for (let p = 0; p * PILLAR <= BAY_L; p += 5) g.append(Object.assign(svgEl('text', { x: X(0) - 6, y: Y(p * PILLAR) + 4, 'text-anchor': 'end' }, 'fv-axis'), { textContent: 'P' + p }));
+  site.bays.forEach(b => g.append(Object.assign(svgEl('text', { x: X((b.s0 + b.s1) / 2), y: Y(BAY_L) - 8, 'text-anchor': 'middle' }, 'fv-bay-name'), { textContent: `Bay ${b.n} · ${b.kind}` })));
+  // a scale bar, 10 m
+  const sb = svgEl('g', {}, 'fv-scalebar');
+  sb.append(svgEl('rect', { x: X(-19.6), y: Y(-0.9), width: M(10), height: 4 }), Object.assign(svgEl('text', { x: X(-19.6), y: Y(-0.9) + 18 }), { textContent: '10 m' }));
+  g.append(sb);
+  svg.append(g);
+
+  // ── the spots: a light dot per main row and pillar (row 1…48 across the house, pillar from the front wall)
+  const sg = svgEl('g', {}, 'fv-spots');
+  sg.dataset.layer = 'spots';
+  const r = Math.max(1.6, M(0.11));
+  spots().forEach(p => {
+    const c = svgEl('circle', { cx: X(p.s), cy: Y(p.d), r });
+    c.dataset.spot = spotName(p.row, p.pillar);
+    title(c, `${spotName(p.row, p.pillar)} · Bay ${p.bay}, row ${p.row} of 48, pillar ${p.pillar} (${p.d} m from the front wall)`);
+    sg.append(c);
+  });
+  sg.addEventListener('click', e => {
+    const name = e.target?.dataset?.spot;
+    if (!name) return;
+    e.stopPropagation();
+    sg.querySelector('.is-picked')?.classList.remove('is-picked');
+    e.target.classList.add('is-picked');
+    navigator.clipboard?.writeText(name).catch(() => {});
+    toast(`Spot ${name} — copied`);
+  });
+  svg.append(sg);
+  // row numbers along the front, every row of Bay 1 and the first row of each other bay
+  const rg = svgEl('g', {}, 'fv-axis-rows');
+  rg.dataset.layer = 'spots';
+  for (let row = 1; row <= NBAYS * 6; row++) {
+    if (row > 6 && (row - 1) % 6) continue;
+    const s = (row - 0.5) * (BAY_W / 6);
+    rg.append(Object.assign(svgEl('text', { x: X(s), y: Y(0) + 16, 'text-anchor': 'middle' }, 'fv-axis'), { textContent: 'R' + row }));
+  }
+  svg.append(rg);
+
+  // ── the cameras and what they see
+  const cg = svgEl('g', {}, 'fv-cameras');
+  cg.dataset.layer = 'cameras';
+  site.cameras.forEach(c => {
+    const a = c.aim * Math.PI / 180, half = c.hfov / 2 * Math.PI / 180;
+    const pt = ang => [X(c.s + Math.sin(ang) * c.range), Y(c.d + Math.cos(ang) * c.range)];
+    const steps = 18, pts = [[X(c.s), Y(c.d)]];
+    for (let i = 0; i <= steps; i++) pts.push(pt(a - half + (2 * half * i) / steps));
+    const wedge = svgEl('polygon', { points: pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ') }, 'fv-fov fv-fov-' + c.kind);
+    const dot = svgEl('circle', { cx: X(c.s), cy: Y(c.d), r: 11 }, 'fv-cam fv-cam-' + c.kind);
+    const label = Object.assign(svgEl('text', { x: X(c.s), y: Y(c.d) + 4, 'text-anchor': 'middle' }, 'fv-cam-id'), { textContent: c.id });
+    const one = svgEl('g', {}, 'fv-cam-g');
+    one.append(wedge, dot, label);
+    title(one, `${c.id} (${c.ref}) · ${c.model} · ${c.where} · sees ${c.sees}${c.src ? '' : ' · not connected yet'}`);
+    go(one, '#/farmnet/cameras/' + c.id);
+    cg.append(one);
+  });
+  svg.append(cg);
+
+  // ── the vents, on each bay's ridge line, coloured by their opening (sensors layer)
+  const vg = svgEl('g', {}, 'fv-vents');
+  vg.dataset.layer = 'sensors';
+  svg.append(vg);
+
+  // ── the cards over the plan: one per bay (crop, scouting, climate), one per piece of equipment
+  const bayCards = new Map();
+  site.bays.forEach(b => {
+    const card = el('div', 'fv-bay-card');
+    const crop = go(el('div', 'fv-bc-crop'), '#/grow/planner/' + b.zone, 'crops');
+    crop.append(el('div', 'fv-bc-head', `Bay ${b.n}`), el('div', 'fv-bc-main', '…'), el('div', 'fv-bc-sub', ''));
+    const scout = go(el('div', 'fv-bc-scout'), '#/ipm/scouting/' + b.zone, 'scouting');
+    const clim = go(el('div', 'fv-bc-clim'), '#/farmnet/climate', 'sensors');
+    card.append(crop, scout, clim);
+    place(card, b.s0 + 0.5, BAY_L - 1.6, M(BAY_W - 1));
+    bayCards.set(b.n, { card, crop, scout, clim });
+  });
+  // the equipment: drawn where it stands, and read in a column of cards in FB Tech 1 (the open bay), a dashed line from
+  // each card to its piece — the tanks stand too close together along the Bay 1 wall for a card beside each
+  const equip = new Map();
+  const eg = svgEl('g', {}, 'fv-equipment');
+  eg.dataset.layer = 'sensors';
+  const col = site.service[0], cardW = col.s1 - col.s0 - 1.0, rowH = 3.9;
+  site.equipment.forEach((q, i) => {
+    eg.append(title(q.r ? svgEl('circle', { cx: X(q.s), cy: Y(q.d), r: M(q.r) }, 'fv-eq-shape is-' + q.kind)
+      : rect(q.s - q.w / 2, q.d - q.h / 2, q.s + q.w / 2, q.d + q.h / 2, 'fv-eq-shape is-' + q.kind), q.name));
+    const top = col.d1 - 1.0 - i * rowH;
+    eg.append(svgEl('path', { d: `M ${X(col.s0 + 0.5 + cardW)} ${Y(top - rowH / 2 + 0.3)} L ${X(q.s - (q.r || q.w / 2))} ${Y(q.d)}` }, 'fv-eq-lead'));
+    const node = el('div', 'fv-eq fv-eq-' + q.kind);
+    node.append(el('div', 'fv-eq-name', q.name), el('div', 'fv-eq-val', '—'), el('div', 'fv-eq-sub', ''));
+    go(node, q.kind === 'mixer' ? '#/farmnet/mixing' : '#/farmnet/irrigation', 'sensors');
+    place(node, col.s0 + 0.5, top, M(cardW)).style.height = M(rowH - 0.6) + 'px';
+    equip.set(q.id, node);
+  });
+  svg.insertBefore(eg, cg);
+
+  // ── what FarmNet says, each minute
+  const off = fv.onFn(state => {
+    const plan = state.plan;
+    vg.textContent = '';
+    site.bays.forEach(b => {
+      const pb = plan?.bays.find(x => x.n === b.n);
+      const sensor = pb?.sensors?.[0];
+      const t = sensor ? state.v(sensor.t) : null, rh = sensor ? state.v(sensor.rh) : null;
+      const r = bayRects.get(b.n);
+      if (t != null) { r.style.setProperty('--h', hueOf(t)); r.classList.add('has-t'); } else r.classList.remove('has-t');
+      const c = bayCards.get(b.n);
+      c.clim.textContent = '';
+      c.clim.append(el('span', 'fv-big', t == null ? '— °C' : `${fmt(t, 1)} °C`), el('span', null, rh == null ? '' : `${fmt(rh)} % RH`));
+      if (pb?.shared && sensor) c.clim.title = `${sensor.name} — one sensor for bays ${pb.zone?.bays.join(', ')}`;
+      // vents on the ridge line, spread along the bay
+      const vents = pb?.vents || [];
+      vents.forEach((v, i) => {
+        const p = state.v(v.s);
+        const d0 = 6 + (i * (BAY_L - 12)) / Math.max(1, vents.length), len = (BAY_L - 12) / Math.max(1, vents.length) - 2;
+        const bar = rect(b.s0 + BAY_W / 2 - 0.2, d0, b.s0 + BAY_W / 2 + 0.2, d0 + len, 'fv-vent is-' + ventTone(p));
+        title(bar, `${v.name}: ${p == null ? 'no reading' : Math.round(p) + ' % open'}`);
+        vg.append(bar);
+      });
+    });
+    // equipment by the names typed in FarmNet
+    site.equipment.forEach(q => {
+      const node = equip.get(q.id), val = node.querySelector('.fv-eq-val'), sub = node.querySelector('.fv-eq-sub');
+      if (q.kind === 'tank') {
+        const t = state.tanks.find(x => q.match.test(x.name));
+        node.classList.toggle('is-low', !!t && t.frac != null && t.frac < 0.2);
+        val.textContent = !t ? '—' : t.frac != null ? `${Math.round(t.frac * 100)} %` : t.level != null ? `${t.level} cm` : '—';
+        sub.textContent = !t ? (state.errors.centres ? 'FarmNet: ' + state.errors.centres : 'not in FarmNet') : [t.vol != null ? `${t.vol} ${t.volUnit}` : '', t.inlet ? 'filling' : ''].filter(Boolean).join(' · ');
+        node.title = t ? `${t.name}: ${t.level ?? '—'} cm of a full mark at ${t.full} cm` : q.name;
+      } else if (q.kind === 'disinfection') {
+        const d = state.disi[0];
+        val.textContent = !d ? '—' : `UV ${d.uv}`;
+        sub.textContent = !d ? 'not in FarmNet' : [d.run ? 'running' : 'idle', d.ec?.v != null ? `EC ${d.ec.v}` : '', d.ph?.v != null ? `pH ${d.ph.v}` : ''].filter(Boolean).join(' · ');
+        node.classList.toggle('is-on', !!d?.run);
+        if (d) node.querySelector('.fv-eq-name').textContent = d.name;
+      } else if (q.kind === 'mixer') {
+        const m = state.mixers.find(x => /fismart/i.test(x.name)) || state.mixers[0];
+        val.textContent = !m ? '—' : `EC ${fmt(m.ec?.v, 2)} · pH ${fmt(m.ph?.v, 1)}`;
+        sub.textContent = !m ? 'not in FarmNet' : (m.run ? 'mixing' : 'idle') + (m.ecT?.v != null ? ` · target ${m.ecT.v} / ${m.phT?.v ?? '—'}` : '');
+        node.classList.toggle('is-on', !!m?.run);
+      }
+    });
+  });
+
+  // ── the crop plan and the scouting, every 5 minutes
+  const readFarm = async () => {
+    const today = farmToday();
+    const [zones, systems, map, pest] = await Promise.all([
+      select('zone', `select=id,code,name&farm_id=eq.${fv.farm.id}`).catch(() => []),
+      select('growing_system', `select=id,code,zone_id&farm_id=eq.${fv.farm.id}&status=eq.active&order=code`).catch(() => []),
+      cachedRpc('crop_map', { p_farm: fv.farm.id }).catch(() => null),
+      cachedRpc('pest_overview', { p_farm: fv.farm.id }).catch(() => null),
+    ]);
+    if (!fv.live()) return;
+    const zoneOfSys = new Map(systems.map(s => [s.id, s.zone_id]));
+    const th = pest?.threshold || null;
+    site.bays.forEach(b => {
+      const z = zones.find(x => x.code === b.zone);
+      const c = bayCards.get(b.n);
+      // the planner has no zone filter: it scrolls to a system (growing_system.code), so the bay links to its first one
+      const first = z && systems.find(s => s.zone_id === z.id);
+      if (first) c.crop.dataset.go = '#/grow/planner/' + first.code;
+      const head = c.crop.querySelector('.fv-bc-head'), main = c.crop.querySelector('.fv-bc-main'), sub = c.crop.querySelector('.fv-bc-sub');
+      head.textContent = `Bay ${b.n} · ${z?.name?.split('·').slice(1).join('·').trim() || b.kind}`;
+      // what stands in the bay now: active batches, by crop, and the next harvest
+      let total = 0, used = 0, next = null;
+      const crops = new Map();
+      (map?.systems || []).filter(s => z && zoneOfSys.get(s.id) === z.id).forEach(s => (s.positions || []).forEach(p => {
+        total++;
+        const now = (p.batches || []).filter(x => x.status === 'active' || (x.status === 'validated' && x.transplant_date && x.transplant_date <= today && (!x.harvest_end || x.harvest_end >= today)));
+        if (now.length) used++;
+        now.forEach(x => {
+          crops.set(x.crop, (crops.get(x.crop) || 0) + 1);
+          if (x.harvest_start && x.harvest_start >= today && (!next || x.harvest_start < next)) next = x.harvest_start;
+        });
+      }));
+      const top = [...crops.entries()].sort((a, b2) => b2[1] - a[1]);
+      main.textContent = !map ? '?' : top.length ? top.slice(0, 2).map(x => x[0]).join(', ') + (top.length > 2 ? ` +${top.length - 2}` : '') : 'empty';
+      sub.textContent = !map ? 'crop plan not read' : [total ? `${used}/${total} places` : '', next ? `harvest ${shortDay(next)}` : ''].filter(Boolean).join(' · ');
+      // the scouting of the zone: open cases, trap pressure this week against the threshold, last trap read
+      const pz = z && (pest?.pressure_zones || []).find(x => x.zone_id === z.id);
+      c.scout.textContent = '';
+      const tone = !pz ? '' : (th && pz.now != null && pz.now >= th.over) || pz.cases > 1 ? 'bad' : (th && pz.now != null && pz.now >= th.watch) || pz.cases ? 'warn' : 'ok';
+      c.scout.className = 'fv-bc-scout ' + tone;
+      if (!pest) c.scout.append(el('span', null, 'scouting not read'));
+      else if (!pz) c.scout.append(el('span', null, 'no traps'));
+      else {
+        c.scout.append(el('span', 'fv-pill', pz.cases ? `${pz.cases} case${pz.cases > 1 ? 's' : ''}` : 'no case'),
+          el('span', null, pz.now == null ? 'no trap read this week' : `${fmt(pz.now, 1)} insects/trap/day`));
+      }
+      // the bay's frame says the worst of it
+      bayRects.get(b.n).classList.toggle('is-bad', tone === 'bad');
+      bayRects.get(b.n).classList.toggle('is-warn', tone === 'warn');
+    });
+  };
+  readFarm().catch(err => console.warn('Farm view plan', err));
+  const offTick = fv.onTick(n => { if (n % 5 === 0) readFarm().catch(() => {}); });
+
+  return { dispose() { off(); offTick(); } };
+}

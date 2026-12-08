@@ -6,10 +6,26 @@ import { trapKit } from '../trapmap.js';
 import { loading, el } from '../ui.js';
 import { openGhRef, readExtras } from './extras.js';
 import { openDays, paint } from './paint.js';
-import { S, dayData, readFailed, readOk, robotFoot, robotTick } from './state.js';
+import { S, dayData, readFailed, readOk, robotFoot, robotTick, zones, zoneKey } from './state.js';
 import { dayRows, thumbsLive, thumbsKept, pendings, panelReads } from './thumbs.js';
 
-export async function renderScouting(container, currentFarm) {
+// A zone code from the address (#/ipm/scouting/Z3, from Farm view, 8 Dec 2026) is picked like a chip on the zone bar, on
+// the first drawing of the data only. The report units carry no zone code, only their name ("Zone 3"; "Zone 4.1" when a
+// zone is reported table by table), so the code matches a unit named as the code or "Zone <number>"; a zone reported in
+// several units, or a code this unit does not have, is ignored silently (the page is drawn for both units of a site).
+let wantZone = '';
+function pickFromAddress() {
+  const code = wantZone; wantZone = '';
+  if (!code) return;
+  const n = /^z(?:one)?\s*(\d+)$/.exec(code)?.[1];
+  const hit = zones().find(z => { const name = String(z.zone || '').trim().toLowerCase(); return name === code || (n && new RegExp(`^zone\\s+${n}(\\s|·|$)`).test(name)); });   // "Zone 3 · NFT · mixed crops" (FB1), not "Zone 3.1"
+  if (!hit) return;
+  S.zoneFilter = hit.unit_id; S.cropFilter = null;
+  try { localStorage.setItem(zoneKey(), S.zoneFilter); } catch (e) { /* this device only */ }
+}
+
+export async function renderScouting(container, currentFarm, ctx) {
+  wantZone = String(ctx?.arg || '').trim().toLowerCase();
   if (S.farm?.id !== currentFarm.id) {
     dayData.clear(); S.cropFilter = null;
     // what was read beside the page belongs to the unit just left: its pills must not sit on this unit's days while
@@ -79,6 +95,7 @@ export async function load(fresh = false) {
                              bottom: robotFoot });
       }
       if (!S.robotTimer) S.robotTimer = setInterval(robotTick, 10000);   // stops itself when the page is left (robotTick)
+      pickFromAddress();
       paint();
       if (tail.length) rereadOlder(d[d.length - 1].day, tail.length, here);
       readExtras(here);

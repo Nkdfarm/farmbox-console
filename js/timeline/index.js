@@ -18,9 +18,15 @@ export function timelineRange(off = 0) {
   return { p_from: ds(from), p_to: ds(from + span() - 1) };
 }
 
-export async function renderTimeline(container, currentFarm, plannerShell) {
+// The board has no zone filter, so a link to one system (#/grow/planner/FB1-B3A, Farm view's link for a bay, 8 Dec 2026)
+// scrolls the board to that system's block and flashes it, once, on the first drawing: the code comes in as `focusCode`, is looked up
+// among this unit's systems (sys.code, case-insensitive) and dropped whether found or not — a code from the other unit
+// of the site is ignored silently, and a later redraw (a drop, a reload) never pulls the board back.
+let focusCode = '';
+export async function renderTimeline(container, currentFarm, plannerShell, focus = '') {
   if (S.farm?.id !== currentFarm.id) { S.offset = 0; S.selected.clear(); S.steadyMode = false; S.steadyPick.clear(); S.steadyEdit = null; }
   S.farm = currentFarm; S.mount = container; S.shell = plannerShell || null;
+  focusCode = String(focus || '').trim().toLowerCase();
   await load();
 }
 
@@ -175,9 +181,18 @@ export function paint() {
   board.addEventListener('scroll', () => { if (syncing) { syncing = false; return; } syncing = true; hs.scrollLeft = board.scrollLeft; });
   S.mount.append(hs, board);
   // open on today, a week in
+  const want = focusCode ? systems.find(s => String(s.code || '').toLowerCase() === focusCode) : null;
+  focusCode = '';
   requestAnimationFrame(() => {
     if (keep) { board.scrollLeft = hs.scrollLeft = keep.x; board.scrollTop = keep.y; }
     else board.scrollLeft = hs.scrollLeft = Math.max(0, (today - from - 3) * px);
+    // the linked zone: its block to the top of the board, under the pinned dates, and a short outline
+    const zh = want && inner.querySelector(`.tl-zone[data-sys="${want.id}"]`);
+    if (zh) {
+      board.scrollTop = Math.max(0, board.scrollTop + zh.getBoundingClientRect().top - board.getBoundingClientRect().top - pinned.offsetHeight);
+      zh.style.outline = '2px solid var(--accent, #1bbfa8)';
+      setTimeout(() => { zh.style.outline = ''; }, 2500);
+    }
   });
 
   S.mount.append(legend());

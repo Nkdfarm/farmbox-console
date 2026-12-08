@@ -3379,3 +3379,210 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .pz-btn:hover, .pz-btn:focus-visible { background: #222228; outline: none; }
 .pz-btn svg { width: 18px; height: 18px; }
 @media (max-width: 640px) { .pz-thumb { width: 160px; height: 90px; } .pz-go { display: none; } .pz-player.with-notes { grid-template-columns: 1fr; grid-template-rows: 1fr 40vh auto; } .pz-notes { grid-row: 2; grid-column: 1; } .pz-bar { grid-row: 3; } }
+
+/* Dashboard › Farm view (8 Dec 2026): the big board. One section per block; each block keeps to its own section. */
+
+/* ── shell (index.js) ───────────────────────────────────────────── */
+.fv-view { position: relative; }
+.fv-view.is-wall { background: var(--bg); padding: var(--space-2); }
+.fv-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-2); }
+.fv-bar .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.fv-zoom-label { min-width: 84px; font-variant-numeric: tabular-nums; }
+.fv-read-at { margin-right: auto; }
+.fv-layer-wrap { position: relative; }
+.fv-layers { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 200px; display: grid; gap: 6px;
+  padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.fv-layer { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--text-sm); }
+.fv-scroll { overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); cursor: grab; }
+.fv-view.is-wall .fv-scroll { height: calc(100vh - 56px); }
+.fv-scroll.is-dragging { cursor: grabbing; user-select: none; }
+.fv-board { display: grid; gap: 16px; padding: 16px 0; }
+.fv-block { position: relative; }
+.fv-cols { display: grid; align-items: stretch; column-gap: 0; }
+.fv-col { min-width: 0; padding: 0 5px; }
+[data-go] { cursor: pointer; }
+
+/* ── today strip (kpis.js) ──────────────────────────────────────── */
+/* fv-kpis:start */
+.fv-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); padding: var(--space-3) 0; }
+.fv-kpi { display: flex; flex-direction: column; gap: 2px; padding: var(--space-4); background: var(--surface); border: 1px solid var(--border);
+  border-left: 6px solid var(--border); border-radius: var(--radius-lg, 12px); color: var(--text); text-decoration: none; min-width: 0; }
+.fv-kpi:hover { background: var(--surface-2); }
+.fv-kpi-value { font-size: 56px; line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fv-kpi-label { font-size: 22px; font-weight: 600; }
+.fv-kpi-sub { font-size: 16px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
+.fv-kpi.is-wait .fv-kpi-value { color: var(--text-muted); }
+.fv-kpi.ok { border-left-color: var(--success); }
+.fv-kpi.warn { border-left-color: var(--warning); }
+.fv-kpi.bad { border-left-color: var(--error); background: var(--error-bg); }
+.fv-kpi.bad .fv-kpi-value { color: var(--error); }
+/* fv-kpis:end */
+
+/* ── plan 2D (plan2d.js) ────────────────────────────────────────── */
+/* fv-plan:start */
+.fv-plan2d { position: relative; width: 100%; height: 100%; }
+.fv-svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.fv-over { position: absolute; inset: 0; pointer-events: none; }
+.fv-over > * { position: absolute; pointer-events: auto; }
+.fv-service { fill: var(--surface); stroke: var(--border); stroke-width: 2; stroke-dasharray: 8 6; }
+.fv-thing { fill: var(--surface-2); stroke: var(--text-muted); stroke-width: 1.5; opacity: .9; }
+.fv-reservoir { fill: color-mix(in srgb, var(--info) 14%, transparent); stroke: var(--info); }
+.fv-db { fill: var(--warning); stroke: none; }
+.fv-thing-label, .fv-label, .fv-axis, .fv-corridor-label { fill: var(--text-muted); font: 600 14px/1 Inter, system-ui, sans-serif; }
+.fv-label { font-size: 18px; }
+.fv-axis { font-size: 12px; font-weight: 500; }
+.fv-bay { fill: var(--surface); stroke: var(--text-muted); stroke-width: 2.5; transition: fill .6s; }
+.fv-bay.has-t { fill: hsl(var(--h) 70% 50% / .13); }
+.fv-bay.is-warn { stroke: var(--warning); stroke-width: 5; }
+.fv-bay.is-bad { stroke: var(--error); stroke-width: 6; }
+.fv-bay-name { fill: var(--text); font: 700 18px/1 Inter, system-ui, sans-serif; }
+.fv-corridor { fill: var(--surface-2); stroke: none; opacity: .8; }
+.fv-pillars rect { fill: var(--text-muted); }
+.fv-scalebar rect { fill: var(--text); } .fv-scalebar text { fill: var(--text-muted); font: 600 13px Inter, system-ui, sans-serif; }
+.fv-spots circle { fill: var(--text-muted); opacity: .35; cursor: crosshair; }
+.fv-spots circle:hover { opacity: 1; fill: var(--accent); r: 5px; }
+.fv-spots circle.is-picked { opacity: 1; fill: var(--accent); r: 7px; }
+.fv-fov { fill: var(--accent); opacity: .035; stroke: var(--accent); stroke-opacity: .35; stroke-width: 1; }
+.fv-fov-single { fill: var(--info); stroke: var(--info); }
+.fv-cam { fill: var(--accent); stroke: var(--surface); stroke-width: 3; }
+.fv-cam-single { fill: var(--info); }
+.fv-cam-id { fill: #fff; font: 700 11px/1 Inter, system-ui, sans-serif; pointer-events: none; }
+.fv-cam-g { cursor: pointer; } .fv-cam-g:hover .fv-fov { opacity: .2; }
+.fv-vent { stroke: var(--surface); stroke-width: 1; }
+.fv-vent.is-open { fill: var(--success); } .fv-vent.is-part { fill: var(--warning); } .fv-vent.is-shut { fill: var(--error); } .fv-vent.is-none { fill: var(--border); }
+/* the cards over each bay */
+.fv-bay-card { display: grid; gap: 6px; }
+.fv-bay-card > div { background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: 8px 10px; box-shadow: var(--shadow-sm); }
+.fv-bay-card > div:hover, .fv-eq:hover { border-color: var(--accent); }
+.fv-bc-head { font-size: 12px; color: var(--text-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-bc-main { font-size: 20px; font-weight: 700; line-height: 1.2; }
+.fv-bc-sub { font-size: 13px; color: var(--text-muted); }
+.fv-bc-scout { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.fv-bc-scout.ok { border-left: 5px solid var(--success); } .fv-bc-scout.warn { border-left: 5px solid var(--warning); } .fv-bc-scout.bad { border-left: 5px solid var(--error); }
+.fv-pill { font-weight: 700; }
+.fv-bc-clim { display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--text-muted); }
+.fv-big { font-size: 24px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+/* equipment in the service area */
+.fv-eq { background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--info); border-radius: var(--radius-md); padding: 6px 8px; box-shadow: var(--shadow-sm); }
+.fv-eq-name { font-size: 12px; color: var(--text-muted); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-eq-val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fv-eq-sub { font-size: 12px; color: var(--text-muted); }
+.fv-eq.is-low { border-left-color: var(--error); } .fv-eq.is-on { border-left-color: var(--success); }
+.fv-eq-shape { fill: color-mix(in srgb, var(--info) 22%, var(--surface)); stroke: var(--info); stroke-width: 2; }
+.fv-eq-shape.is-disinfection, .fv-eq-shape.is-mixer { fill: color-mix(in srgb, var(--accent) 22%, var(--surface)); stroke: var(--accent); }
+.fv-eq-lead { fill: none; stroke: var(--text-muted); stroke-width: 1.2; stroke-dasharray: 4 4; opacity: .6; }
+.fv-eq { overflow: hidden; }
+/* layers switched off in the Layers menu */
+.fv-off-crops [data-layer="crops"], .fv-off-scouting [data-layer="scouting"], .fv-off-sensors [data-layer="sensors"],
+.fv-off-cameras [data-layer="cameras"], .fv-off-spots [data-layer="spots"] { display: none !important; }
+/* fv-plan:end */
+
+/* ── climate strip (climate.js) ─────────────────────────────────── */
+/* fv-climate:start */
+.fv-climate { align-items: stretch; }
+.fv-climate .fv-col { display: flex; }
+.fvc-card { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--surface);
+  border: 2px solid var(--border); border-radius: var(--radius-md); }
+.fvc-card[data-go]:hover { border-color: var(--accent); }
+.fvc-card[data-state="ok"] { border-color: var(--success); background: linear-gradient(var(--success-bg), var(--success-bg)), var(--surface); }
+.fvc-card[data-state="watch"] { border-color: var(--warning); background: linear-gradient(var(--warning-bg), var(--warning-bg)), var(--surface); }
+.fvc-card[data-state="bad"] { border-color: var(--error); background: linear-gradient(var(--error-bg), var(--error-bg)), var(--surface); }
+.fvc-head h3 { margin: 0; font-size: var(--text-xl); }
+.fvc-body { display: flex; flex-direction: column; gap: 12px; }
+.fvc-empty { color: var(--text-muted); font-size: var(--text-lg); }
+.fvc-note { margin: 6px 5px 0; color: var(--warning); font-size: var(--text-base); grid-column: 1 / -1; }
+
+/* the dashboard's weather tile, made to fit its cell */
+.fvc-wx { padding: 0; border: 0; background: none; }
+.fv-climate .fvc-wx .wx-tile { grid-column: auto; width: 100%; height: 100%; margin: 0; box-sizing: border-box; }
+
+/* big values */
+.fvc-big { display: flex; flex-direction: column; line-height: 1.05; }
+.fvc-lab { font-size: var(--text-lg); color: var(--text-muted); }
+.fvc-val { font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fvc-unit { font-size: var(--text-lg); color: var(--text-muted); }
+.fvc-big.is-ok .fvc-val { color: var(--success); }
+.fvc-big.is-watch .fvc-val { color: var(--warning); }
+.fvc-big.is-bad .fvc-val { color: var(--error); }
+.fvc-wxgrid, .fvc-air { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+
+/* vent cells */
+.fvc-vents { display: flex; flex-wrap: wrap; gap: 6px; }
+.fvc-vent { flex: 1 1 0; min-width: 52px; display: flex; flex-direction: column; align-items: center; padding: 6px 4px;
+  border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); border: 2px solid var(--border); }
+.fvc-vl { font-size: var(--text-xs); color: var(--text-muted); }
+.fvc-vp { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.fvc-vent.is-ok { background: var(--success-bg); border-color: var(--success); }
+.fvc-vent.is-watch { background: var(--warning-bg); border-color: var(--warning); }
+.fvc-vent.is-bad { background: var(--error-bg); border-color: var(--error); }
+.fvc-vent.is-none .fvc-vp { color: var(--text-faint); }
+
+.fvc-more { font-size: var(--text-base); color: var(--text-muted); display: grid; gap: 2px; }
+.fvc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fvc-chip { padding: 3px 10px; border-radius: 999px; font-size: var(--text-base); background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
+.fvc-chip.is-on { background: var(--accent-soft); color: var(--text); border-color: var(--accent); }
+/* fv-climate:end */
+
+/* ── camera strip (camstrip.js) and FarmNet › Cameras (camerapage.js) */
+/* fv-cams:start */
+/* the cameras of a column side by side, each a fixed small size (a column can be 240 to 960 px wide) */
+.fv-cams .fv-col { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; }
+.fv-cams .fvc-card { flex: 0 1 300px; min-width: 200px; }
+.fv-cams .fvc-card.is-duo { flex-basis: 380px; }
+.fvc-card { display: flex; flex-direction: column; gap: 4px; padding: 8px; margin: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); text-decoration: none; cursor: pointer; transition: border-color var(--transition), background var(--transition); }
+.fvc-card:hover { border-color: var(--accent); background: var(--surface-2); }
+.fvc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.fvc-id { font-size: var(--text-xl); font-weight: 700; line-height: 1; }
+.fvc-pill, .fvcp-state, .fvcp-thumb-state { font-size: var(--text-xs); padding: 1px 8px; border-radius: var(--radius-full); background: var(--chip); color: var(--text-muted); white-space: nowrap; }
+.fvc-pill.is-live, .fvcp-state.is-live, .fvcp-thumb-state.is-live { background: var(--success-bg); color: var(--success); }
+.fvc-pill.is-off, .fvcp-state.is-off, .fvcp-thumb-state.is-off { background: var(--chip); color: var(--text-faint); }
+.fvc-kind, .fvc-where { font-size: var(--text-xs); color: var(--text-muted); }
+.fvc-pic { aspect-ratio: 16 / 9; display: flex; gap: 2px; border-radius: var(--radius-sm); overflow: hidden; background: var(--closed-bg); }
+.fvc-lens { flex: 1; display: grid; place-items: center; color: var(--text-faint); background: var(--track-soft); font-size: var(--text-sm); }
+.fvc-card.is-live .fvc-lens { color: var(--accent); }
+
+.fvcp-strip { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: var(--space-2); margin-bottom: var(--space-3); }
+.fvcp-thumb { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; width: 128px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; text-align: left; }
+.fvcp-thumb.is-current { border-color: var(--accent); background: var(--accent-soft); }
+.fvcp-thumb-id { font-weight: 700; font-size: var(--text-lg); }
+.fvcp-thumb-pic { aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius-sm); background: var(--closed-bg); color: var(--text-faint); font-size: var(--text-sm); }
+.fvcp-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); gap: var(--space-4); align-items: start; }
+@media (max-width: 900px) { .fvcp-stage { grid-template-columns: minmax(0, 1fr); } }
+.fvcp-bar { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.fvcp-viewer { position: relative; aspect-ratio: 16 / 9; border-radius: var(--radius-lg); overflow: hidden; background: var(--closed-bg); border: 1px solid var(--border); }
+.fvcp-screen, .fvcp-screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.fvcp-open { position: absolute; left: 8px; bottom: 8px; padding: 2px 8px; border-radius: var(--radius-full); background: var(--topbar-bg); color: var(--text); font-size: var(--text-xs); text-decoration: none; }
+.fvcp-off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: var(--space-4); text-align: center; color: var(--text-muted); }
+.fvcp-off strong { color: var(--text); font-size: var(--text-lg); }
+.fvcp-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px var(--space-3); margin: var(--space-3) 0; font-size: var(--text-sm); }
+.fvcp-facts dt { color: var(--text-muted); } .fvcp-facts dd { margin: 0; }
+.fvcp-plan { width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.fvcp-bay { fill: var(--track-soft); stroke: var(--border-strong); stroke-width: 1; }
+.fvcp-svc { fill: var(--track); stroke: var(--border); stroke-width: 1; }
+.fvcp-baylabel { fill: var(--text-faint); font-size: 9px; }
+.fvcp-fov { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1; }
+.fvcp-dot { fill: var(--accent); stroke: var(--text-inverse); stroke-width: 1; }
+.fvcp-dotlabel { fill: var(--text); font-size: 10px; font-weight: 700; }
+/* fv-cams:end */
+
+/* ── plan 3D (plan3d.js) ────────────────────────────────────────── */
+/* fv-3d:start */
+.fv-3d { position: relative; overflow: hidden; border-radius: 8px; }
+.fv-3d .f3-box { height: 100%; }
+.fv-3d .f3-stage { height: 100%; min-height: 0; border-radius: 0; }
+.fv-3d-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center;
+  color: var(--text-muted); font-size: var(--text-sm); pointer-events: none; }
+.fv-3d-msg.bad { color: var(--error); }
+.fv-3d-tag { pointer-events: auto; display: flex; flex-direction: column; align-items: center; padding: 2px 7px; border-radius: 8px;
+  border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 90%, transparent); color: var(--text);
+  font: inherit; font-size: 11px; line-height: 1.25; cursor: pointer; white-space: nowrap; }
+.fv-3d-tag:hover { border-color: var(--accent); }
+.fv-3d-tag b { font-size: 11px; }
+.fv-3d-tag small { color: var(--text-muted); font-size: 10px; }
+.fv-3d-tag.cam { flex-direction: row; gap: 4px; padding: 2px 6px; }
+.fv-3d-tag.tank.low { border-color: var(--error); }
+/* FarmNet's own failure note speaks of its Plan; Farm view says it its own way (.fv-3d-msg) */
+.fv-3d .f3-note.bad { display: none; }
+/* fv-3d:end */

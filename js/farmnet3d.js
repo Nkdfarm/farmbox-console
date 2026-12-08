@@ -84,8 +84,13 @@ export function site3d(farm, fresh = false) {
   const st = { ready: false, pending: null, bays: new Map(), vents: new Map(), labels: new Map(), films: [], all: null, fb1: null, onBay: null };
   let renderer, labeller, scene, camera, controls, observer, frame = 0;
   const mine = epoch;
+  // additive (Farm view 3D, 8 Dec 2026): `ready` settles when the model is drawn — a handle { THREE, CSS2DObject, scene, root,
+  // bays, draw } to add labels in the model's own frame (root) — or rejects with the load error. FarmNet › Overview ignores it.
+  let readyOk, readyNo;
+  const ready = new Promise((ok, no) => { readyOk = ok; readyNo = no; });
+  ready.catch(() => {});
   v = {
-    el: box,
+    el: box, ready,
     update: (plan, real, onBay) => { st.pending = { plan, real }; st.onBay = onBay; if (st.ready) paint(); },
     // free the GPU and the memory: sign-out, or a load that failed
     dispose: (keepBox = false) => {
@@ -185,7 +190,9 @@ export function site3d(farm, fresh = false) {
       size(); fb1View();
       note.remove();
       if (st.pending) paint();
+      readyOk({ THREE, CSS2DObject, scene, root, bays: st.bays, draw });
     } catch (e) {
+      readyNo(e);
       // the view stays, failed, until the page is opened again: the minute's re-read does not retry (nor leak a context)
       v.dispose(true); if (!note.isConnected) box.append(note);
       bar.textContent = '';

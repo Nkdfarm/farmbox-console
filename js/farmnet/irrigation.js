@@ -544,3 +544,13 @@ function sortable(box, key) {
 }
 const fmt = m => { const x = Math.round(m); return `${String(Math.floor(x / 60) % 24).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
 
+
+// one tank as a few numbers, for Farm view's plan (8 Dec 2026): the same reading as tankView, without the drawing
+export function tankReading(farm, t) {
+  const lv = valT(t.dataList, 52) || val(t.dataList, 'Level'), vol = valT(t.dataList, 33030) || val(t.dataList, 'Water Vol.');
+  const tap = (t.dataList || []).find(d => Number(d.T) === -1);
+  const level = num(lv?.V), full = fullOf(farm, t);
+  return { id: t.id, name: t.name, type: Number(t.type), level, full, frac: level === null ? null : Math.max(0, Math.min(1, level / full)),
+    vol: vol ? num(vol.V) : null, volUnit: (vol?.U || 'm3').replace('m3', 'm³'), inlet: tap ? Number(tap.V) === 100 : null };
+}
+export { T as TANK_TYPES, uvOf };

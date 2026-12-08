@@ -21,15 +21,15 @@ import { fn } from './api.js';
 
 const CAM = 'https://cam.nkd.farm';
 // unit: the FarmBox the camera looks at (its code, the pill on the overview); only that unit's overview shows it
-const CAMERAS = [{ src: 'duo3', name: 'Duo 3', unit: 'FL' }];   // FarmLab (owner, 5 Oct 2026)
+export const CAMERAS = [{ src: 'duo3', name: 'Duo 3', unit: 'FL' }];   // FarmLab (owner, 5 Oct 2026)
 
-const player = c => `${CAM}/stream.html?src=${encodeURIComponent(c.src)}&mode=mse,hls`;
+export const player = c => `${CAM}/stream.html?src=${encodeURIComponent(c.src)}&mode=mse,hls`;
 const playing = () => document.querySelector('.cam-tile iframe');
 
 // One pass a visit, asked again when half its life is gone; several tiles share the one request.
 // holder: which person's pass it is — a pass asked for before a sign-out does not count for the next person
 let passUntil = 0, asking = null, holder = 0;
-function door() {
+export function door() {
   if (Date.now() < passUntil) return Promise.resolve();
   if (asking) return asking;
   const mine = holder;

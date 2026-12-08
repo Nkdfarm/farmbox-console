@@ -9,7 +9,7 @@
 // Bump CACHE when the shell changes; the old one is deleted on activate.
 // TAG is the ?v= index.html puts on styles.css and app.js: the two must match
 // (the precached URL is the requested URL), so bump both together.
-const TAG = '20261202d';
+const TAG = '20261208a';
 const CACHE = 'farmbox-console-' + TAG;
 
 const SHELL = [
@@ -109,6 +109,15 @@ const SHELL = [
   './js/farmnet/sensors.js',
   './js/farmnet/shell.js',
   './js/farmnet/valves.js',
+  './js/farmview/index.js',
+  './js/farmview/data.js',
+  './js/farmview/kpis.js',
+  './js/farmview/plan2d.js',
+  './js/farmview/climate.js',
+  './js/farmview/camstrip.js',
+  './js/farmview/plan3d.js',
+  './js/site/fb1.js',
+  './js/camerapage.js',
   './js/farmnet/suncycle.js',
   './js/farmnet/windows-plan.js',
   './js/product/editor.js',

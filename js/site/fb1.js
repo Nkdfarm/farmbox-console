@@ -1,0 +1,80 @@
+// FarmBox1 (Philippi) drawn to scale, for Farm view (8 Dec 2026).
+// Plan metres, the frame of Vision/docs/camera-install/make-plans.mjs, itself taken from the architect's model
+// (site-20261105.glb, "Philippi V6.5 3D.step"): s runs across the house from Bay 1's outer wall (the service area is
+// at negative s, Bay 8 ends at 76.8), d runs into the bays from the front wall (0) to the back wall (52).
+// Model (x, y) → plan: s = y − 31.38, d = −74.4 − x.
+// Owner, 8 Dec 2026: pillars every 2 m along a bay; a 3 m corridor inside the front wall; the spots follow the six main
+// rows of a bay (9.6 m / 6); the cameras as the installation plan, except CAM-D (Duo 3 on 7|8) became two singles at 2 m.
+
+export const BAY_W = 9.6, BAY_L = 52, NBAYS = 8, W = BAY_W * NBAYS;
+export const CORRIDOR = 3, PILLAR = 2, ROWS_PER_BAY = 6;
+
+export const SITE = {
+  code: 'FB1',
+  name: 'FarmBox1',
+  // what the board shows, in plan metres (a little round the buildings)
+  frame: { s0: -20.6, s1: 78.2, d0: -1.4, d1: 53.4 },
+  bays: [
+    { n: 1, kind: 'Ebb & flow', zone: 'Z1' }, { n: 2, kind: 'NFT', zone: 'Z2' }, { n: 3, kind: 'NFT', zone: 'Z3' }, { n: 4, kind: 'NFT', zone: 'Z4' },
+    { n: 5, kind: 'Vines', zone: 'Z5' }, { n: 6, kind: 'Vines', zone: 'Z6' }, { n: 7, kind: 'Vines', zone: 'Z7' }, { n: 8, kind: 'Strawberries', zone: 'Z8' },
+  ].map(b => ({ ...b, s0: (b.n - 1) * BAY_W, s1: b.n * BAY_W, d0: 0, d1: BAY_L })),
+  // the two open bays of the service area, beside Bay 1 (FB Tech 1 and FB Tech 2 in the model)
+  service: [
+    { key: 'tech1', name: 'FB Tech 1', s0: -19.6, s1: -10.0, d0: 0, d1: 28 },
+    { key: 'tech2', name: 'FB Tech 2', s0: -10.0, s1: -0.4, d0: 0, d1: 28 },
+  ],
+  // buildings and fixed things, drawn but not live
+  things: [
+    { kind: 'office', name: 'Office', s0: -9.6, s1: -5.2, d0: 7.8, d1: 14.05 },
+    { kind: 'container', name: 'FarmNet container', s0: -8.5, s1: -5.26, d0: 14.6, d1: 25.6 },
+    { kind: 'db', name: 'FB1 DB', s0: -0.9, s1: 0, d0: 8.6, d1: 9.6 },
+    { kind: 'reservoir', name: 'Reservoir 1', s: -10.03, d: 35.25, r: 4.15 },
+    { kind: 'reservoir', name: 'Reservoir 2', s: -10.03, d: 46.75, r: 4.15 },
+  ],
+  // the irrigation centre's equipment, live from FarmNet (irrigation_detail). `match` finds it by the name typed in
+  // FarmNet (farmnet_snapshot, centre WFC1, 8 Dec 2026). PLACES ASSUMED along the Bay 1 wall, in the model's tank row
+  // (s −3.86 … −0.78, d 14.85 … 27): the order of the names is a guess until the owner places them.
+  equipment: [
+    { id: 'raw', kind: 'tank', name: 'Raw-Borehole Tank', match: /borehole|raw/i, s: -2.32, d: 16.37, r: 1.52 },
+    { id: 'ro', kind: 'tank', name: 'RO-Rainwater Tank', match: /\bro\b|rain/i, s: -2.32, d: 19.82, r: 1.52 },
+    { id: 'clean', kind: 'tank', name: 'Filtered Water Tank', match: /filter|clean/i, s: -2.32, d: 23.28, r: 1.52 },
+    { id: 'disinf', kind: 'tank', name: 'Disinf. Tank', match: /disinf/i, s: -2.32, d: 26.1, r: 0.9 },
+    { id: 'dis', kind: 'disinfection', name: 'Dis smart (UV loop)', s: -4.6, d: 18.2, w: 1.2, h: 2.4 },
+    { id: 'mixer', kind: 'mixer', name: 'Fismart-S', s: -4.6, d: 22.4, w: 1.2, h: 2.4 },
+  ],
+  // the cameras (Vision/docs/camera-install, rev B 8 Dec 2026). aim = degrees off the d axis (+ towards Bay 8);
+  // hfov of a Duo 3 is its two lenses together. src = the go2rtc stream at cam.nkd.farm, null until it is connected
+  cameras: [
+    { id: 'S2', ref: 'CAM-E', kind: 'single', model: 'RLC-810A', s: -19.3, d: 0.4, h: 3.0, aim: 35, hfov: 87, range: 18, col: 'tech1', where: 'FB Tech 1, front corner', sees: 'FarmNet container, office', src: null },
+    { id: 'S1', ref: 'CAM-F', kind: 'single', model: 'RLC-810A', s: -0.9, d: 0.4, h: 3.0, aim: -22, hfov: 87, range: 18, col: 'tech2', where: 'FB Tech 2, front corner by Bay 1', sees: 'irrigation tanks, office', src: null },
+    { id: 'D1', ref: 'CAM-A', kind: 'duo', model: 'Duo 3 PoE', s: 9.6, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays14', where: 'front post, Bay 1 | Bay 2', sees: 'Bays 1 and 2 (E&B, NFT)', src: null },
+    { id: 'D2', ref: 'CAM-B', kind: 'duo', model: 'Duo 3 PoE', s: 28.8, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays14', where: 'front post, Bay 3 | Bay 4', sees: 'Bays 3 and 4 (NFT)', src: null },
+    { id: 'D3', ref: 'CAM-C', kind: 'duo', model: 'Duo 3 PoE', s: 48.0, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays57', where: 'front post, Bay 5 | Bay 6', sees: 'Bays 5 and 6 (vines)', src: null },
+    { id: 'S3', ref: 'CAM-G', kind: 'single', model: 'RLC-810A', s: 67.2, d: 0, h: 2.0, aim: -45, hfov: 87, range: 22, col: 'bays57', where: 'front post, Bay 7 | Bay 8', sees: 'Bay 7 (vines)', src: null },
+    { id: 'S4', ref: 'CAM-H', kind: 'single', model: 'RLC-810A', s: 67.2, d: 0, h: 2.0, aim: 45, hfov: 87, range: 22, col: 'bay8', where: 'front post, Bay 7 | Bay 8', sees: 'Bay 8 (strawberries)', src: null },
+  ],
+  // the columns every strip under the plan is cut into, so each block sits under its part of the house
+  cols: [
+    { key: 'tech1', name: 'FB Tech 1', s0: -19.6, s1: -10.0 },
+    { key: 'tech2', name: 'FB Tech 2', s0: -10.0, s1: -0.4 },
+    { key: 'bays14', name: 'Bays 1–4 · E&B and NFT', s0: 0, s1: 4 * BAY_W, fn: 'NFT E&F' },
+    { key: 'bays57', name: 'Bays 5–7 · Vines', s0: 4 * BAY_W, s1: 7 * BAY_W, fn: 'Vine crops' },
+    { key: 'bay8', name: 'Bay 8 · Strawberries', s0: 7 * BAY_W, s1: W, fn: 'Strawberries' },
+  ],
+};
+
+// the spots: one dot per main row and pillar, past the front corridor. Row 1 is Bay 1's first row from the service
+// area, row 48 Bay 8's last; pillar 0 is on the front wall, a pillar every 2 m, so the first dot is pillar 2 (4 m)
+export function spots() {
+  const out = [];
+  const step = BAY_W / ROWS_PER_BAY;
+  for (let b = 0; b < NBAYS; b++) for (let i = 0; i < ROWS_PER_BAY; i++) {
+    const row = b * ROWS_PER_BAY + i + 1, s = b * BAY_W + step * (i + 0.5);
+    for (let p = Math.ceil(CORRIDOR / PILLAR); p * PILLAR < BAY_L; p++) out.push({ bay: b + 1, row, pillar: p, s, d: p * PILLAR });
+  }
+  return out;
+}
+export const spotName = (row, pillar) => `R${String(row).padStart(2, '0')}·P${String(pillar).padStart(2, '0')}`;
+
+// the site file of a farm, by its code (only FarmBox1 has one so far)
+export const SITES = { FB1: SITE };

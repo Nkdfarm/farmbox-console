@@ -95,7 +95,7 @@ export async function renderFnOverview(mount, farm) {
 }
 
 // live values of any number of sources: the function takes 2000 characters of ids a call, so several calls when needed
-async function realOf(farm, ids) {
+export async function realOf(farm, ids) {
   const list = [...new Set(ids)];
   const chunks = [];
   let cur = [];
@@ -115,7 +115,7 @@ async function realOf(farm, ids) {
 // ("Soil Humid. %") both rise 1–9 min after every Strawberry vegetative run (17–20 Nov) and not at the tomato runs, so both
 // are in Bay 8 (plan-irrigation-windows-2026-11-21); the vines have FN_ETH_31 only (air). The vines' six vents are still
 // ASSUMED two a bay, in FarmNet's order: each one shows its own name, so a wrong guess shows and is corrected here.
-const PLANS = {
+export const PLANS = {
   FB1: {
     bays: [[1, 'Ebb & flow'], [2, 'NFT'], [3, 'NFT'], [4, 'NFT'], [5, 'Vines'], [6, 'Vines'], [7, 'Vines'], [8, 'Strawberries']],
     zones: [
@@ -138,7 +138,7 @@ const PLANS = {
 export const baysOfSensor = (code, name) => Object.entries(PLANS[code]?.sensors || {}).filter(([, l]) => l.includes(name)).map(([n]) => Number(n));
 
 // the plan with each place's source: { bays: [{ n, kind, zone, vents, sensors, valves, shared }], zones, weather, ids }
-function planOf(P, src) {
+export function planOf(P, src) {
   const ids = [];
   const take = s => { if (s) ids.push(s.id); return s || null; };
   const last = s => s.path[s.path.length - 1];
@@ -183,7 +183,7 @@ function planOf(P, src) {
   return { bays, zones, weather, ids };
 }
 
-const valueOf = (real, s) => { if (!s) return null; const n = num(real.find(x => x.id === s.id)?.value); return n === null || NO_SENSOR(n) ? null : n; };
+export const valueOf = (real, s) => { if (!s) return null; const n = num(real.find(x => x.id === s.id)?.value); return n === null || NO_SENSOR(n) ? null : n; };
 const hueOf = t => Math.max(0, Math.min(210, 210 - (t - 12) * 10.5));   // 12 °C blue … 22 °C green … 32 °C red
 
 function planView(ctx, plan, real) {

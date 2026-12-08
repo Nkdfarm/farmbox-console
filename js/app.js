@@ -8,6 +8,8 @@ import { renderWeek, defaultWeek, nextWeek } from './week.js';
 import { renderFarm, holidayRange } from './farm.js';
 import { renderCrops } from './crops.js';
 import { renderDashboard, calendarRange } from './dashboard.js';
+import { renderFarmView } from './farmview/index.js';
+import { renderCameraPage } from './camerapage.js';
 import { renderProcedures } from './procedures.js';
 import { renderCropDb } from './cropdb.js';
 import { renderMaintenance } from './maintenance.js';
@@ -101,7 +103,7 @@ const lib = key => (c, f, ctx) => renderProcedures(c, f, LIB[key]);
 
 const SECTIONS = {
   dashboard: { title: 'Dashboard', tabs: [
-    ['overview', 'Overview', renderDashboard], ['yield', 'Yield', renderYield], ['issues', 'Issues', renderIssues], ['feedback', 'Feedback', renderFeedback], ['reports', 'Reports', renderReports],
+    ['overview', 'Overview', renderDashboard], ['farm', 'Farm view', renderFarmView], ['yield', 'Yield', renderYield], ['issues', 'Issues', renderIssues], ['feedback', 'Feedback', renderFeedback], ['reports', 'Reports', renderReports],
     ['timeline', 'Timeline', renderOperations]] },   // the operation log (0286, console 0.19.00; operations.js — timeline.js is the crop planner's)   // Feedback (0.7.186, migration 0189): drawn once for a site, its rows say the unit
   week: { title: 'Tasks', tabs: [['board', 'Tasks', renderWeek], ['team', 'Team', renderTeam]] },
   grow: { title: 'Grow', tabs: [
@@ -124,7 +126,7 @@ const SECTIONS = {
   // FarmNet (0272, 5 Nov 2026): the controller itself, live, through the edge function farmnet; its admin and farm manager send commands
   farmnet: { title: 'FarmNet', tabs: [
     ['overview', 'Overview', renderFnOverview], ['irrigation', 'Irrigation', renderFnIrrigation], ['mixing', 'Mixing', renderFnMixing],
-    ['climate', 'Climate', renderFnClimate], ['sensors', 'Sensors', renderFnSensors], ['alarms', 'Alarms', renderFnAlarms], ['commands', 'Commands', renderFnCommands]] },
+    ['climate', 'Climate', renderFnClimate], ['sensors', 'Sensors', renderFnSensors], ['alarms', 'Alarms', renderFnAlarms], ['cameras', 'Cameras', renderCameraPage], ['commands', 'Commands', renderFnCommands]] },
   farm: { title: 'Farm setup', tabs: [['zones', 'Zones & positions', renderFarm]] },
   units: { title: 'All FarmBoxes', tabs: [['all', 'All FarmBoxes', renderNetwork]] },
   // Roadmap (0292): the franchisor's company roadmap; currentRoute sends anybody else to the dashboard
@@ -162,6 +164,7 @@ const PAGE_KIND = {
   // FarmNet: one controller per unit (the farm's code names its secrets), so one unit at a time
   'farmnet/overview': 'work', 'farmnet/irrigation': 'work', 'farmnet/mixing': 'work', 'farmnet/climate': 'work',
   'farmnet/sensors': 'work', 'farmnet/alarms': 'work', 'farmnet/commands': 'work',
+  // FarmNet › Cameras is not a unit's page: it gets the site and shows every unit's cameras (Farm view links FarmBox1's)
 };
 // Both loads the page's module once per unit (./x.js?unit=…): each copy keeps its own state
 const PAGE_MOD = {
@@ -255,10 +258,11 @@ function paintUnitPick(kind, sec) {
   box.append(bb);
 }
 
+let routeArg = '';        // the address's third part, for the page drawn now (currentRoute)
 async function renderUnits(page, site, key, tab, kind) {
   const { sel, focus } = unitState(site, key.split('/')[0]);
   page.textContent = '';
-  const ctx = { switchFarm, reloadFarms: loadFarms, site };
+  const ctx = { switchFarm, reloadFarms: loadFarms, site, arg: routeArg };
   if (kind === 'work') return tab[2](page, site.units.find(u => u.id === focus), ctx);
   const units = site.units.filter(u => sel.includes(u.id));
   if (units.length === 1) return tab[2](page, units[0], ctx);
@@ -630,6 +634,8 @@ async function warmOne(id) {
 function currentRoute() {
   const parts = (location.hash || '#/dashboard').replace(/^#\/?/, '').split('/');
   let sec = parts[0] || 'dashboard', tab = parts[1] || '';
+  // a third part is the page's own argument (Farm view, 8 Dec 2026): #/farmnet/cameras/D1 opens camera D1, #/ipm/scouting/Z3 zone 3
+  const arg = parts.slice(2).map(p => { try { return decodeURIComponent(p); } catch { return p; } }).join('/');
   if (MOVED[sec]) { [sec, tab] = MOVED[sec].split('/'); }
   if (sec === 'grow' && tab === 'routines') tab = 'procedures';   // Routines became Procedures (0.7.109)
   // People and Hours are one page, Tasks › Team (0.7.222)
@@ -641,7 +647,7 @@ function currentRoute() {
   if (sec === 'dev' && !mayDev()) { sec = 'dashboard'; tab = ''; }
   const tabs = tabsOf(sec);
   const t = tabs.find(x => x[0] === tab) || tabs[0];
-  return { sec, tab: t };
+  return { sec, tab: t, arg: t[0] === tab ? arg : '' };
 }
 
 function paintTabs(sec, active) {
@@ -683,8 +689,9 @@ async function route() {
   // console went on speaking on the channel of the site it had left
   liveOpen(booted && farm ? farm.id : null);
   paintPestDot();
-  const { sec, tab } = currentRoute();
-  const wanted = `#/${sec}/${tab[0]}`;
+  const { sec, tab, arg } = currentRoute();
+  routeArg = arg;
+  const wanted = `#/${sec}/${tab[0]}${arg ? '/' + arg.split('/').map(encodeURIComponent).join('/') : ''}`;
   if (location.hash !== wanted) { history.replaceState(null, '', wanted); }
   document.querySelectorAll('.rail a').forEach(a =>
     a.dataset.route === sec ? a.setAttribute('aria-current', 'page')
@@ -720,7 +727,7 @@ async function route() {
   try {
     const key = `${sec}/${tab[0]}`;
     if (farm.site && PAGE_KIND[key]) await renderUnits(view, farm, key, tab, PAGE_KIND[key]);
-    else await tab[2](view, farm, { switchFarm, reloadFarms: loadFarms, site: farm.site ? farm : null });
+    else await tab[2](view, farm, { switchFarm, reloadFarms: loadFarms, site: farm.site ? farm : null, arg: routeArg });
   } catch (err) {
     if (!view.isConnected) return;         // a page already left: its error is not this page's
     view.replaceChildren(el('div', 'note bad', err.message));

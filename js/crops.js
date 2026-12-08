@@ -54,16 +54,21 @@ function paintSwitch() {
 async function showView() {
   shell.left.textContent = '';
   shell.help.textContent = '';
-  if (view() === 'timeline') return renderTimeline(shell.body, farm, shell);
+  if (view() === 'timeline') return renderTimeline(shell.body, farm, shell, planFocus);
   mount = shell.body;
   await load();
 }
 
-export async function renderCrops(container, currentFarm) {
+// ctx.arg: a growing system's code from the address (#/grow/planner/FB1-B3A, Farm view's link for Bay 3, 8 Dec 2026) — the Timeline scrolls to it;
+// it is for this opening of the page only, so the Timeline | Map switch afterwards does not use it again
+let planFocus = '';
+export async function renderCrops(container, currentFarm, ctx) {
   farm = currentFarm;
+  planFocus = ctx?.arg || '';
   if (!shell || shell.container !== container || !container.contains(shell.top)) buildShell(container);
   mount = shell.body;
   await showView();
+  planFocus = '';
 }
 
 // last time's copy at once, the server's answer behind it (openFast, 0.7.108).

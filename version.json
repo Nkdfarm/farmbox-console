@@ -1,5 +1,5 @@
 {
-  "version": "0.31.00",
+  "version": "0.31.01",
   "released": "2026-12-08",
-  "note": "Farm view: the whole farm on one board"
+  "note": "Vents show FarmNet's calculated position"
 }

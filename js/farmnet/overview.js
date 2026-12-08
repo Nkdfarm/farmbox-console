@@ -143,6 +143,9 @@ export function planOf(P, src) {
   const take = s => { if (s) ids.push(s.id); return s || null; };
   const last = s => s.path[s.path.length - 1];
   const clim = (zone, dev, label) => take(src.find(s => s.group === 'climate' && s.path[0] === zone && s.path[1] === dev && s.path[2] === 'Status' && s.label === label));
+  // a vent's, a screen's or a lift's position is FarmNet's "Calculated Position" (owner, 8 Dec 2026: "the real vent
+  // position is the calculated one"); "Actual Position" only for a device that has no calculated one
+  const posOf = (zone, dev) => clim(zone, dev, 'Calculated Position') || clim(zone, dev, 'Actual Position');
   const sensorOf = name => {
     const t = take(src.find(s => s.group === 'general' && last(s) === name && s.label === 'Air Temp'));
     const rh = take(src.find(s => s.group === 'general' && last(s) === name && s.label === 'Relative RH'));
@@ -164,9 +167,11 @@ export function planOf(P, src) {
     let liftS = null;
     if (z.lift) {
       const pos = src.filter(s => s.group === 'climate' && s.path[0] === z.fn && s.path[1] !== z.shade && !z.vents.includes(s.path[1]) && /position/i.test(s.label));
-      liftS = take(pos.find(s => /custom/i.test(s.path[1]) && s.label === 'Actual Position') || pos.find(s => /custom/i.test(s.path[1])) || pos.find(s => s.label === 'Actual Position'));
+      const custom = pos.filter(s => /custom/i.test(s.path[1]));
+      liftS = take(custom.find(s => s.label === 'Calculated Position') || custom.find(s => s.label === 'Actual Position') || custom[0]
+        || pos.find(s => s.label === 'Calculated Position') || pos.find(s => s.label === 'Actual Position'));
     }
-    return { ...z, shadeS: clim(z.fn, z.shade, 'Actual Position'), liftS, devs };
+    return { ...z, shadeS: posOf(z.fn, z.shade), liftS, devs };
   });
   const uses = {};
   Object.values(P.sensors).forEach(l => l.forEach(n => { uses[n] = (uses[n] || 0) + 1; }));
@@ -174,7 +179,7 @@ export function planOf(P, src) {
   const bays = P.bays.map(([n, kind]) => {
     const zone = zones.find(z => z.bays.includes(n)) || null;
     const at = zone ? zone.bays.indexOf(n) : -1, per = zone ? Math.round(zone.vents.length / zone.bays.length) : 0;
-    const vents = zone ? zone.vents.slice(at * per, at * per + per).map(v => ({ name: v, s: clim(zone.fn, v, 'Actual Position') })) : [];
+    const vents = zone ? zone.vents.slice(at * per, at * per + per).map(v => ({ name: v, s: posOf(zone.fn, v) })) : [];
     const ss = (P.sensors[n] || []).map(name => { if (!sensors.has(name)) sensors.set(name, sensorOf(name)); return sensors.get(name); });
     return { n, kind, zone, vents, sensors: ss, shared: !!ss[0] && uses[ss[0].name] > 1, valves: (P.valves[n] || []).map(valveOf) };
   });

@@ -176,14 +176,19 @@ function valveGroups(bays) {
   });
   return groups;
 }
+// FarmNet's programs name valve GROUPS ("NFT Group", "EBB 1B Group"), the plan the valves' sources ("NFT Bay234",
+// "EBB 1B"): a name belongs to the bay's valves when, without "group" and punctuation, it is the same or starts it
+const vkey = n => String(n || '').toLowerCase().replace(/group/g, '').replace(/[^a-z0-9]/g, '');
+const sameValve = (a, b) => { const x = vkey(a), y = vkey(b); return !!x && !!y && (x === y || (x.length >= 3 && y.startsWith(x)) || (y.length >= 3 && x.startsWith(y))); };
 function irrigationCell(g, state, v) {
   const names = g.valves.map(x => x.name);
+  const ours = n => names.some(m => sameValve(n, m));
   // the valve unit's run list also holds queued and waiting runs: only a running one (运行中 / Running) makes the cell
   // ON; a queued one is shown as what comes next
   const isRunning = r => /^(运行中|running)$/i.test(String(r.state ?? '').trim());
-  const mineAll = names.length ? state.runs.filter(r => names.includes(r.valve)) : [];
+  const mineAll = names.length ? state.runs.filter(r => ours(r.valve)) : [];
   const mine = mineAll.filter(isRunning), queued = mineAll.filter(r => !isRunning(r));
-  const progs = names.length ? state.programs.filter(p => (p.valves || []).some(n => names.includes(n))) : [];
+  const progs = names.length ? state.programs.filter(p => (p.valves || []).some(ours)) : [];
   const on = g.valves.some(x => { const s = x.s ? v(x.s) : null; return s != null && s > 0; }) || mine.length > 0;
   const allNone = g.valves.length && g.valves.every(x => !x.s || v(x.s) == null) && !mine.length;
   const c = el('div', 'fvc-irr' + (on ? ' is-on' : ''));
@@ -202,7 +207,7 @@ function irrigationCell(g, state, v) {
   c.append(icon.drop(), el('span', 'fvc-badge', allNone ? '—' : on ? 'ON' : 'OFF'), info);
   c.title = [`${bayLabel(g.bays)} · valves: ${names.join(', ') || 'none in FarmNet'}`,
     ...(r ? [`set points: EC ${r.ec ?? '—'} mS · pH ${r.ph ?? '—'}`] : []),
-    ...progs.map(p => `${p.name || p.id}: ${p.recipe || 'no recipe'}`),
+    ...progs.map(p => `${p.name || p.id} (${(p.valves || []).join(', ')}): ${p.recipe || 'no recipe'}${p.fromDay ? ', water from the Day Tank' : ''}`),
     ...mine.map(r => `running: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`),
     ...queued.map(r => `waiting: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`)].join('\n');
   return c;

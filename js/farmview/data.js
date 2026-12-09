@@ -32,21 +32,28 @@ export async function fnRead(unit) {
     Promise.all(list.map(c => soft(ask(unit, 'formulas', { id: c.id })))),
   ]);
   const clean = x => { const t = String(x ?? '').trim(); return t && t !== 'None' ? t : null; };
-  const programs = list.flatMap((c, i) => (Array.isArray(man[i].v) ? man[i].v : []).map(p => ({
-    id: p.ID, name: clean(p.NM), centre: c.name,
-    recipe: (p.SRC || []).map(x => clean(x.FNM)).find(Boolean) || null,
-    valves: (p.SRC || []).flatMap(x => (x.VALVE || []).map(v => clean(v.NM)).filter(Boolean)) })));
   const recipes = list.flatMap((c, i) => (Array.isArray(fs[i].v) ? fs[i].v : []).map(r => {
     const inf = readInf(r.INF);
     return { name: clean(r.NM), ec: inf.ec ?? null, ph: inf.ph ?? null, centre: c.name };
   }));
-  const runs = list.flatMap(c => (detail(c).valve?.runList || []).map(x => ({
-    program: clean(x.PN), valve: clean(x.VN), recipe: clean(x.FA), state: x.ST, time: x.TM || null, centre: c.name })));
+  // a program that draws from the Day Tank (NFT, EBB) has no recipe of its own: the water is the day tank's, mixed to the
+  // recipe named for it ("Day Tank, NFT and E&B", owner 9 Dec 2026)
+  const dayRecipe = recipes.find(r => /day\s*tank/i.test(r.name)) || null;
+  const programs = list.flatMap((c, i) => (Array.isArray(man[i].v) ? man[i].v : []).map(p => {
+    const src = p.SRC || [], fromDay = src.some(x => /day\s*tank/i.test(clean(x.SNM) || ''));
+    return { id: p.ID, name: clean(p.NM), centre: c.name, fromDay,
+      recipe: src.map(x => clean(x.FNM)).find(Boolean) || (fromDay ? dayRecipe?.name : null) || null,
+      valves: src.flatMap(x => (x.VALVE || x.VAL || []).map(v => clean(v.NM)).filter(Boolean)) };
+  }));
+  const runs = list.flatMap(c => (detail(c).valve?.runList || []).map(x => {
+    const p = programs.find(q => q.name === clean(x.PN));
+    return { program: clean(x.PN), valve: clean(x.VN), recipe: clean(x.FA) || p?.recipe || null, state: x.ST, time: x.TM || null, centre: c.name };
+  }));
   const mixers = list.flatMap(c => (detail(c).fertList || []).map(f => ({
     id: f.id, name: f.name, centre: c.name, run: !!f.run, ec: pick(f, 'EC'), ecT: pick(f, 'EC Target'), ph: pick(f, 'pH'), phT: pick(f, 'pH Target'), flow: pick(f, 'Flow') })));
   const r = real.v || [];
   return {
-    at: new Date(), plan, real: r, v: s => valueOf(r, s), tanks, disi, mixers, programs, recipes, runs, alarms: Array.isArray(alarms.v) ? alarms.v : [],
+    at: new Date(), plan, real: r, v: s => valueOf(r, s), tanks, disi, mixers, programs, recipes, dayRecipe, runs, alarms: Array.isArray(alarms.v) ? alarms.v : [],
     errors: { sources: src.e || null, centres: cs.e || null, alarms: alarms.e || null, real: real.e || null,
       programs: man.map(m => m.e).find(Boolean) || null },
   };

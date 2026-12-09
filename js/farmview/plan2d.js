@@ -167,17 +167,12 @@ export function drawPlan(slot, fv) {
   const col = site.service[0], cardW = col.s1 - col.s0 - 1.0, rowH = 3.9;
   let row = 0;
   const tankOf = (q, state) => state.tanks.find(x => q.match.test(x.name) || (q.tankType != null && x.type === q.tankType));
-  // the recipe the day tank holds: the one of the NFT and EBB valves — running now first, else their programs
+  // the recipe the day tank holds: FarmNet's recipe named for it ("Day Tank, NFT and E&B", owner 9 Dec 2026), which the
+  // NFT and EBB programs draw from the Day Tank
   const dayRecipe = (q, state) => {
-    const mine = v => q.recipeOf.test(v || '');
-    const names = [...new Set([
-      ...(state.runs || []).filter(r => mine(r.valve) && /^(运行中|running)$/i.test(String(r.state ?? '').trim())).map(r => r.recipe),
-      ...(state.programs || []).filter(p => (p.valves || []).some(mine)).map(p => p.recipe),
-    ].filter(Boolean))];
-    const rs = names.map(n => (state.recipes || []).find(r => r.name === n) || { name: n, ec: null, ph: null });
-    const sets = [...new Set(rs.map(r => `EC ${r.ec ?? '—'} · pH ${r.ph ?? '—'}`))];
-    return { line: !rs.length ? 'no recipe' : sets[0] + (sets.length > 1 ? ` +${sets.length - 1}` : ''),
-      note: rs.length ? ` · NFT & EBB recipe: ${rs.map(r => `${r.name} (EC ${r.ec ?? '—'}, pH ${r.ph ?? '—'})`).join(', ')}` : ' · no NFT or EBB recipe in FarmNet' };
+    const r = state.dayRecipe;
+    return { line: !r ? 'no recipe' : `EC ${r.ec ?? '—'} · pH ${r.ph ?? '—'}`,
+      note: r ? ` · recipe ${r.name}: EC ${r.ec ?? '—'}, pH ${r.ph ?? '—'}` : ' · no Day Tank recipe in FarmNet' };
   };
   site.equipment.forEach(q => {
     eg.append(title(q.r ? svgEl('circle', { cx: X(q.s), cy: Y(q.d), r: M(q.r) }, 'fv-eq-shape is-' + q.kind)

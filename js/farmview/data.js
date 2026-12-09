@@ -7,7 +7,10 @@ import { tankReading, uvOf } from '../farmnet/irrigation.js';
 
 const pick = (dev, n) => { const d = (dev.dataList || []).find(x => x.N === n); return d ? { v: num(d.V), u: d.U || '' } : null; };
 
-// → { at, plan, real, v(source), tanks[], disi[], mixers[], alarms[], errors{} }
+// → { at, plan, real, v(source), tanks[], disi[], mixers[], programs[], runs[], alarms[], errors{} }
+//   programs: every irrigation program of every centre with its valves and recipe (FarmNet's "programs to start by
+//             hand" list: one call a centre) — { id, name, recipe, valves[name], centre }
+//   runs: what the valve unit runs or has waiting now — { program, valve, recipe, state, time, centre }
 //   plan: planOf(PLANS[code]) — { bays[{ n, kind, zone, vents[{name,s}], sensors[{name,kind,t,rh,…}], valves[{name,s}] }],
 //         zones[{ fn, bays, vents, shade, shadeS, liftS, devs[{name,s}] }], weather[[label, s, dp]] }
 //   v(s): the live number of a source, null when FarmNet has none
@@ -21,11 +24,21 @@ export async function fnRead(unit) {
   const tanks = list.flatMap(c => (detail(c).tankList || []).map(t => ({ ...tankReading(unit, t), centre: c.name })));
   const disi = list.flatMap(c => (detail(c).disiList || []).map(d => ({
     id: d.id, name: d.name, centre: c.name, run: !!d.run, uv: uvOf(d.dataList), ph: pick(d, 'pH'), ec: pick(d, 'EC'), temp: pick(d, 'Water Temp') })));
+  // the irrigation programs, for each bay's program and recipe (Farm view block 2, 9 Dec 2026)
+  const man = await Promise.all(list.map(c => soft(ask(unit, 'irrigation_manual', { id: c.id }))));
+  const clean = x => { const t = String(x ?? '').trim(); return t && t !== 'None' ? t : null; };
+  const programs = list.flatMap((c, i) => (Array.isArray(man[i].v) ? man[i].v : []).map(p => ({
+    id: p.ID, name: clean(p.NM), centre: c.name,
+    recipe: (p.SRC || []).map(x => clean(x.FNM)).find(Boolean) || null,
+    valves: (p.SRC || []).flatMap(x => (x.VALVE || []).map(v => clean(v.NM)).filter(Boolean)) })));
+  const runs = list.flatMap(c => (detail(c).valve?.runList || []).map(x => ({
+    program: clean(x.PN), valve: clean(x.VN), recipe: clean(x.FA), state: x.ST, time: x.TM || null, centre: c.name })));
   const mixers = list.flatMap(c => (detail(c).fertList || []).map(f => ({
     id: f.id, name: f.name, centre: c.name, run: !!f.run, ec: pick(f, 'EC'), ecT: pick(f, 'EC Target'), ph: pick(f, 'pH'), phT: pick(f, 'pH Target'), flow: pick(f, 'Flow') })));
   const r = real.v || [];
   return {
-    at: new Date(), plan, real: r, v: s => valueOf(r, s), tanks, disi, mixers, alarms: Array.isArray(alarms.v) ? alarms.v : [],
-    errors: { sources: src.e || null, centres: cs.e || null, alarms: alarms.e || null, real: real.e || null },
+    at: new Date(), plan, real: r, v: s => valueOf(r, s), tanks, disi, mixers, programs, runs, alarms: Array.isArray(alarms.v) ? alarms.v : [],
+    errors: { sources: src.e || null, centres: cs.e || null, alarms: alarms.e || null, real: real.e || null,
+      programs: man.map(m => m.e).find(Boolean) || null },
   };
 }

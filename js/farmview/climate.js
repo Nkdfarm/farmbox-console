@@ -1,34 +1,37 @@
-// Farm view › climate strip (8 Dec 2026): under the plan, one card to each part of the house, left to right —
-// weather and forecast (FB Tech 1), the weather station (FB Tech 2), then the zones NFT E&F (Bays 1–4), Vine crops
-// (Bays 5–7) and Strawberries (Bay 8). Each zone card: a row of vent cells (green fully open, orange partly, red closed),
-// then air °C and RH, shade, fans and, for the strawberries, the plants' height. The zone card's own colour is its air
-// temperature against a band. Everything is read from the FarmNet state of the page (fv.onFn): nothing new is asked.
-import { el } from '../ui.js';
+// Farm view › climate strip (rewritten 9 Dec 2026, ABOVE the plan; READ ONLY: nothing here commands anything, a selector
+// is a status badge ON / OFF, owner 9 Dec 2026). Columns lined up with the plan: one weather card over both FB Tech
+// modules (wind rose and force, outside T · RH · VPD, the forecast), then one box per zone — NFT E&F (Bays 1–4), Vine
+// crops (Bays 5–7), Strawberries (Bay 8) — each in four rows of one fixed height across the board: roof and shade,
+// air, devices, irrigation. Everything is read from the FarmNet state of the page (fv.onFn): nothing new is asked.
+import { el, pref } from '../ui.js';
 import { weatherTile } from '../weather.js';
+import { BAY_W } from '../site/fb1.js';
 
 // ASSUMED bands (no console page reads the metric_limit table for a zone yet; Devices & API › Limits holds the farm's own,
 // per metric, and is not read here). ok = inside OK, watch = inside WATCH, else alarm. Change here when the owner says.
 const BAND = {
   t: { ok: [15, 28], watch: [12, 32] },     // air °C
   rh: { ok: [50, 85] },                     // air RH %: outside it is "watch" at most, it never makes a card red
+  vpd: { ok: [0.4, 1.2], watch: [0.2, 1.6] }, // air VPD kPa — ASSUMED (not given by FarmNet or the limits table)
 };
 const OPEN = 95, CLOSED = 5;                // vent %: ≥ OPEN fully open, ≤ CLOSED closed
 
 const inside = (x, [lo, hi]) => x >= lo && x <= hi;
 const tState = t => t == null ? 'none' : inside(t, BAND.t.ok) ? 'ok' : inside(t, BAND.t.watch) ? 'watch' : 'bad';
 const rhState = r => r == null ? 'none' : inside(r, BAND.rh.ok) ? 'ok' : 'watch';
+const vpdState = x => x == null ? 'none' : inside(x, BAND.vpd.ok) ? 'ok' : inside(x, BAND.vpd.watch) ? 'watch' : 'bad';
 const ventState = p => p == null ? 'none' : p >= OPEN ? 'ok' : p <= CLOSED ? 'bad' : 'watch';
 const worst = list => list.includes('bad') ? 'bad' : list.includes('watch') ? 'watch' : list.includes('ok') ? 'ok' : 'none';
+// vapour pressure deficit, kPa, from air °C and RH %
+const vpdOf = (t, rh) => t == null || rh == null ? null : 0.6108 * Math.exp(17.27 * t / (t + 237.3)) * (1 - rh / 100);
 
 const fmt = (x, dp = 0) => x == null ? '—' : Number(x).toFixed(dp);
 const pct = x => x == null ? '—' : Math.round(x) + ' %';
 
-// a big value with its small unit and label
-function big(label, value, unit, extra) {
-  const b = el('div', 'fvc-big' + (extra ? ' ' + extra : ''));
-  b.append(el('span', 'fvc-lab', label), el('span', 'fvc-val', value), el('span', 'fvc-unit', unit || ''));
-  return b;
-}
+// wind force: FarmNet's source unit → m/s, then to the unit shown
+const WIND_KEY = 'fbc_fv_wind_unit';
+const WIND = { ms: ['m/s', 1], kmh: ['km/h', 3.6], kn: ['kn', 1.943844] };
+const toMs = (x, unit) => { const u = String(unit || '').toLowerCase(); return /km/.test(u) ? x / 3.6 : /^(kn|kt)/.test(u) ? x / 1.943844 : x; };
 
 // the wind on a compass turned like the plan (site.north: north is the plan's right, a little down; owner 9 Dec 2026),
 // round a small house drawn as on the plan (front wall at the bottom), so the wind is seen against the bays. FarmNet's
@@ -40,6 +43,8 @@ const svgEl = (tag, attrs = {}, cls) => {
   if (cls) n.setAttribute('class', cls);
   return n;
 };
+const svgText = (text, attrs, cls) => Object.assign(svgEl('text', attrs, cls), { textContent: text });
+const svgTitle = text => Object.assign(document.createElementNS(NS, 'title'), { textContent: text });
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const pointOf = b => POINTS[Math.round((((b % 360) + 360) % 360) / 45) % 8];
 function windRose(north, from, speed, unit, hasSource) {
@@ -66,134 +71,272 @@ function windRose(north, from, speed, unit, hasSource) {
   const box = el('div', 'fvc-rose');
   const what = from == null ? (hasSource ? 'Wind direction: no reading' : 'Wind direction: not in FarmNet')
     : `Wind from ${pointOf(from)} · ${Math.round(from)}°${speed != null ? ` · ${Number(speed).toFixed(1)} ${unit}` : ''}`;
-  svg.append(Object.assign(document.createElementNS(NS, 'title'), { textContent: `${what}. Turned like the plan: north to the right, south to the left (read off the site drawing).` }));
+  svg.append(svgTitle(`${what}. Turned like the plan: north to the right, south to the left (read off the site drawing).`));
   box.append(svg, el('div', 'fvc-rose-cap', what));
   return box;
 }
 
-function cardOf(cell, title, go, tail) {
-  const card = el('div', 'fvc-card');
-  if (go) { card.dataset.go = go; card.tabIndex = 0; card.title = 'Open ' + title; }
-  const head = el('div', 'fvc-head');
-  head.append(el('h3', null, title));
-  const body = el('div', 'fvc-body');
-  card.append(head, body);
-  if (tail) card.append(tail);
-  cell.append(card);
-  return { card, head, body };
+// ── row 1: roof and shade. One gable a bay, 240 px of viewBox a bay (the board's scale: 25 px/m × 9.6 m), so it lines up
+// with the plan. Each slope carries its vent as a flap hinged at the ridge, the upper part of the slope: lying in the roof
+// closed (the roof whole), lifted up to 35° open, leaving the gap in the roof it opens. Short, so two open flaps do not
+// read as an X over the gable.
+const GW = Math.round(BAY_W * 25), RIDGE_Y = 36, EAVE_Y = 80, FLAP = 46, LIFT = 35, SVG_H = 188;
+function roofSvg(bays, zone, v) {
+  const n = Math.max(1, bays.length);
+  const svg = svgEl('svg', { viewBox: `0 0 ${n * GW} ${SVG_H}`, role: 'img', preserveAspectRatio: 'xMidYMin meet' }, 'fvc-roof');
+  const f1 = x => x.toFixed(1);
+  const slope = { S: Math.atan2(EAVE_Y - RIDGE_Y, -GW / 2), N: Math.atan2(EAVE_Y - RIDGE_Y, GW / 2) };   // screen angle of each slope
+  bays.forEach((b, i) => {
+    const x0 = i * GW, rx = x0 + GW / 2, g = svgEl('g');
+    // the roof below each flap; the flap itself is the slope's upper part
+    const at = side => [rx + Math.cos(slope[side]) * FLAP, RIDGE_Y + Math.sin(slope[side]) * FLAP];
+    const [sx, sy] = at('S'), [nx, ny] = at('N');
+    g.append(svgEl('line', { x1: f1(x0 + 3), y1: EAVE_Y, x2: f1(sx), y2: f1(sy) }, 'fvc-gable'),
+      svgEl('line', { x1: f1(nx), y1: f1(ny), x2: f1(x0 + GW - 3), y2: EAVE_Y }, 'fvc-gable'),
+      svgEl('polyline', { points: `${f1(sx)},${f1(sy)} ${f1(rx)},${RIDGE_Y} ${f1(nx)},${f1(ny)}` }, 'fvc-gap'));
+    ['S', 'N'].forEach(side => {
+      const vt = (b.vents || []).find(x => x.side === side);
+      const p = vt?.s ? v(vt.s) : null;
+      const sgn = side === 'S' ? 1 : -1;       // S is the left slope: lifting turns its end up (clockwise on the screen is +)
+      const a = slope[side] + sgn * (Math.max(0, Math.min(100, p ?? 0)) / 100) * LIFT * Math.PI / 180;
+      const fl = svgEl('line', { x1: f1(rx), y1: RIDGE_Y, x2: f1(rx + Math.cos(a) * FLAP), y2: f1(RIDGE_Y + Math.sin(a) * FLAP) }, 'fvc-flap is-' + ventState(p));
+      const tx = side === 'S' ? rx - GW / 4 : rx + GW / 4;
+      const tip = vt ? `${vt.label || vt.name} (${vt.name}): ${p == null ? 'no reading' : pct(p) + ' open'}` : `Bay ${b.n} ${side}: no vent in FarmNet`;
+      const hit = svgEl('g'); hit.append(svgTitle(tip), fl,
+        svgText(pct(p), { x: f1(tx), y: 122, 'text-anchor': 'middle' }, 'fvc-vpct is-' + ventState(p)),
+        svgText(vt ? String(vt.label || vt.name).replace(/^Vent\s*/i, '') : `${b.n}${side}`, { x: f1(tx), y: 144, 'text-anchor': 'middle' }, 'fvc-vname'));
+      g.append(hit);
+    });
+    svg.append(g);
+  });
+  // the shade screen: a thin track the bay wide and a line over shade % of it, a line a bay
+  const shade = zone.shadeS ? v(zone.shadeS) : null;
+  bays.forEach((b, i) => {
+    const x0 = i * GW + 10, w = GW - 20;
+    svg.append(svgEl('line', { x1: x0, y1: 160, x2: x0 + w, y2: 160 }, 'fvc-shtrack'),
+      svgEl('line', { x1: x0, y1: 160, x2: x0 + w * Math.max(0, Math.min(100, shade ?? 0)) / 100, y2: 160 }, 'fvc-shline'));
+  });
+  svg.append(svgText('Shade ' + pct(shade), { x: 10, y: 182 }, 'fvc-shtext'));
+  svg.append(svgTitle(`Roof vents and shade screen: ${shade == null ? 'shade no reading' : 'shade ' + pct(shade)}`));
+  return svg;
+}
+
+// ── row 3: devices
+const KINDS = [
+  ['mist', /mist|fog|spray|humid/i, 'Misting'],
+  ['fan', /fan|circ/i, 'Fan'],
+];
+const kindOf = name => (KINDS.find(k => k[1].test(name)) || [null])[0];
+const icon = {
+  mist: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
+    [[14, 14], [34, 14], [24, 30]].forEach(([x, y]) => s.append(svgEl('path', { d: `M${x} ${y - 9} C${x + 8} ${y} ${x + 8} ${y + 8} ${x} ${y + 8} C${x - 8} ${y + 8} ${x - 8} ${y} ${x} ${y - 9}Z` })));
+    return s; },
+  fan: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
+    [0, 120, 240].forEach(r => s.append(svgEl('path', { d: 'M24 24 C16 18 16 6 24 5 C32 6 32 18 24 24Z', transform: `rotate(${r} 24 24)` })));
+    s.append(svgEl('circle', { cx: 24, cy: 24, r: 3.5, class: 'fvc-ic-hub' })); return s; },
+  lift: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
+    s.append(svgEl('path', { d: 'M24 8 L34 20 H28 V30 H20 V20 H14Z' }), svgEl('rect', { x: 10, y: 36, width: 28, height: 5, rx: 2 })); return s; },
+  drop: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
+    s.append(svgEl('path', { d: 'M24 5 C34 18 38 24 38 30 A14 14 0 0 1 10 30 C10 24 14 18 24 5Z' })); return s; },
+};
+function deviceCell(kind, label, devs, v, lift) {
+  const c = el('div', 'fvc-dev is-' + kind);
+  const vals = devs.map(d => ({ d, x: d.s ? v(d.s) : null }));
+  let on = false, badge, tip;
+  if (kind === 'lift') {
+    const h = lift.s ? v(lift.s) : null;
+    on = h != null && h > 0; badge = pct(h); tip = `Strawberry lift: ${h == null ? 'no reading' : 'height ' + pct(h)}`;
+  } else if (!devs.length) {
+    c.classList.add('is-none'); badge = '—'; tip = `No ${label.toLowerCase()} in FarmNet for this zone`;
+  } else {
+    on = vals.some(o => o.x != null && o.x > 0);
+    badge = vals.every(o => o.x == null) ? '—' : on ? 'ON' : 'OFF';
+    tip = `${label}: ` + vals.map(o => `${o.d.name} ${o.x == null ? 'no reading' : o.x > 0 ? 'ON' : 'OFF'}`).join(' · ');
+  }
+  c.classList.toggle('is-on', on);
+  c.append(icon[kind](), el('span', 'fvc-badge', badge));
+  c.title = tip;
+  return c;
+}
+
+// ── row 4: irrigation, one cell a valve group. Bays that share their valves are one group (FB1: Bay 1 · Bays 2–4 · …).
+const bayLabel = list => list.length === 1 ? `Bay ${list[0].n}` : `Bays ${list[0].n}–${list[list.length - 1].n}`;
+function valveGroups(bays) {
+  const groups = [];
+  bays.forEach(b => {
+    const names = (b.valves || []).map(x => x.name);
+    const last = groups[groups.length - 1];
+    if (last && names.length && last.key === names.join('|')) { last.bays.push(b); return; }
+    groups.push({ key: names.join('|'), bays: [b], valves: b.valves || [] });
+  });
+  return groups;
+}
+function irrigationCell(g, state, v) {
+  const names = g.valves.map(x => x.name);
+  // the valve unit's run list also holds queued and waiting runs: only a running one (运行中 / Running) makes the cell
+  // ON; a queued one is shown as what comes next
+  const isRunning = r => /^(运行中|running)$/i.test(String(r.state ?? '').trim());
+  const mineAll = names.length ? state.runs.filter(r => names.includes(r.valve)) : [];
+  const mine = mineAll.filter(isRunning), queued = mineAll.filter(r => !isRunning(r));
+  const progs = names.length ? state.programs.filter(p => (p.valves || []).some(n => names.includes(n))) : [];
+  const on = g.valves.some(x => { const s = x.s ? v(x.s) : null; return s != null && s > 0; }) || mine.length > 0;
+  const allNone = g.valves.length && g.valves.every(x => !x.s || v(x.s) == null) && !mine.length;
+  const c = el('div', 'fvc-irr' + (on ? ' is-on' : ''));
+  c.dataset.go = '#/farmnet/irrigation';
+  c.style.gridColumn = 'span ' + g.bays.length;
+  let prog, rec;
+  if (mine.length) { prog = mine[0].program; rec = mine[0].recipe; }
+  else if (queued.length) { prog = 'next: ' + (queued[0].program || '?'); rec = queued[0].recipe; }
+  else if (progs.length) { prog = progs.slice(0, 2).map(p => p.name).join(', ') + (progs.length > 2 ? ` +${progs.length - 2}` : ''); rec = progs[0].recipe; }
+  const info = el('div', 'fvc-irr-info');
+  info.append(el('span', 'fvc-irr-prog', prog || (state.programs.length || state.runs.length ? 'no program' : '—')), el('span', 'fvc-irr-rec', rec || ''));
+  c.append(icon.drop(), el('span', 'fvc-badge', allNone ? '—' : on ? 'ON' : 'OFF'), info);
+  c.title = [`${bayLabel(g.bays)} · valves: ${names.join(', ') || 'none in FarmNet'}`,
+    ...progs.map(p => `${p.name || p.id}: ${p.recipe || 'no recipe'}`),
+    ...mine.map(r => `running: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`),
+    ...queued.map(r => `waiting: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`)].join('\n');
+  return c;
 }
 
 export function drawClimate(slot, fv) {
-  const cells = fv.columns(slot);
-  const wire = card => {
-    const go = () => card.dataset.go && fv.go(card.dataset.go);
-    card.addEventListener('click', e => { if (!e.target.closest('a, button')) go(); });
-    card.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === card) go(); });
-  };
+  const cells = fv.columns(slot, 'climate');
+  const click = (box, dflt) => box.addEventListener('click', e => {
+    if (e.target.closest('a, button')) return;
+    const t = e.target.closest('[data-go]');
+    fv.go(t ? t.dataset.go : dflt);
+  });
 
-  // 1 — weather and forecast: the dashboard's tile, built once (it reads and keeps its own forecast)
-  if (cells.tech1) {
-    const c = el('div', 'fvc-card fvc-wx');
-    c.append(weatherTile(fv.farm));
-    cells.tech1.append(c);
+  let last = null;
+
+  // 1 — the weather card: rose and wind force, outside T · RH · VPD, the dashboard's forecast tile (built once)
+  let wx = null;
+  if (cells.tech) {
+    const card = el('div', 'fvc-card fvc-wxcard');
+    card.title = 'Open FarmNet › Sensors';
+    const left = el('div', 'fvc-wxl'), right = el('div', 'fvc-wxr'), now = el('div', 'fvc-wxnow');
+    const tile = el('div', 'fvc-wx'); tile.append(weatherTile(fv.farm));
+    right.append(now, tile);
+    card.append(left, right);
+    cells.tech.append(card);
+    click(card, '#/farmnet/sensors');
+    wx = { left, now };
   }
 
-  // 2 — the weather station
-  const wxs = cells.tech2 ? cardOf(cells.tech2, 'Weather station', '#/farmnet/sensors') : null;
-  if (wxs) wire(wxs.card);
-
-  // 3–5 — the zones
-  const ZONES = [['bays14', 'NFT E&F', 'NFT · Ebb & flow'], ['bays57', 'Vine crops', 'Vine crops'], ['bay8', 'Strawberries', 'Strawberries']];
-  const zoneCards = ZONES.filter(([key]) => cells[key]).map(([key, fn, title]) => {
-    const z = cardOf(cells[key], title, '#/farmnet/climate');
-    wire(z.card);
-    return { ...z, fn };
+  const ZONES = [['bays14', 'NFT E&F', 'NFT E&F · Bays 1–4'], ['bays57', 'Vine crops', 'Vine crops · Bays 5–7'], ['bay8', 'Strawberries', 'Strawberries · Bay 8']];
+  const zoneBoxes = ZONES.filter(([key]) => cells[key]).map(([key, fn, title]) => {
+    const box = el('div', 'fvc-card fvc-zone');
+    box.append(el('h3', null, title));
+    const body = el('div', 'fvc-zbody');
+    box.append(body);
+    cells[key].append(box);
+    click(box, '#/farmnet/climate');
+    return { box, body, fn };
   });
 
   const note = el('div', 'fvc-note'); note.hidden = true;
   slot.append(note);
 
-  const paintStation = (state, v) => {
-    if (!wxs) return;
-    const rows = state.plan?.weather || [];
-    wxs.body.replaceChildren();
-    if (!rows.length) { wxs.body.append(el('div', 'fvc-empty', 'No weather station read')); return; }
-    const grid = el('div', 'fvc-wxgrid');
-    rows.forEach(([label, s, dp]) => {
-      const x = s ? v(s) : null;
-      grid.append(big(label, fmt(x, dp), x == null ? '' : (s.unit || '')));
+  const paintWeather = state => {
+    if (!wx) return;
+    const v = state.v, rows = state.plan?.weather || [];
+    const row = l => rows.find(r => r[0] === l);
+    const val = l => { const r = row(l); return r?.[1] ? v(r[1]) : null; };
+    // wind force under the rose, in the unit chosen
+    const speedRow = row('Wind'), raw = speedRow?.[1] ? v(speedRow[1]) : null;
+    const unitKey = WIND[pref.get(WIND_KEY)] ? pref.get(WIND_KEY) : 'ms';
+    const [uLab, k] = WIND[unitKey];
+    const ms = raw == null ? null : toMs(raw, speedRow[1].unit);
+    wx.left.replaceChildren(windRose(fv.site.north ?? 0, state.plan?.windDir ? v(state.plan.windDir) : null, null, '', !!state.plan?.windDir));
+    const force = el('div', 'fvc-wind');
+    force.append(el('span', 'fvc-wind-val', ms == null ? '—' : (ms * k).toFixed(unitKey === 'ms' ? 1 : 0)), el('span', 'fvc-wind-unit', uLab));
+    force.title = 'Wind force (display unit only)';
+    const sw = el('div', 'fvc-unitsw');
+    Object.entries(WIND).forEach(([key, [lab]]) => {
+      const b = el('button', 'fvc-unit-btn' + (key === unitKey ? ' is-on' : ''), lab);
+      b.type = 'button';
+      b.addEventListener('click', () => { pref.set(WIND_KEY, key); if (last) paintWeather(last); });
+      sw.append(b);
     });
-    const speed = rows.find(r => r[0] === 'Wind');
-    wxs.body.append(grid, windRose(fv.site.north ?? 0, state.plan.windDir ? v(state.plan.windDir) : null,
-      speed?.[1] ? v(speed[1]) : null, speed?.[1]?.unit || 'm/s', !!state.plan.windDir));
+    wx.left.append(force, sw);
+
+    // outside: T · RH · VPD in one line, light small
+    const t = val('Outside'), rh = val('RH'), vpd = vpdOf(t, rh);
+    const line = el('div', 'fvc-air');
+    const bit = (lab, text, unit, st) => { const s = el('span', 'fvc-av is-' + st); s.append(el('b', null, text), el('small', null, ' ' + unit)); const w = el('span', 'fvc-ai'); w.append(el('small', 'fvc-al', lab + ' '), s); return w; };
+    line.append(bit('T', fmt(t, 1), '°C', tState(t)), bit('RH', fmt(rh), '%', rhState(rh)), bit('VPD', fmt(vpd, 2), 'kPa', vpdState(vpd)));
+    const lightRow = row('Light'), light = val('Light');
+    wx.now.replaceChildren(el('div', 'fvc-wxh', 'Outside'), line,
+      el('div', 'fvc-light', lightRow ? `Light ${fmt(light, lightRow[2] ?? 0)} ${lightRow[1]?.unit || ''}`.trim() : ''));
   };
 
-  const paintZone = (zc, state, v) => {
+  const paintZone = (zc, state) => {
+    const v = state.v;
     zc.body.replaceChildren();
     const plan = state.plan, zone = plan?.zones.find(z => z.fn === zc.fn);
-    if (!zone) { zc.card.dataset.state = 'none'; zc.body.append(el('div', 'fvc-empty', 'Not read')); return; }
+    if (!zone) { zc.box.dataset.state = 'none'; zc.body.append(el('div', 'fvc-empty', 'Not read')); return; }
     const bays = plan.bays.filter(b => b.zone === zone);
 
-    // vents: the zone's own list in order, each from the bay that holds it
-    const vents = bays.flatMap(b => b.vents);
-    const vrow = el('div', 'fvc-vents');
-    // each cell "Vent 1S" with a bar: empty closed, full fully open (owner, 9 Dec 2026); one column a vent, so a bay's
-    // two sit under it
-    vrow.style.gridTemplateColumns = `repeat(${Math.max(1, vents.length)}, minmax(0, 1fr))`;
-    vents.forEach(vt => {
-      const p = vt.s ? v(vt.s) : null;
-      const c = el('div', 'fvc-vent is-' + ventState(p));
-      const bar = el('div', 'fvc-vbar'), fill = el('i');
-      fill.style.width = `${Math.max(0, Math.min(100, p ?? 0))}%`;
-      bar.append(fill);
-      c.append(el('span', 'fvc-vl', vt.label || vt.name), bar, el('span', 'fvc-vp', pct(p)));
-      c.title = `${vt.label || vt.name} (${vt.name}): ${p == null ? 'no reading' : pct(p) + ' open'} · 0 % closed, 100 % fully open`;
-      vrow.append(c);
-    });
-    if (vents.length) zc.body.append(vrow);
+    // a — roof and shade
+    const r1 = el('div', 'fvc-row fvc-r-roof');
+    r1.append(roofSvg(bays, zone, v));
 
-    // air: each distinct sensor of the zone's bays once (bays 1–4 share FN_ETH_32); the first is the zone's air
-    const sensors = [...new Map(bays.flatMap(b => b.sensors).map(s => [s.name, s])).values()];
+    // b — air
+    const sensors = [...new Map(bays.flatMap(b => b.sensors).map(s => [s.name, s])).values()];   // bays 1–4 share FN_ETH_32
     const first = sensors[0];
-    const t = first?.t ? v(first.t) : null, rh = first?.rh ? v(first.rh) : null;
-    const air = el('div', 'fvc-air');
-    air.append(big('Air', fmt(t, 1), '°C', 'is-' + tState(t)), big('RH', fmt(rh), '%', 'is-' + rhState(rh)));
-    air.title = first ? first.name : '';
-    zc.body.append(air);
+    const t = first?.t ? v(first.t) : null, rh = first?.rh ? v(first.rh) : null, vpd = vpdOf(t, rh);
+    const r2 = el('div', 'fvc-row fvc-r-air');
+    const air = el('div', 'fvc-airline');
+    const seg = (lab, text, unit, st) => { const s = el('span', 'fvc-av is-' + st); s.append(lab + ' ', el('b', null, text), el('small', null, ' ' + unit)); return s; };
+    air.append(seg('T', fmt(t, 1), '°C', tState(t)), ' · ', seg('RH', fmt(rh), '%', rhState(rh)), ' · ', seg('VPD', fmt(vpd, 2), 'kPa', vpdState(vpd)));
+    air.title = first ? first.name : 'No air sensor in FarmNet';
+    r2.append(air);
+    if (sensors.length > 1) {
+      const more = el('div', 'fvc-more');
+      sensors.slice(1).forEach(s => {
+        const bits = [], st = s.t ? v(s.t) : null, sr = s.rh ? v(s.rh) : null;
+        if (st != null) bits.push(fmt(st, 1) + ' °C');
+        if (sr != null) bits.push(fmt(sr) + ' %');
+        (s.medium || []).forEach(m => { const x = v(m); if (x != null) bits.push(`${m.label} ${fmt(x, 1)} ${m.unit || ''}`.trim()); });
+        more.append(el('div', null, `${s.name.replace('FN_', '')}: ${bits.length ? bits.join(' · ') : '—'}`));
+      });
+      r2.append(more);
+    }
 
-    // the other sensors of the zone (strawberries: FN_ASM_1/2): air and medium values, small
-    const more = el('div', 'fvc-more');
-    sensors.slice(1).forEach(s => {
-      const bits = [];
-      const st = s.t ? v(s.t) : null, sr = s.rh ? v(s.rh) : null;
-      if (st != null) bits.push(fmt(st, 1) + ' °C');
-      if (sr != null) bits.push(fmt(sr) + ' %');
-      (s.medium || []).forEach(m => { const x = v(m); if (x != null) bits.push(`${m.label} ${fmt(x, 1)} ${m.unit || ''}`.trim()); });
-      more.append(el('div', null, `${s.name.replace('FN_', '')}: ${bits.length ? bits.join(' · ') : '—'}`));
-    });
-    if (sensors.length > 1) zc.body.append(more);
+    // c — devices: misting, fan, strawberry lift (three cells), then chips for what is of no known kind
+    const devs = zone.devs || [];
+    const r3 = el('div', 'fvc-row fvc-r-dev');
+    const cellsRow = el('div', 'fvc-devs');
+    KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v)));
+    if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS }));
+    cellsRow.style.gridTemplateColumns = `repeat(${cellsRow.children.length}, minmax(0, 1fr))`;
+    r3.append(cellsRow);
+    const odd = devs.filter(d => !kindOf(d.name));
+    if (odd.length) {
+      const chips = el('div', 'fvc-chips');
+      odd.forEach(d => { const x = d.s ? v(d.s) : null; chips.append(el('span', 'fvc-chip' + (x != null && x > 0 ? ' is-on' : ''), `${d.name} ${x == null ? '—' : x > 0 ? 'ON' : 'OFF'}`)); });
+      r3.append(chips);
+    }
 
-    // shade, the strawberries' height, the switched devices
-    const sw = el('div', 'fvc-chips');
-    const chip = (text, on) => { const c = el('span', 'fvc-chip' + (on ? ' is-on' : ''), text); sw.append(c); };
-    const shade = zone.shadeS ? v(zone.shadeS) : null;
-    chip('Shade ' + pct(shade), shade != null && shade > 5);
-    if (zone.lift) { const h = zone.liftS ? v(zone.liftS) : null; chip('Plants ' + pct(h), false); }
-    (zone.devs || []).forEach(d => { const x = d.s ? v(d.s) : null; chip(`${d.name} ${x == null ? '—' : x > 0 ? 'on' : 'off'}`, x != null && x > 0); });
-    zc.body.append(sw);
+    // d — irrigation
+    const r4 = el('div', 'fvc-row fvc-r-irr');
+    const irr = el('div', 'fvc-irrs');
+    irr.style.gridTemplateColumns = `repeat(${Math.max(1, bays.length)}, minmax(0, 1fr))`;
+    valveGroups(bays).forEach(g => irr.append(irrigationCell(g, { runs: state.runs || [], programs: state.programs || [] }, v)));
+    r4.append(irr);
 
-    zc.card.dataset.state = worst([tState(t), rhState(rh)]);
+    zc.body.append(r1, r2, r3, r4);
+    zc.box.dataset.state = worst([tState(t), rhState(rh)]);
   };
 
   const paint = state => {
-    const v = state.v;
-    paintStation(state, v);
-    zoneCards.forEach(zc => paintZone(zc, state, v));
+    last = state;
+    paintWeather(state);
+    zoneBoxes.forEach(zc => paintZone(zc, state));
     const err = state.errors?.sources || state.errors?.real;
     note.hidden = !err;
     note.textContent = err ? 'FarmNet: ' + (err.message || err) : '';
   };
-  zoneCards.forEach(zc => zc.body.append(el('div', 'fvc-empty', 'Reading FarmNet…')));
-  wxs?.body.append(el('div', 'fvc-empty', 'Reading FarmNet…'));
+  zoneBoxes.forEach(zc => zc.body.append(el('div', 'fvc-empty', 'Reading FarmNet…')));
+  wx?.left.append(el('div', 'fvc-empty', 'Reading FarmNet…'));
   return fv.onFn(paint);
 }

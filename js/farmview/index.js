@@ -40,7 +40,8 @@ export async function renderFarmView(view, farm) {
   const site = SITES[unit.code], f = site.frame;
   const X = s => (s - f.s0) * K, Y = d => (f.d1 - d) * K, M = m => m * K;
   const width = Math.round(M(f.s1 - f.s0)), planHeight = Math.round(M(f.d1 - f.d0));
-  const cols = site.cols.map(c => ({ ...c, x: X(c.s0), w: M(c.s1 - c.s0) }));
+  const placed = list => list.map(c => ({ ...c, x: X(c.s0), w: M(c.s1 - c.s0) }));
+  const cols = placed(site.cols);
 
   // ── the page: a bar in the top right, then the scroller with the board in it
   view.classList.add('fv-view');
@@ -51,7 +52,8 @@ export async function renderFarmView(view, farm) {
   board.style.setProperty('--fv-k', String(K));
   const slots = { kpis: el('section', 'fv-block fv-kpis'), plan: el('section', 'fv-block fv-plan'), climate: el('section', 'fv-block fv-climate'), cams: el('section', 'fv-block fv-cams') };
   slots.plan.style.height = planHeight + 'px';
-  board.append(slots.kpis, slots.plan, slots.climate, slots.cams);
+  // KPI, climate and irrigation, the plan, the cameras: one above the other on the same ten modules (owner, 9 Dec 2026)
+  board.append(slots.kpis, slots.climate, slots.plan, slots.cams);
   scroller.append(board);
   view.append(bar, scroller);
 
@@ -66,12 +68,12 @@ export async function renderFarmView(view, farm) {
     onFn(cb) { fnSubs.add(cb); if (fnState) cb(fnState); return () => fnSubs.delete(cb); },
     // once a minute, for what a block reads itself (n counts the minutes since the page opened)
     onTick(cb) { tickSubs.add(cb); return () => tickSubs.delete(cb); },
-    // the columns of a strip: one cell per column of the site (FB Tech 1, FB Tech 2, Bays 1–4, …), placed under the plan
-    // → { tech1: cell, tech2: cell, … }. The gaps between columns stay empty.
-    columns(slot) {
+    // the columns of a strip: one cell per column of a set of the site (site.sets: modules, climate, cams; else the
+    // zones' columns), lined up with the plan → { tech1: cell, tech2: cell, … }. The gaps between columns stay empty.
+    columns(slot, set) {
       const tracks = [], cells = {};
       let at = 0;
-      cols.forEach(c => {
+      (set && site.sets?.[set] ? placed(site.sets[set]) : cols).forEach(c => {
         if (c.x - at > 0.5) tracks.push(`${(c.x - at).toFixed(1)}px`);
         tracks.push(`${c.w.toFixed(1)}px`);
         const cell = el('div', 'fv-col');

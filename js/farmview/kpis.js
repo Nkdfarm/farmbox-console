@@ -1,6 +1,7 @@
 // Farm view › the today strip (8 Dec 2026): one row of big tiles, each a count of rows people can open and a link to the
 // page that lists them (the dashboard's rule: counts, never rates). The list is the TILES array below: one small entry
-// each, so the owner's final list is a matter of adding, removing or reordering entries.
+// each, so the owner's final list is a matter of adding, removing or reordering entries. Since 9 Dec 2026 (owner's
+// sketch) ten tiles, one over each module of the plan (FB Tech 1, FB Tech 2, Bays 1–8), in that order.
 //
 // Reads: app.dashboard (tasks, issues, harvests, occupancy, purchasing — the Dashboard's own, kept copy first through
 // openFast), app.yield_dashboard (this ISO week), app.pest_overview (traps over / on watch, open cases); FarmNet's alarms
@@ -17,6 +18,15 @@ const short = (s, k = 70) => s.length > k ? s.slice(0, k - 1) + '…' : s;
 // each: { key, label, from (which read), go, value(d) → text, sub(d) → text, tone(d) → '' | 'ok' | 'warn' | 'bad' }
 // `d` is that read's answer; for 'fn' it is FarmNet's state (data.js).
 const TILES = [
+  { key: 'alarms', label: 'FarmNet alarms', from: 'fn', go: '#/farmnet/alarms',
+    value: s => s.errors.alarms ? '?' : n0(s.alarms.length),
+    sub: s => s.errors.alarms ? short(String(s.errors.alarms), 50)
+            : s.alarms.length ? s.alarms.map(a => a.DES || a.TP).filter(Boolean).slice(0, 2).join(' · ') : 'nothing raised',
+    tone: s => s.errors.alarms ? 'warn' : s.alarms.length ? 'bad' : 'ok' },
+  { key: 'overdue', label: 'Overdue tasks', from: 'dash', go: '#/week',
+    value: d => n0(d.tasks.overdue),
+    sub: d => d.tasks.overdue ? 'open, the day already past' : 'nothing is late',
+    tone: d => d.tasks.overdue ? 'bad' : 'ok' },
   { key: 'week-kg', label: 'Harvested this week', from: 'yield', go: '#/dashboard/yield',
     value: d => `${n0(d.harvested)} kg`,
     sub: d => d.planned > 0 ? `of ${n0(d.planned)} kg planned` : 'nothing planned this week',
@@ -30,15 +40,6 @@ const TILES = [
     sub: d => d.issues.critical ? `${d.issues.critical} critical · oldest ${d.issues.oldest_days} d`
             : d.issues.open ? `oldest ${d.issues.oldest_days} d` : 'none raised',
     tone: d => d.issues.critical ? 'bad' : d.issues.open ? 'warn' : 'ok' },
-  { key: 'overdue', label: 'Overdue tasks', from: 'dash', go: '#/week',
-    value: d => n0(d.tasks.overdue),
-    sub: d => d.tasks.overdue ? 'open, the day already past' : 'nothing is late',
-    tone: d => d.tasks.overdue ? 'bad' : 'ok' },
-  { key: 'alarms', label: 'FarmNet alarms', from: 'fn', go: '#/farmnet/alarms',
-    value: s => s.errors.alarms ? '?' : n0(s.alarms.length),
-    sub: s => s.errors.alarms ? short(String(s.errors.alarms), 50)
-            : s.alarms.length ? s.alarms.map(a => a.DES || a.TP).filter(Boolean).slice(0, 2).join(' · ') : 'nothing raised',
-    tone: s => s.errors.alarms ? 'warn' : s.alarms.length ? 'bad' : 'ok' },
   { key: 'traps', label: 'Traps over limit', from: 'ipm', go: '#/ipm/scouting',
     value: d => n0(d.counts.traps_over),
     sub: d => `${n0(d.counts.traps_watch)} on watch · ${plural((d.counts.pests || 0) + (d.counts.diseases || 0), 'case')} open`,
@@ -52,13 +53,29 @@ const TILES = [
     sub: d => d.purchasing.late ? `${d.purchasing.late} past the order-by date`
             : d.purchasing.waiting ? `next order by ${d.purchasing.next_order_by ? shortDate(d.purchasing.next_order_by) : '—'}` : 'nothing waiting',
     tone: d => d.purchasing.late ? 'bad' : d.purchasing.waiting ? 'warn' : 'ok' },
+  // the valves open now (each valve once: Bays 2–4 share NFT Bay234) and what runs on them
+  { key: 'watering', label: 'Watering now', from: 'fn', go: '#/farmnet/irrigation',
+    value: s => { const on = valvesOn(s); return s.plan ? `${on.length}` : '?'; },
+    sub: s => { const on = valvesOn(s); const p = [...new Set(s.runs.map(r => r.program).filter(Boolean))];
+      return !s.plan ? 'FarmNet not read' : on.length ? on.join(' · ') + (p[0] ? ` · ${p[0]}` : '') : 'no valve open'; },
+    tone: () => '' },
+  { key: 'mixer', label: 'Mixer EC · pH', from: 'fn', go: '#/farmnet/mixing',
+    value: s => { const m = mixerOf(s); return m ? `${fmt(m.ec?.v, 2)} · ${fmt(m.ph?.v, 1)}` : '—'; },
+    sub: s => { const m = mixerOf(s); return !m ? 'no mixer in FarmNet' : `${m.name}${m.run ? ' · mixing' : ''}${m.ecT?.v != null ? ` · target ${m.ecT.v} / ${m.phT?.v ?? '—'}` : ''}`; },
+    tone: () => '' },
 ];
+const fmt = (x, dp) => x == null ? '—' : Number(x).toFixed(dp);
+const mixerOf = s => s.mixers.find(x => /fismart/i.test(x.name)) || s.mixers[0] || null;
+const valvesOn = s => [...new Set((s.plan?.bays || []).flatMap(b => b.valves).filter(x => (s.v(x.s) || 0) > 0).map(x => x.name))];
 
 export function drawKpis(slot, fv) {
-  const row = el('div', 'fv-kpi-row');
-  slot.append(row);
+  // one tile over each module (site.sets.modules), in the order of TILES
+  const cells = fv.columns(slot, 'modules'), keys = (fv.site.sets?.modules || []).map(m => m.key);
+  slot.classList.add('fv-kpi-row');
   const nodes = {};                                // tile key → { a, value, sub }
-  TILES.forEach(t => {
+  TILES.forEach((t, i) => {
+    const row = cells[keys[i]];
+    if (!row) return;
     const a = el('a', 'fv-kpi is-wait');
     a.href = t.go;
     a.onclick = e => { e.preventDefault(); fv.go(t.go); };
@@ -70,7 +87,7 @@ export function drawKpis(slot, fv) {
 
   // the answer of each read: { ok: data } or { err: message }; a tile draws from its own read
   const got = {};
-  const paint = from => TILES.filter(t => t.from === from).forEach(t => {
+  const paint = from => TILES.filter(t => t.from === from && nodes[t.key]).forEach(t => {
     const n = nodes[t.key], r = got[from];
     n.a.classList.remove('is-wait', 'ok', 'warn', 'bad');
     if (!r) return;

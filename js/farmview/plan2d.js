@@ -1,6 +1,6 @@
 // Farm view › the plan in 2D (8 Dec 2026): FarmBox1 to scale, front wall at the bottom, the service area on the left.
-// One SVG for what is drawn (walls, bays, pillars, spots, cameras and their view, vents) and one layer of HTML cards on
-// top of it for what is read (the crop of each bay, its scouting, its climate, each tank's level). Everything that
+// One SVG for what is drawn (walls, bays, pillars, spots, cameras and their view) and one layer of HTML cards on
+// top of it for what is read (the crop of each bay, its scouting, each tank's level; the climate is in the strip above). Everything that
 // is read opens its page: a bay's crop → Grow › Crop planner on that zone, its scouting → Scouting on that zone, a
 // value → FarmNet, a camera → FarmNet › Cameras. Each piece carries data-layer="…" so the page's Layers menu hides it.
 import { el, farmToday, shortDay, toast } from '../ui.js';
@@ -15,10 +15,6 @@ const svgEl = (tag, attrs = {}, cls) => {
   return n;
 };
 const title = (n, text) => { const t = document.createElementNS(NS, 'title'); t.textContent = text; n.append(t); return n; };
-// temperature as a hue, as FarmNet › Overview: 12 °C blue … 22 °C green … 32 °C red
-const hueOf = t => Math.max(0, Math.min(210, 210 - (t - 12) * 10.5));
-// a vent's opening: green fully open, orange partly, red closed (owner, 8 Dec 2026)
-const ventTone = p => p == null ? 'none' : p >= 95 ? 'open' : p <= 5 ? 'shut' : 'part';
 const fmt = (n, dp = 0) => n == null ? '—' : Number(n).toFixed(dp);
 
 export function drawPlan(slot, fv) {
@@ -130,22 +126,17 @@ export function drawPlan(slot, fv) {
   });
   svg.append(cg);
 
-  // ── the vents, on each bay's ridge line, coloured by their opening (sensors layer)
-  const vg = svgEl('g', {}, 'fv-vents');
-  vg.dataset.layer = 'sensors';
-  svg.append(vg);
-
-  // ── the cards over the plan: one per bay (crop, scouting, climate), one per piece of equipment
+  // ── the cards over the plan: one per bay (crop, scouting), one per piece of equipment. A bay's temperature and its
+  // vents left the plan for the climate strip above it (owner, 9 Dec 2026)
   const bayCards = new Map();
   site.bays.forEach(b => {
     const card = el('div', 'fv-bay-card');
     const crop = go(el('div', 'fv-bc-crop'), '#/grow/planner/' + b.zone, 'crops');
     crop.append(el('div', 'fv-bc-head', `Bay ${b.n}`), el('div', 'fv-bc-main', '…'), el('div', 'fv-bc-sub', ''));
     const scout = go(el('div', 'fv-bc-scout'), '#/ipm/scouting/' + b.zone, 'scouting');
-    const clim = go(el('div', 'fv-bc-clim'), '#/farmnet/climate', 'sensors');
-    card.append(crop, scout, clim);
+    card.append(crop, scout);
     place(card, b.s0 + 0.5, BAY_L - 1.6, M(BAY_W - 1));
-    bayCards.set(b.n, { card, crop, scout, clim });
+    bayCards.set(b.n, { card, crop, scout });
   });
   // the equipment: drawn where it stands, and read in a column of cards in FB Tech 1 (the open bay), a dashed line from
   // each card to its piece — the tanks stand too close together along the Bay 1 wall for a card beside each
@@ -169,34 +160,6 @@ export function drawPlan(slot, fv) {
   // ── what FarmNet says, each minute
   const off = fv.onFn(state => {
     const plan = state.plan;
-    vg.textContent = '';
-    site.bays.forEach(b => {
-      const pb = plan?.bays.find(x => x.n === b.n);
-      const sensor = pb?.sensors?.[0];
-      const t = sensor ? state.v(sensor.t) : null, rh = sensor ? state.v(sensor.rh) : null;
-      const r = bayRects.get(b.n);
-      if (t != null) { r.style.setProperty('--h', hueOf(t)); r.classList.add('has-t'); } else r.classList.remove('has-t');
-      const c = bayCards.get(b.n);
-      c.clim.textContent = '';
-      c.clim.append(el('span', 'fv-big', t == null ? '— °C' : `${fmt(t, 1)} °C`), el('span', null, rh == null ? '' : `${fmt(rh)} % RH`));
-      if (pb?.shared && sensor) c.clim.title = `${sensor.name} — one sensor for bays ${pb.zone?.bays.join(', ')}`;
-      // the vents along the ridge, S on its left and N on its right (owner, 9 Dec 2026), each a box filled from the
-      // front as far as it is open: empty is closed, full is fully open; the box's colour is the same code as the cells
-      const vents = pb?.vents || [];
-      const v0 = 6, v1 = BAY_L - 13, vw = 1.0, mid = b.s0 + BAY_W / 2;
-      vents.forEach((v, i) => {
-        const p = state.v(v.s), f = Math.max(0, Math.min(100, p ?? 0)) / 100;
-        const right = v.side === 'N' || (v.side !== 'S' && i % 2 === 1);
-        const s0 = vents.length === 1 ? mid - vw / 2 : right ? mid + 0.15 : mid - 0.15 - vw;
-        const one = svgEl('g', {}, 'fv-vent is-' + ventTone(p));
-        one.append(rect(s0, v0, s0 + vw, v1, 'fv-vent-box'));
-        if (f > 0) one.append(rect(s0, v0, s0 + vw, v0 + (v1 - v0) * f, 'fv-vent-fill'));
-        one.append(Object.assign(svgEl('text', { x: X(s0 + vw / 2), y: Y(v0) + 15, 'text-anchor': 'middle' }, 'fv-vent-lab'), { textContent: (v.label || v.name).replace(/^Vent /, '') }));
-        one.append(Object.assign(svgEl('text', { x: X(s0 + vw / 2), y: Y(v1) - 6, 'text-anchor': 'middle' }, 'fv-vent-pct'), { textContent: p == null ? '—' : Math.round(p) + '%' }));
-        title(one, `${v.label || v.name} (${v.name}): ${p == null ? 'no reading' : Math.round(p) + ' % open'}`);
-        vg.append(one);
-      });
-    });
     // equipment by the names typed in FarmNet
     site.equipment.forEach(q => {
       const node = equip.get(q.id), val = node.querySelector('.fv-eq-val'), sub = node.querySelector('.fv-eq-sub');

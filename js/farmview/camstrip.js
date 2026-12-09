@@ -1,10 +1,10 @@
-// Farm view › camera strip (8 Dec 2026): one compact card per fixed camera, under its column of the plan. No stream is
+// Farm view › camera strip (8 Dec 2026; modular 9 Dec): one card per fixed camera, filling its modules of the plan. No stream is
 // opened here (seven streams would be too heavy on 5G) and nothing is asked for cameras without a src: a click opens
 // FarmNet › Cameras on that camera, where the live player (and its pass) is.
 import { el } from '../ui.js';
 
 export function drawCamStrip(slot, fv) {
-  const cells = fv.columns(slot);
+  const cells = fv.columns(slot, 'cams');   // modular: S2 · S1 · D1 (Bays 1–2) · D2 · D3 · S3 (Bay 7) · S4 (Bay 8)
   const cams = (fv.site.cameras || []).slice().sort((a, b) => a.s - b.s);
   cams.forEach(c => {
     const cell = cells[c.col];

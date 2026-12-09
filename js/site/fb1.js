@@ -52,10 +52,10 @@ export const SITE = {
   cameras: [
     { id: 'S2', ref: 'CAM-E', kind: 'single', model: 'RLC-810A', s: -19.3, d: 0.4, h: 3.0, aim: 35, hfov: 87, range: 18, col: 'tech1', where: 'FB Tech 1, front corner', sees: 'FarmNet container, office', src: null },
     { id: 'S1', ref: 'CAM-F', kind: 'single', model: 'RLC-810A', s: -0.9, d: 0.4, h: 3.0, aim: -22, hfov: 87, range: 18, col: 'tech2', where: 'FB Tech 2, front corner by Bay 1', sees: 'irrigation tanks, office', src: null },
-    { id: 'D1', ref: 'CAM-A', kind: 'duo', model: 'Duo 3 PoE', s: 9.6, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays14', where: 'front post, Bay 1 | Bay 2', sees: 'Bays 1 and 2 (E&B, NFT)', src: null },
-    { id: 'D2', ref: 'CAM-B', kind: 'duo', model: 'Duo 3 PoE', s: 28.8, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays14', where: 'front post, Bay 3 | Bay 4', sees: 'Bays 3 and 4 (NFT)', src: null },
-    { id: 'D3', ref: 'CAM-C', kind: 'duo', model: 'Duo 3 PoE', s: 48.0, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays57', where: 'front post, Bay 5 | Bay 6', sees: 'Bays 5 and 6 (vines)', src: null },
-    { id: 'S3', ref: 'CAM-G', kind: 'single', model: 'RLC-810A', s: 67.2, d: 0, h: 2.0, aim: -45, hfov: 87, range: 22, col: 'bays57', where: 'front post, Bay 7 | Bay 8', sees: 'Bay 7 (vines)', src: null },
+    { id: 'D1', ref: 'CAM-A', kind: 'duo', model: 'Duo 3 PoE', s: 9.6, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays12', where: 'front post, Bay 1 | Bay 2', sees: 'Bays 1 and 2 (E&B, NFT)', src: null },
+    { id: 'D2', ref: 'CAM-B', kind: 'duo', model: 'Duo 3 PoE', s: 28.8, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays34', where: 'front post, Bay 3 | Bay 4', sees: 'Bays 3 and 4 (NFT)', src: null },
+    { id: 'D3', ref: 'CAM-C', kind: 'duo', model: 'Duo 3 PoE', s: 48.0, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays56', where: 'front post, Bay 5 | Bay 6', sees: 'Bays 5 and 6 (vines)', src: null },
+    { id: 'S3', ref: 'CAM-G', kind: 'single', model: 'RLC-810A', s: 67.2, d: 0, h: 2.0, aim: -45, hfov: 87, range: 22, col: 'bay7', where: 'front post, Bay 7 | Bay 8', sees: 'Bay 7 (vines)', src: null },
     { id: 'S4', ref: 'CAM-H', kind: 'single', model: 'RLC-810A', s: 67.2, d: 0, h: 2.0, aim: 45, hfov: 87, range: 22, col: 'bay8', where: 'front post, Bay 7 | Bay 8', sees: 'Bay 8 (strawberries)', src: null },
   ],
   // the columns every strip under the plan is cut into, so each block sits under its part of the house
@@ -66,6 +66,27 @@ export const SITE = {
     { key: 'bays57', name: 'Bays 5–7 · Vines', s0: 4 * BAY_W, s1: 7 * BAY_W, fn: 'Vine crops' },
     { key: 'bay8', name: 'Bay 8 · Strawberries', s0: 7 * BAY_W, s1: W, fn: 'Strawberries' },
   ],
+  // the board's ten modules of 9.6 m (owner's sketch, 9 Dec 2026): FB Tech 1, FB Tech 2, Bays 1–8. Each strip is cut
+  // into a set of them, fv.columns(slot, set): the KPI tiles one a module, the climate one box a FarmNet zone (the
+  // weather over both Tech modules), the cameras D1–D3 two modules each, the singles one
+  sets: {
+    modules: [
+      { key: 'tech1', name: 'FB Tech 1', s0: -19.6, s1: -10.0 }, { key: 'tech2', name: 'FB Tech 2', s0: -10.0, s1: -0.4 },
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => ({ key: 'bay' + n, name: `Bay ${n}`, s0: (n - 1) * BAY_W, s1: n * BAY_W })),
+    ],
+    climate: [
+      { key: 'tech', name: 'Weather', s0: -19.6, s1: -0.4 },
+      { key: 'bays14', name: 'NFT E&F · Bays 1–4', s0: 0, s1: 4 * BAY_W, fn: 'NFT E&F' },
+      { key: 'bays57', name: 'Vine crops · Bays 5–7', s0: 4 * BAY_W, s1: 7 * BAY_W, fn: 'Vine crops' },
+      { key: 'bay8', name: 'Strawberries · Bay 8', s0: 7 * BAY_W, s1: W, fn: 'Strawberries' },
+    ],
+    cams: [
+      { key: 'tech1', name: 'FB Tech 1', s0: -19.6, s1: -10.0 }, { key: 'tech2', name: 'FB Tech 2', s0: -10.0, s1: -0.4 },
+      { key: 'bays12', name: 'Bays 1–2', s0: 0, s1: 2 * BAY_W }, { key: 'bays34', name: 'Bays 3–4', s0: 2 * BAY_W, s1: 4 * BAY_W },
+      { key: 'bays56', name: 'Bays 5–6', s0: 4 * BAY_W, s1: 6 * BAY_W },
+      { key: 'bay7', name: 'Bay 7', s0: 6 * BAY_W, s1: 7 * BAY_W }, { key: 'bay8', name: 'Bay 8', s0: 7 * BAY_W, s1: W },
+    ],
+  },
 };
 
 // the spots: one dot per main row and pillar, past the front corridor. Row 1 is Bay 1's first row from the service

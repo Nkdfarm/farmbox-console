@@ -3405,13 +3405,15 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 
 /* ── today strip (kpis.js) ──────────────────────────────────────── */
 /* fv-kpis:start */
-.fv-kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-3); padding: var(--space-3) 0; }
-.fv-kpi { display: flex; flex-direction: column; gap: 2px; padding: var(--space-4); background: var(--surface); border: 1px solid var(--border);
+/* ten tiles, one a module of the plan (9 Dec 2026): each 240 px at 100 % less the column's padding */
+.fv-kpi-row { padding: var(--space-3) 0; }
+.fv-kpi-row .fv-col { display: flex; }
+.fv-kpi { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); background: var(--surface); border: 1px solid var(--border);
   border-left: 6px solid var(--border); border-radius: var(--radius-lg, 12px); color: var(--text); text-decoration: none; min-width: 0; }
 .fv-kpi:hover { background: var(--surface-2); }
-.fv-kpi-value { font-size: 56px; line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fv-kpi-label { font-size: 22px; font-weight: 600; }
-.fv-kpi-sub { font-size: 16px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
+.fv-kpi-value { font-size: 44px; line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fv-kpi-label { font-size: 18px; font-weight: 600; }
+.fv-kpi-sub { font-size: 14px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
 .fv-kpi.is-wait .fv-kpi-value { color: var(--text-muted); }
 .fv-kpi.ok { border-left-color: var(--success); }
 .fv-kpi.warn { border-left-color: var(--warning); }
@@ -3433,7 +3435,6 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-label { font-size: 18px; }
 .fv-axis { font-size: 12px; font-weight: 500; }
 .fv-bay { fill: var(--surface); stroke: var(--text-muted); stroke-width: 2.5; transition: fill .6s; }
-.fv-bay.has-t { fill: hsl(var(--h) 70% 50% / .13); }
 .fv-bay.is-warn { stroke: var(--warning); stroke-width: 5; }
 .fv-bay.is-bad { stroke: var(--error); stroke-width: 6; }
 .fv-bay-name { fill: var(--text); font: 700 18px/1 Inter, system-ui, sans-serif; }
@@ -3449,13 +3450,6 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-cam-single { fill: var(--info); }
 .fv-cam-id { fill: #fff; font: 700 11px/1 Inter, system-ui, sans-serif; pointer-events: none; }
 .fv-cam-g { cursor: pointer; } .fv-cam-g:hover .fv-fov { opacity: .2; }
-/* a vent: a box on its side of the ridge, filled from the front as far as it is open (owner, 9 Dec 2026) */
-.fv-vent { --vc: var(--text-faint); cursor: default; }
-.fv-vent.is-open { --vc: var(--success); } .fv-vent.is-part { --vc: var(--warning); } .fv-vent.is-shut { --vc: var(--error); }
-.fv-vent-box { fill: color-mix(in srgb, var(--surface) 70%, transparent); stroke: var(--vc); stroke-width: 1.5; }
-.fv-vent-fill { fill: var(--vc); fill-opacity: 0.6; }
-.fv-vent-lab, .fv-vent-pct { fill: var(--text); font: 700 12px Inter, system-ui, sans-serif; }
-.fv-vent-pct { fill: var(--vc); }
 .fv-north line { stroke: var(--text); stroke-width: 2.5; } .fv-north polygon { fill: var(--text); }
 .fv-north text { fill: var(--text); font: 700 14px Inter, system-ui, sans-serif; }
 /* the cards over each bay */
@@ -3469,7 +3463,6 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-bc-scout { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
 .fv-bc-scout.ok { border-left: 5px solid var(--success); } .fv-bc-scout.warn { border-left: 5px solid var(--warning); } .fv-bc-scout.bad { border-left: 5px solid var(--error); }
 .fv-pill { font-weight: 700; }
-.fv-bc-clim { display: flex; gap: 10px; align-items: baseline; font-size: 14px; color: var(--text-muted); }
 .fv-big { font-size: 24px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 /* equipment in the service area */
 .fv-eq { background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--info); border-radius: var(--radius-md); padding: 6px 8px; box-shadow: var(--shadow-sm); }
@@ -3505,32 +3498,71 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-wx { padding: 0; border: 0; background: none; }
 .fv-climate .fvc-wx .wx-tile { grid-column: auto; width: 100%; height: 100%; margin: 0; box-sizing: border-box; }
 
-/* big values */
-.fvc-big { display: flex; flex-direction: column; line-height: 1.05; }
-.fvc-lab { font-size: var(--text-lg); color: var(--text-muted); }
-.fvc-val { font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.fvc-unit { font-size: var(--text-lg); color: var(--text-muted); }
-.fvc-big.is-ok .fvc-val { color: var(--success); }
-.fvc-big.is-watch .fvc-val { color: var(--warning); }
-.fvc-big.is-bad .fvc-val { color: var(--error); }
-/* the weather station's column is 9.6 m (240 px): its numbers a size smaller */
-.fvc-wxgrid .fvc-val { font-size: 2rem; }
-.fvc-wxgrid, .fvc-air { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+/* weather card over both FB Tech modules: rose and wind force on the left, outside air and the forecast on the right */
+.fvc-wxcard { flex-direction: row; gap: 14px; }
+.fvc-wxl { flex: 0 0 170px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.fvc-wxr { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.fvc-wind { display: flex; align-items: baseline; gap: 6px; line-height: 1; }
+.fvc-wind-val { font-size: 2.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.fvc-wind-unit { font-size: var(--text-lg); color: var(--text-muted); }
+.fvc-unitsw { display: flex; gap: 4px; }
+.fvc-unit-btn { padding: 2px 8px; font-size: var(--text-base); border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface-2);
+  color: var(--text-muted); cursor: pointer; }
+.fvc-unit-btn.is-on { background: var(--accent-soft); color: var(--text); border-color: var(--accent); font-weight: 700; }
+.fvc-wxh { font-size: var(--text-lg); color: var(--text-muted); }
+.fvc-air { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 1.6rem; font-weight: 700; }
+.fvc-ai { white-space: nowrap; }
+.fvc-al { color: var(--text-muted); font-size: var(--text-base); font-weight: 600; }
+.fvc-light { font-size: var(--text-base); color: var(--text-muted); }
+.fvc-av.is-ok { color: var(--success); } .fvc-av.is-watch { color: var(--warning); } .fvc-av.is-bad { color: var(--error); } .fvc-av.is-none { color: var(--text-faint); }
+.fvc-av small { font-size: var(--text-base); font-weight: 500; color: var(--text-muted); }
+.fvc-wxr .fvc-wx { flex: 1; min-height: 0; }
 
-/* vent cells */
-.fvc-vents { display: grid; gap: 6px; }
-.fvc-vent { --vc: var(--text-faint); min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px;
-  border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); border: 2px solid var(--border); text-align: center; }
-.fvc-vl { font-size: var(--text-sm, 13px); font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* the opening as a bar: empty closed, full fully open */
-.fvc-vbar { height: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border-strong); overflow: hidden; }
-.fvc-vbar i { display: block; height: 100%; background: var(--vc); transition: width var(--transition); }
-.fvc-vent.is-ok { --vc: var(--success); } .fvc-vent.is-watch { --vc: var(--warning); } .fvc-vent.is-bad { --vc: var(--error); }
-.fvc-vp { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
-.fvc-vent.is-ok { background: var(--success-bg); border-color: var(--success); }
-.fvc-vent.is-watch { background: var(--warning-bg); border-color: var(--warning); }
-.fvc-vent.is-bad { background: var(--error-bg); border-color: var(--error); }
-.fvc-vent.is-none .fvc-vp { color: var(--text-faint); }
+/* zone boxes: four rows of the same height in every box, so they line up across the board */
+.fvc-zone { gap: 6px; padding: 10px 12px; }
+.fvc-zone h3 { margin: 0; font-size: var(--text-xl); }
+.fvc-zbody { display: grid; grid-template-rows: 188px 100px 112px 150px; gap: 8px; }
+.fvc-row { min-height: 0; overflow: hidden; }
+.fvc-roof { width: 100%; height: 100%; display: block; }
+.fvc-gable { fill: none; stroke: var(--text-muted); stroke-width: 3; stroke-linejoin: round; }
+.fvc-gap { fill: none; stroke: var(--text-faint); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.fvc-flap { stroke-width: 7; stroke-linecap: round; stroke: var(--text-faint); }
+.fvc-flap.is-ok { stroke: var(--success); } .fvc-flap.is-watch { stroke: var(--warning); } .fvc-flap.is-bad { stroke: var(--error); }
+.fvc-vpct { font: 800 24px Inter, system-ui, sans-serif; fill: var(--text-faint); }
+.fvc-vpct.is-ok { fill: var(--success); } .fvc-vpct.is-watch { fill: var(--warning); } .fvc-vpct.is-bad { fill: var(--error); }
+.fvc-vname { font: 600 16px Inter, system-ui, sans-serif; fill: var(--text-muted); }
+.fvc-shtrack { stroke: var(--border-strong); stroke-width: 3; stroke-linecap: round; }
+.fvc-shline { stroke: var(--info); stroke-width: 7; stroke-linecap: round; }
+.fvc-shtext { font: 700 20px Inter, system-ui, sans-serif; fill: var(--text); }
+.fvc-airline { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fvc-airline b { font-weight: 800; }
+.fvc-airline small { font-size: var(--text-base); }
+
+/* devices: misting, fan, strawberry lift; a status badge, never a button */
+.fvc-r-dev { display: flex; flex-direction: column; gap: 4px; }
+.fvc-devs { display: grid; gap: 6px; flex: 1; min-height: 0; }
+.fvc-dev { --dc: var(--text-faint); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0;
+  border-radius: var(--radius-md); background: var(--surface-2); border: 2px solid var(--border); }
+.fvc-dev .fvc-ic { fill: var(--text-faint); width: 44px; height: 44px; }
+.fvc-dev.is-mist { --dc: #38bdf8; } .fvc-dev.is-fan { --dc: #fb923c; } .fvc-dev.is-lift { --dc: #f87171; }
+.fvc-dev.is-on { border-color: var(--dc); background: color-mix(in srgb, var(--dc) 22%, var(--surface-2)); }
+.fvc-dev.is-on .fvc-ic { fill: var(--dc); }
+.fvc-dev.is-none { opacity: .45; }
+.fvc-ic-hub { fill: var(--surface); }
+.fvc-badge { font-size: var(--text-lg); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-muted); pointer-events: none; }
+.fvc-dev.is-on .fvc-badge, .fvc-irr.is-on .fvc-badge { color: var(--text); }
+
+/* irrigation: a cell a valve group, as wide as its bays */
+.fvc-irrs { display: grid; gap: 6px; height: 100%; }
+.fvc-irr { --dc: #1d4ed8; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 4px; cursor: pointer;
+  border-radius: var(--radius-md); background: var(--surface-2); border: 2px solid var(--border); overflow: hidden; }
+.fvc-irr:hover { border-color: var(--accent); }
+.fvc-irr .fvc-ic { fill: var(--text-faint); width: 40px; height: 40px; }
+.fvc-irr.is-on { border-color: var(--dc); background: color-mix(in srgb, var(--dc) 20%, var(--surface-2)); }
+.fvc-irr.is-on .fvc-ic { fill: var(--dc); }
+.fvc-irr-info { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 100%; line-height: 1.2; }
+.fvc-irr-prog { font-size: var(--text-base); font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fvc-irr-rec { font-size: var(--text-base); color: var(--text-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the wind rose of the weather station, turned like the plan */
 .fvc-rose { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 6px; }
@@ -3548,10 +3580,10 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 
 /* ── camera strip (camstrip.js) and FarmNet › Cameras (camerapage.js) */
 /* fv-cams:start */
-/* the cameras of a column side by side, each a fixed small size (a column can be 240 to 960 px wide) */
-.fv-cams .fv-col { display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: center; }
-.fv-cams .fvc-card { flex: 0 1 300px; min-width: 200px; }
-.fv-cams .fvc-card.is-duo { flex-basis: 380px; }
+/* modular (9 Dec 2026): each camera fills its modules — a single one, a Duo two — and every picture is one height */
+.fv-cams .fv-col { display: flex; }
+.fv-cams .fvc-card { flex: 1; min-width: 0; }
+.fv-cams .fvc-pic { aspect-ratio: auto; height: 120px; }
 .fvc-card { display: flex; flex-direction: column; gap: 4px; padding: 8px; margin: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); text-decoration: none; cursor: pointer; transition: border-color var(--transition), background var(--transition); }
 .fvc-card:hover { border-color: var(--accent); background: var(--surface-2); }
 .fvc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }

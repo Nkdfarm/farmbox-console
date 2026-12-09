@@ -160,10 +160,12 @@ export function drawPlan(slot, fv) {
   const eg = svgEl('g', {}, 'fv-equipment');
   eg.dataset.layer = 'sensors';
   const col = site.service[0], cardW = col.s1 - col.s0 - 1.0, rowH = 3.9;
-  site.equipment.forEach((q, i) => {
+  let row = 0;
+  site.equipment.forEach(q => {
     eg.append(title(q.r ? svgEl('circle', { cx: X(q.s), cy: Y(q.d), r: M(q.r) }, 'fv-eq-shape is-' + q.kind)
       : rect(q.s - q.w / 2, q.d - q.h / 2, q.s + q.w / 2, q.d + q.h / 2, 'fv-eq-shape is-' + q.kind), q.name));
-    const top = col.d1 - 1.0 - i * rowH;
+    if (q.card === false) return;                  // drawn only: its reading is elsewhere (the RO tank, in the reservoirs)
+    const top = col.d1 - 1.0 - (row++) * rowH;
     eg.append(svgEl('path', { d: `M ${X(col.s0 + 0.5 + cardW)} ${Y(top - rowH / 2 + 0.3)} L ${X(q.s - (q.r || q.w / 2))} ${Y(q.d)}` }, 'fv-eq-lead'));
     const node = el('div', 'fv-eq fv-eq-' + q.kind);
     node.append(el('div', 'fv-eq-name', q.name), el('div', 'fv-eq-val', '—'), el('div', 'fv-eq-sub', ''));
@@ -189,6 +191,7 @@ export function drawPlan(slot, fv) {
     });
     // equipment by the names typed in FarmNet
     site.equipment.forEach(q => {
+      if (!equip.has(q.id)) return;
       const node = equip.get(q.id), val = node.querySelector('.fv-eq-val'), sub = node.querySelector('.fv-eq-sub');
       if (q.kind === 'tank') {
         const t = state.tanks.find(x => q.match.test(x.name));

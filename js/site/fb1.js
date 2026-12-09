@@ -42,6 +42,8 @@ export const SITE = {
   // (s −3.86 … −0.78, d 14.85 … 27): the order of the names is a guess until the owner places them.
   equipment: [
     { id: 'raw', kind: 'tank', name: 'Raw-Borehole Tank', match: /borehole|raw/i, s: -2.32, d: 16.37, r: 1.52 },
+    // the RO-Rainwater tank stands here and is drawn; its reading is shown in Reservoirs 1 and 2, so no card (card: false)
+    { id: 'ro', kind: 'tank', name: 'RO-Rainwater Tank', match: /\bro\b|rain/i, s: -2.32, d: 19.82, r: 1.52, card: false },
     { id: 'clean', kind: 'tank', name: 'Filtered Water Tank', match: /filter|clean/i, s: -2.32, d: 23.28, r: 1.52 },
     { id: 'disinf', kind: 'tank', name: 'Disinf. Tank', match: /disinf/i, s: -2.32, d: 26.1, r: 0.9 },
     { id: 'dis', kind: 'disinfection', name: 'Dis smart (UV loop)', s: -4.6, d: 18.2, w: 1.2, h: 2.4 },

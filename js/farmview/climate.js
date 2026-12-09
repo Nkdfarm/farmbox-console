@@ -35,7 +35,8 @@ const toMs = (x, unit) => { const u = String(unit || '').toLowerCase(); return /
 
 // the wind on a compass turned like the plan (site.north: north is the plan's right, a little down; owner 9 Dec 2026),
 // round a small house drawn as on the plan (front wall at the bottom), so the wind is seen against the bays. FarmNet's
-// direction (0–360°, FN_LINK type 30) is taken as where the wind comes FROM, the weather convention (ASSUMED).
+// direction (0–360°, FN_LINK type 30): the arrow points TOWARDS that bearing (owner, 9 Dec 2026, FarmNet at 159°: "the
+// arrow of the wind rose is in the opposite direction" when it pointed away from it).
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}, cls) => {
   const n = document.createElementNS(NS, tag);
@@ -62,15 +63,15 @@ function windRose(north, from, speed, unit, hasSource) {
   svg.append(svgEl('rect', { x: c - 19, y: c - 10, width: 38, height: 20 }, 'fvc-rose-house'),
     svgEl('line', { x1: c - 19, y1: c + 10, x2: c + 19, y2: c + 10 }, 'fvc-rose-front'));
   if (from != null) {
-    // the arrow blows from the rim at the wind's bearing across to the far side
-    const [tx, ty] = at(from + 180, R - 6), [sx, sy] = at(from, R - 2);
-    const a = (north + from + 180) * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+    // the arrow runs across the rose and points to FarmNet's bearing
+    const [tx, ty] = at(from, R - 6), [sx, sy] = at(from + 180, R - 2);
+    const a = (north + from) * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
     svg.append(svgEl('line', { x1: f1(sx), y1: f1(sy), x2: f1(tx - ux * 8), y2: f1(ty - uy * 8) }, 'fvc-rose-arrow'),
       svgEl('polygon', { points: [[tx, ty], [tx - ux * 13 - uy * 7, ty - uy * 13 + ux * 7], [tx - ux * 13 + uy * 7, ty - uy * 13 - ux * 7]].map(p => p.map(f1).join(',')).join(' ') }, 'fvc-rose-head'));
   }
   const box = el('div', 'fvc-rose');
   const what = from == null ? (hasSource ? 'Wind direction: no reading' : 'Wind direction: not in FarmNet')
-    : `Wind from ${pointOf(from)} · ${Math.round(from)}°${speed != null ? ` · ${Number(speed).toFixed(1)} ${unit}` : ''}`;
+    : `Wind ${Math.round(from)}° · ${pointOf(from)}${speed != null ? ` · ${Number(speed).toFixed(1)} ${unit}` : ''}`;
   svg.append(svgTitle(`${what}. Turned like the plan: north to the right, south to the left (read off the site drawing).`));
   box.append(svg, el('div', 'fvc-rose-cap', what));
   return box;

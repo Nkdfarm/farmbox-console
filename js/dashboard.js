@@ -74,13 +74,22 @@ function weatherOfTheDay() {
 // ── the tiles ──────────────────────────────────────────────────────────────
 function tiles() {
   const wrap = el('div', 'tiles');
-  const t = data.tasks, o = data.occupancy, h = data.harvests,
-        i = data.issues, p = data.purchasing, l = data.labour;
-
   // the weather first, two tiles wide (weather.js) — the owner's choice
   wrap.append(weatherTile(data.farm));
+  wrap.append(...kpiTiles(data));
+  // the cameras last, two tiles wide, in the gap the second row leaves (cameras.js)
+  wrap.append(...cameraTiles(data.farm));
+  return wrap;
+}
 
-  wrap.append(tile({
+// the dashboard's KPI tiles from app.dashboard's answer, in their order; Farm view draws the same ones over its modules
+// (owner, 9 Dec 2026), with `always` so that "To order" keeps its place when nothing waits
+export function kpiTiles(d, { always = false } = {}) {
+  const out = [];
+  const t = d.tasks, o = d.occupancy, h = d.harvests,
+        i = d.issues, p = d.purchasing, l = d.labour;
+
+  out.push(tile({
     label: 'Overdue',
     icon: 'clock',
     value: t.overdue,
@@ -89,7 +98,7 @@ function tiles() {
     go: '#/week',
   }));
 
-  wrap.append(tile({
+  out.push(tile({
     label: 'Open issues',
     icon: 'alert',
     value: i.open,
@@ -102,7 +111,7 @@ function tiles() {
     go: '#/dashboard/issues',
   }));
 
-  wrap.append(tile({
+  out.push(tile({
     label: 'This week',
     icon: 'check',
     value: `${t.week.done}/${t.week.planned}`,
@@ -112,7 +121,7 @@ function tiles() {
     go: '#/week',
   }));
 
-  wrap.append(tile({
+  out.push(tile({
     label: 'Occupied',
     icon: 'layers',
     value: `${o.pct}%`,
@@ -121,7 +130,7 @@ function tiles() {
     go: '#/grow/planner',
   }));
 
-  wrap.append(tile({
+  out.push(tile({
     label: 'Harvest, 7 days',
     icon: 'basket',
     value: `${h.d7.kg} kg`,
@@ -137,7 +146,7 @@ function tiles() {
     validated: ['validated', 'ok'],
     locked: ['locked', 'ok'],
   }[l.status] || [l.status, ''];
-  wrap.append(tile({
+  out.push(tile({
     label: 'Next week',
     icon: 'calendar',
     value: l.tasks,
@@ -146,25 +155,21 @@ function tiles() {
     go: '#/week',
   }));
 
-  if (p.waiting) {
-    wrap.append(tile({
+  if (p.waiting || always) {
+    out.push(tile({
       label: 'To order',
-    icon: 'cart',
-      value: p.waiting,
-      tone: p.late ? 'bad' : 'warn',
+      icon: 'cart',
+      value: p.waiting || 0,
+      tone: p.late ? 'bad' : p.waiting ? 'warn' : 'ok',
       sub: p.late ? `${p.late} already past the order-by date`
-                  : `next order by ${p.next_order_by ? shortDate(p.next_order_by) : '—'}`,
+         : p.waiting ? `next order by ${p.next_order_by ? shortDate(p.next_order_by) : '—'}` : 'nothing waiting',
       go: '#/office/buy',
     }));
   }
-
-  // the cameras last, two tiles wide, in the gap the second row leaves (cameras.js)
-  wrap.append(...cameraTiles(data.farm));
-
-  return wrap;
+  return out;
 }
 
-function tile({ label, value, sub, tone, list, more, families, go, icon: glyph }) {
+export function tile({ label, value, sub, tone, list, more, families, go, icon: glyph }) {
   const node = el(go ? 'a' : 'div', 'tile' + (tone ? ' ' + tone : ''));
   if (go) node.href = go;
   if (glyph) {

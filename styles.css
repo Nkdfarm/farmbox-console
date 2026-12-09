@@ -3405,20 +3405,18 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 
 /* ── today strip (kpis.js) ──────────────────────────────────────── */
 /* fv-kpis:start */
-/* ten tiles, one a module of the plan (9 Dec 2026): each 240 px at 100 % less the column's padding */
+/* Farm view's top row: the Dashboard's own tiles (dashboard.js tile), one over each module; stacked (icon over the
+   value) to fit a module's width, all the row's tiles the same height */
 .fv-kpi-row { padding: var(--space-3) 0; }
 .fv-kpi-row .fv-col { display: flex; }
-.fv-kpi { flex: 1; display: flex; flex-direction: column; gap: 2px; padding: var(--space-3); background: var(--surface); border: 1px solid var(--border);
-  border-left: 6px solid var(--border); border-radius: var(--radius-lg, 12px); color: var(--text); text-decoration: none; min-width: 0; }
-.fv-kpi:hover { background: var(--surface-2); }
-.fv-kpi-value { font-size: 44px; line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fv-kpi-label { font-size: 18px; font-weight: 600; }
-.fv-kpi-sub { font-size: 14px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
-.fv-kpi.is-wait .fv-kpi-value { color: var(--text-muted); }
-.fv-kpi.ok { border-left-color: var(--success); }
-.fv-kpi.warn { border-left-color: var(--warning); }
-.fv-kpi.bad { border-left-color: var(--error); background: var(--error-bg); }
-.fv-kpi.bad .fv-kpi-value { color: var(--error); }
+.fv-kpi-row .tile { flex: 1; flex-direction: column; gap: 10px; padding: 14px; }
+.fv-kpi-row .tile-body { width: 100%; }
+.fv-kpi-row .tile-value { font-size: 2.1rem; white-space: nowrap; }
+.fv-kpi-row .tile-label { font-size: var(--text-base); font-weight: 600; color: var(--text); }
+.fv-kpi-row .tile-sub { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-kpi-row .tile-list li { font-size: var(--text-sm); }
+.fv-kpi-row .tile.is-wait .tile-value { color: var(--text-muted); }
+.fv-kpi-row .tile.bad { background: color-mix(in srgb, var(--error-bg) 60%, var(--surface)); }
 /* fv-kpis:end */
 
 /* ── plan 2D (plan2d.js) ────────────────────────────────────────── */

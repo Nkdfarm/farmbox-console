@@ -5,7 +5,7 @@
 // value → FarmNet, a camera → FarmNet › Cameras. Each piece carries data-layer="…" so the page's Layers menu hides it.
 import { el, farmToday, shortDay, toast } from '../ui.js';
 import { cachedRpc, select } from '../api.js';
-import { spots, spotName, BAY_W, BAY_L, CORRIDOR, PILLAR, NBAYS } from '../site/fb1.js';
+import { spotName } from '../site/fb1.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}, cls) => {
@@ -27,6 +27,11 @@ export function drawPlan(slot, fv) {
   const rect = (s0, d0, s1, d1, cls, attrs = {}) => svgEl('rect', { x: X(s0), y: Y(d1), width: M(s1 - s0), height: M(d1 - d0), ...attrs }, cls);
   // an HTML card over the plan, its top-left at plan metres (s, d)
   const place = (node, s, d, w) => { node.style.left = X(s) + 'px'; node.style.top = Y(d) + 'px'; if (w) node.style.width = w + 'px'; over.append(node); return node; };
+  // the grid comes from the site file (FarmBox1: bays 52 m, a 3 m corridor, a pillar every 2 m; FarmLab: 32, 4, 4)
+  const G = site.grid, BAY_L = G.bayL, CORRIDOR = G.corridor, PILLAR = G.pillar;
+  const S0 = Math.min(...site.bays.map(b => b.s0)), S1 = Math.max(...site.bays.map(b => b.s1));
+  const lines = [...new Set(site.bays.flatMap(b => [b.s0, b.s1]))];
+  const nameOf = b => b.label || `Bay ${b.n}`;
   const go = (node, address, layer) => { node.dataset.go = address; if (layer) node.dataset.layer = layer; node.addEventListener('click', e => { e.stopPropagation(); fv.go(node.dataset.go); }); return node; };
 
   // ── the buildings: the service area, the bays, the front corridor, the pillars
@@ -66,28 +71,34 @@ export function drawPlan(slot, fv) {
     const r = rect(b.s0, b.d0, b.s1, b.d1, 'fv-bay');
     r.dataset.bay = b.n;
     bayRects.set(b.n, r);
-    g.append(title(r, `Bay ${b.n} · ${b.kind}`));
+    g.append(title(r, `${nameOf(b)} · ${b.kind}`));
+    // a zone in two (FarmLab's Zone 4: 4-1 and 4-2), a dashed line across it
+    if (b.split) {
+      g.append(svgEl('line', { x1: X(b.s0), x2: X(b.s1), y1: Y(b.split.d), y2: Y(b.split.d) }, 'fv-split'));
+      b.split.names.forEach((nm, i) => g.append(Object.assign(svgEl('text', { x: X(b.s1) - 8, y: Y(i ? b.split.d : CORRIDOR) - 8, 'text-anchor': 'end' }, 'fv-axis'), { textContent: nm })));
+    }
   });
   // the front corridor (3 m inside the front wall, owner 8 Dec 2026), across all the bays
-  g.append(title(rect(0, 0, NBAYS * BAY_W, CORRIDOR, 'fv-corridor'), `Corridor, ${CORRIDOR} m`));
-  g.append(Object.assign(svgEl('text', { x: X(NBAYS * BAY_W / 2), y: Y(CORRIDOR / 2) + 5, 'text-anchor': 'middle' }, 'fv-corridor-label'), { textContent: `corridor · ${CORRIDOR} m` }));
-  // the pillars: on every bay boundary, every 2 m
+  g.append(title(rect(S0, 0, S1, CORRIDOR, 'fv-corridor'), `Corridor, ${CORRIDOR} m`));
+  g.append(Object.assign(svgEl('text', { x: X((S0 + S1) / 2), y: Y(CORRIDOR / 2) + 5, 'text-anchor': 'middle' }, 'fv-corridor-label'), { textContent: `corridor · ${CORRIDOR} m` }));
+  // the pillars: on every bay boundary, every PILLAR m
   const pil = svgEl('g', {}, 'fv-pillars');
-  for (let k = 0; k <= NBAYS; k++) for (let d = 0; d <= BAY_L + 0.01; d += PILLAR) {
+  for (const s of lines) for (let d = 0; d <= BAY_L + 0.01; d += PILLAR) {
     const p = M(0.25);
-    pil.append(svgEl('rect', { x: X(k * BAY_W) - p / 2, y: Y(d) - p / 2, width: p, height: p }));
+    pil.append(svgEl('rect', { x: X(s) - p / 2, y: Y(d) - p / 2, width: p, height: p }));
   }
   g.append(pil);
-  // pillar numbers up the left wall of Bay 1, every 5th, and the bay names at the back
-  for (let p = 0; p * PILLAR <= BAY_L; p += 5) g.append(Object.assign(svgEl('text', { x: X(0) - 6, y: Y(p * PILLAR) + 4, 'text-anchor': 'end' }, 'fv-axis'), { textContent: 'P' + p }));
-  site.bays.forEach(b => g.append(Object.assign(svgEl('text', { x: X((b.s0 + b.s1) / 2), y: Y(BAY_L) - 8, 'text-anchor': 'middle' }, 'fv-bay-name'), { textContent: `Bay ${b.n} · ${b.kind}` })));
-  // a scale bar, 10 m
+  // pillar numbers up the left wall of the first bay, every 5th, and the bay names at the back
+  for (let p = 0; p * PILLAR <= BAY_L; p += 5) g.append(Object.assign(svgEl('text', { x: X(S0) - 6, y: Y(p * PILLAR) + 4, 'text-anchor': 'end' }, 'fv-axis'), { textContent: 'P' + p }));
+  site.bays.forEach(b => g.append(Object.assign(svgEl('text', { x: X((b.s0 + b.s1) / 2), y: Y(BAY_L) - 8, 'text-anchor': 'middle' }, 'fv-bay-name'), { textContent: `${nameOf(b)} · ${b.kind}` })));
+  // a scale bar, 10 m, in the board's front-left corner
   const sb = svgEl('g', {}, 'fv-scalebar');
-  sb.append(svgEl('rect', { x: X(-19.6), y: Y(-0.9), width: M(10), height: 4 }), Object.assign(svgEl('text', { x: X(-19.6), y: Y(-0.9) + 18 }), { textContent: '10 m' }));
+  const f0 = site.frame.s0 + 1;
+  sb.append(svgEl('rect', { x: X(f0), y: Y(-0.9), width: M(10), height: 4 }), Object.assign(svgEl('text', { x: X(f0), y: Y(-0.9) + 18 }), { textContent: '10 m' }));
   g.append(sb);
   // north, as read off the site drawing (site.north, owner 9 Dec 2026): an arrow beside the scale bar
   if (site.north != null) {
-    const a = site.north * Math.PI / 180, cx = X(-5), cy = Y(-0.7), L = 16, ux = Math.cos(a), uy = Math.sin(a);
+    const a = site.north * Math.PI / 180, cx = X(f0 + 14.6), cy = Y(-0.7), L = 16, ux = Math.cos(a), uy = Math.sin(a);
     const tip = [cx + ux * L, cy + uy * L], tail = [cx - ux * L, cy - uy * L];
     const head = [[tip[0], tip[1]], [tip[0] - ux * 9 - uy * 5, tip[1] - uy * 9 + ux * 5], [tip[0] - ux * 9 + uy * 5, tip[1] - uy * 9 - ux * 5]];
     const na = svgEl('g', {}, 'fv-north');
@@ -102,7 +113,7 @@ export function drawPlan(slot, fv) {
   const sg = svgEl('g', {}, 'fv-spots');
   sg.dataset.layer = 'spots';
   const r = Math.max(1.6, M(0.11));
-  spots().forEach(p => {
+  (site.spots ? site.spots() : []).forEach(p => {
     const c = svgEl('circle', { cx: X(p.s), cy: Y(p.d), r });
     c.dataset.spot = spotName(p.row, p.pillar);
     title(c, `${spotName(p.row, p.pillar)} · Bay ${p.bay}, row ${p.row} of 48, pillar ${p.pillar} (${p.d} m from the front wall)`);
@@ -121,9 +132,10 @@ export function drawPlan(slot, fv) {
   // row numbers along the front, every row of Bay 1 and the first row of each other bay
   const rg = svgEl('g', {}, 'fv-axis-rows');
   rg.dataset.layer = 'spots';
-  for (let row = 1; row <= NBAYS * 6; row++) {
-    if (row > 6 && (row - 1) % 6) continue;
-    const s = (row - 0.5) * (BAY_W / 6);
+  const per = G.rowsPerBay || 0, bw = site.bays[0].s1 - site.bays[0].s0;
+  for (let row = 1; per && row <= site.bays.length * per; row++) {
+    if (row > per && (row - 1) % per) continue;
+    const s = S0 + (row - 0.5) * (bw / per);
     rg.append(Object.assign(svgEl('text', { x: X(s), y: Y(0) + 16, 'text-anchor': 'middle' }, 'fv-axis'), { textContent: 'R' + row }));
   }
   svg.append(rg);
@@ -131,7 +143,7 @@ export function drawPlan(slot, fv) {
   // ── the cameras and what they see
   const cg = svgEl('g', {}, 'fv-cameras');
   cg.dataset.layer = 'cameras';
-  site.cameras.forEach(c => {
+  (site.cameras || []).forEach(c => {
     const a = c.aim * Math.PI / 180, half = c.hfov / 2 * Math.PI / 180;
     const pt = ang => [X(c.s + Math.sin(ang) * c.range), Y(c.d + Math.cos(ang) * c.range)];
     const steps = 18, pts = [[X(c.s), Y(c.d)]];
@@ -153,10 +165,10 @@ export function drawPlan(slot, fv) {
   site.bays.forEach(b => {
     const card = el('div', 'fv-bay-card');
     const crop = go(el('div', 'fv-bc-crop'), '#/grow/planner/' + b.zone, 'crops');
-    crop.append(el('div', 'fv-bc-head', `Bay ${b.n}`), el('div', 'fv-bc-main', '…'), el('div', 'fv-bc-sub', ''));
+    crop.append(el('div', 'fv-bc-head', nameOf(b)), el('div', 'fv-bc-main', '…'), el('div', 'fv-bc-sub', ''));
     const scout = go(el('div', 'fv-bc-scout'), '#/ipm/scouting/' + b.zone, 'scouting');
     card.append(crop, scout);
-    place(card, b.s0 + 0.5, BAY_L - 1.6, M(BAY_W - 1));
+    place(card, b.s0 + 0.5, BAY_L - 1.6, M(b.s1 - b.s0 - 1));
     bayCards.set(b.n, { card, crop, scout });
   });
   // the equipment: drawn where it stands, and read in a column of cards in FB Tech 1 (the open bay), a dashed line from
@@ -164,7 +176,7 @@ export function drawPlan(slot, fv) {
   const equip = new Map();
   const eg = svgEl('g', {}, 'fv-equipment');
   eg.dataset.layer = 'sensors';
-  const col = site.service[0], cardW = col.s1 - col.s0 - 1.0, rowH = 3.9;
+  const col = site.service[0] || { s0: 0, s1: 1, d1: 0 }, cardW = col.s1 - col.s0 - 1.0, rowH = 3.9;   // no equipment: unused
   let row = 0;
   const tankOf = (q, state) => state.tanks.find(x => q.match.test(x.name) || (q.tankType != null && x.type === q.tankType));
   // the recipe the day tank holds (data.js: the mixing program that fills the Day Tank names it — "NFT and E&B" on
@@ -246,7 +258,7 @@ export function drawPlan(slot, fv) {
       const first = z && systems.find(s => s.zone_id === z.id);
       if (first) c.crop.dataset.go = '#/grow/planner/' + first.code;
       const head = c.crop.querySelector('.fv-bc-head'), main = c.crop.querySelector('.fv-bc-main'), sub = c.crop.querySelector('.fv-bc-sub');
-      head.textContent = `Bay ${b.n} · ${z?.name?.split('·').slice(1).join('·').trim() || b.kind}`;
+      head.textContent = `${nameOf(b)} · ${z?.name?.split('·').slice(1).join('·').trim() || b.kind}`;
       // what stands in the bay now: active batches, by crop, and the next harvest
       let total = 0, used = 0, next = null;
       const crops = new Map();

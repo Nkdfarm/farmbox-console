@@ -6,6 +6,7 @@
 // that fails shows "?" on its tiles, the others stay.
 import { openFast } from '../api.js';
 import { kpiTiles, tile } from '../dashboard.js';
+import { weatherTile } from '../weather.js';
 
 const EVERY = 5;                                   // minutes between two reads
 const DASH = 7;                                    // the Dashboard's tiles: Overdue … To order
@@ -67,6 +68,11 @@ export function drawKpis(slot, fv) {
     }).catch(failDash);
   };
   reads(false);
+  // a site without FarmNet (FarmLab's draft): the cells after the Dashboard's tiles hold the weather instead
+  if (fv.site.farmnet === false) {
+    if (cellAt(DASH)) put(DASH, weatherTile(fv.farm));
+    return void fv.onTick(n => { if (n % EVERY === 0) reads(true); });
+  }
   fv.onFn(s => FN.forEach((f, k) => {
     let n;
     try { n = f(s); } catch (e) { n = unread(FN_LABELS[k], 'unreadable answer'); }

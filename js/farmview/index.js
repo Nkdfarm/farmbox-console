@@ -28,7 +28,7 @@ const unitOf = farm => farm?.site ? farm.units.find(u => SITES[u.code]) : SITES[
 let visit = null;
 
 // Dashboard › Overview since 9 Dec 2026 (owner): Farm view for a unit that has a site plan (FarmBox1); a unit without one
-// keeps the Dashboard's overview until it has its own (FarmLab: step 2). On a site it is called once a unit (app.js
+// keeps the Dashboard's overview until it has its own (FarmLab has a draft since 0.32.01, site/fl.js). On a site it is called once a unit (app.js
 // PAGE_MOD, ?unit=…): the Dashboard is imported with this copy's own query, so each unit keeps its own copy, as before.
 export async function renderOverview(view, farm) {
   if (unitOf(farm)) return renderFarmView(view, farm);
@@ -44,7 +44,7 @@ export async function renderFarmView(view, farm) {
   // a new address draws a new page: once it has, this one is gone and its visit ends (not a minute later at the tick)
   window.addEventListener('hashchange', () => setTimeout(() => { if (!view.isConnected) ending.abort(); }, 0), sig);
   if (!unit) {
-    view.append(emptyState('Farm view is drawn for FarmBox1 so far: this FarmBox has no plan of its own yet.'));
+    view.append(emptyState('Farm view is drawn for FarmBox1 and FarmLab so far: this FarmBox has no plan of its own yet.'));
     return;
   }
   const site = SITES[unit.code], f = site.frame;
@@ -62,8 +62,11 @@ export async function renderFarmView(view, farm) {
   board.style.setProperty('--fv-k', String(K));
   const slots = { kpis: el('section', 'fv-block fv-kpis'), plan: el('section', 'fv-block fv-plan'), climate: el('section', 'fv-block fv-climate'), cams: el('section', 'fv-block fv-cams') };
   slots.plan.style.height = planHeight + 'px';
-  // KPI, climate and irrigation, the plan, the cameras: one above the other on the same ten modules (owner, 9 Dec 2026)
-  board.append(slots.kpis, slots.climate, slots.plan, slots.cams);
+  // KPI, climate and irrigation, the plan, the cameras: one above the other on the same ten modules (owner, 9 Dec 2026).
+  // A site without FarmNet (FarmLab's draft, 10 Dec 2026) has no climate strip and reads nothing from FarmNet.
+  const hasFn = site.farmnet !== false;
+  if (hasFn) board.append(slots.kpis, slots.climate, slots.plan, slots.cams);
+  else board.append(slots.kpis, slots.plan, slots.cams);
   scroller.append(board);
   view.append(bar, scroller);
 
@@ -148,7 +151,7 @@ export async function renderFarmView(view, farm) {
 
   // ── 2D / 3D
   const seg = el('div', 'seg fv-seg');
-  const viewOf = () => pref.get(VIEW_KEY) === '3d' ? '3d' : '2d';
+  const viewOf = () => site.model3d !== false && pref.get(VIEW_KEY) === '3d' ? '3d' : '2d';
   let planCtl = null;
   const showPlan = async () => {
     planCtl?.dispose?.();
@@ -189,13 +192,15 @@ export async function renderFarmView(view, farm) {
   // the Dashboard's "To decide" strip, on the left of the bar (owner, 9 Dec 2026: the Overview became Farm view)
   const decide = decideStrip(unit);
   decide.classList.add('fv-decide');
+  if (site.model3d === false) seg.hidden = true;            // FarmLab: no 3D model of its own yet
+  if (site.draft) readAt.textContent = 'Draft plan: places to be checked';
   bar.append(decide, readAt, seg, layerWrap, zBtn('−', 'Zoom out (Ctrl + wheel)', () => step(-1)), zoomLabel, zBtn('+', 'Zoom in (Ctrl + wheel)', () => step(1)), fsBtn);
 
   // ── the blocks
   const safe = (name, fn) => { try { return fn(); } catch (err) { console.warn('Farm view ' + name, err); return null; } };
   safe('kpis', () => drawKpis(slots.kpis, fv));
   showPlan().catch(err => { slots.plan.replaceChildren(el('div', 'note bad', 'Plan: ' + err.message)); });
-  safe('climate', () => drawClimate(slots.climate, fv));
+  if (hasFn) safe('climate', () => drawClimate(slots.climate, fv));
   safe('cameras', () => drawCamStrip(slots.cams, fv));
   requestAnimationFrame(() => { fitHeight(); applyZoom(false); });
 
@@ -213,12 +218,12 @@ export async function renderFarmView(view, farm) {
     } catch (err) { readAt.textContent = 'FarmNet: ' + err.message; }
     finally { reading = false; }
   };
-  readFn();
+  if (hasFn) readFn();
   const timer = setInterval(() => {
     if (!view.isConnected) { clearInterval(timer); planCtl?.dispose?.(); ending.abort(); return; }
     if (document.hidden) return;
     n++;
-    readFn();
+    if (hasFn) readFn();
     tickSubs.forEach(cb => safe('tick', () => cb(n)));
   }, 60000);
 }

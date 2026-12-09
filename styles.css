@@ -3436,6 +3436,8 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-res-sub { fill: var(--text-muted); font: 600 14px/1 Inter, system-ui, sans-serif; }
 .fv-res.is-low .fv-res-val { fill: var(--error); }
 .fv-level { stroke: var(--info); stroke-width: 2; }
+.fv-split { stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 8 6; }   /* a zone in two (FarmLab's Zone 4) */
+.fv-annex { fill: color-mix(in srgb, var(--text-muted) 10%, transparent); stroke: var(--border-strong); }
 /* the small tanks along the Bay 1 wall (r 1.52 m) */
 .fv-res.is-small .fv-res-val { font-size: 15px; }
 .fv-res.is-small .fv-res-sub { font-size: 8px; }

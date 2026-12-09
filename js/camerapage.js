@@ -19,8 +19,10 @@ const svg = (tag, attrs = {}, text) => {
 // the cameras of the farm: its site file's, then the connected ones known to cameras.js (FarmLab's Duo 3)
 function camerasOf(farm) {
   const codes = new Set([farm?.code, ...(farm?.units || []).map(u => u.code)].filter(Boolean));
-  const site = [...codes].map(c => SITES[c]).find(Boolean) || null;
-  const list = (site?.cameras || []).map(c => ({ ...c, site }));
+  // every unit's site file (FarmLab's draft has one since 10 Dec 2026): FarmBox1's cameras, then FarmLab's
+  const sites = [...codes].map(c => SITES[c]).filter(Boolean).sort((a, b) => (a.code === 'FB1' ? 0 : 1) - (b.code === 'FB1' ? 0 : 1));
+  const site = sites.length ? { name: sites.map(s => s.name).join(' + ') } : null;
+  const list = sites.flatMap(s => (s.cameras || []).map(c => ({ ...c, site: s })));
   CAMERAS.filter(c => codes.has(c.unit)).forEach(c => {
     if (list.some(x => x.src === c.src)) return;
     list.push({ id: c.src.toUpperCase(), ref: c.name, kind: /duo/i.test(c.name) ? 'duo' : 'single', model: c.name, where: `${c.unit} (live)`,
@@ -147,7 +149,7 @@ function miniPlan(site, c) {
   site.service.forEach(r => root.append(box(r, 'fvcp-svc')));
   site.bays.forEach(b => {
     root.append(box(b, 'fvcp-bay'));
-    root.append(svg('text', { x: X((b.s0 + b.s1) / 2), y: Y(b.d1) + 14, class: 'fvcp-baylabel', 'text-anchor': 'middle' }, 'B' + b.n));
+    root.append(svg('text', { x: X((b.s0 + b.s1) / 2), y: Y(b.d1) + 14, class: 'fvcp-baylabel', 'text-anchor': 'middle' }, (b.label ? 'Z' : 'B') + b.n));
   });
   if (c.hfov && c.range) {
     const pt = a => { const r = a * Math.PI / 180; return [X(c.s + c.range * Math.sin(r)), Y(c.d + c.range * Math.cos(r))]; };

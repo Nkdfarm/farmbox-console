@@ -6,6 +6,8 @@
 // Owner, 8 Dec 2026: pillars every 2 m along a bay; a 3 m corridor inside the front wall; the spots follow the six main
 // rows of a bay (9.6 m / 6); the cameras as the installation plan, except CAM-D (Duo 3 on 7|8) became two singles at 2 m.
 
+import { SITE as FARMLAB } from './fl.js';
+
 export const BAY_W = 9.6, BAY_L = 52, NBAYS = 8, W = BAY_W * NBAYS;
 export const CORRIDOR = 3, PILLAR = 2, ROWS_PER_BAY = 6;
 
@@ -19,6 +21,10 @@ export const SITE = {
   // drawing's horizontal, so here north points right, 21.8° down towards the front wall: a compass bearing B is drawn at
   // the screen angle north + B, clockwise from the plan's right. Read off the drawing, not surveyed.
   north: 21.8,
+  // the plan's grid (plan2d): bay length, the front corridor, a pillar every 2 m on the bay lines; the spots
+  grid: { bayL: BAY_L, corridor: CORRIDOR, pillar: PILLAR, rowsPerBay: ROWS_PER_BAY },
+  spots: () => spots(),
+  farmnet: true, model3d: true,
   bays: [
     { n: 1, kind: 'Ebb & flow', zone: 'Z1' }, { n: 2, kind: 'NFT', zone: 'Z2' }, { n: 3, kind: 'NFT', zone: 'Z3' }, { n: 4, kind: 'NFT', zone: 'Z4' },
     { n: 5, kind: 'Vines', zone: 'Z5' }, { n: 6, kind: 'Vines', zone: 'Z6' }, { n: 7, kind: 'Vines', zone: 'Z7' }, { n: 8, kind: 'Strawberries', zone: 'Z8' },
@@ -104,5 +110,5 @@ export function spots() {
 }
 export const spotName = (row, pillar) => `R${String(row).padStart(2, '0')}·P${String(pillar).padStart(2, '0')}`;
 
-// the site file of a farm, by its code (only FarmBox1 has one so far)
-export const SITES = { FB1: SITE };
+// the site file of a farm, by its code (FarmLab's a draft since 10 Dec 2026, site/fl.js)
+export const SITES = { FB1: SITE, FL: FARMLAB };

@@ -68,6 +68,17 @@ export function drawPlan(slot, fv) {
   const sb = svgEl('g', {}, 'fv-scalebar');
   sb.append(svgEl('rect', { x: X(-19.6), y: Y(-0.9), width: M(10), height: 4 }), Object.assign(svgEl('text', { x: X(-19.6), y: Y(-0.9) + 18 }), { textContent: '10 m' }));
   g.append(sb);
+  // north, as read off the site drawing (site.north, owner 9 Dec 2026): an arrow beside the scale bar
+  if (site.north != null) {
+    const a = site.north * Math.PI / 180, cx = X(-5), cy = Y(-0.7), L = 16, ux = Math.cos(a), uy = Math.sin(a);
+    const tip = [cx + ux * L, cy + uy * L], tail = [cx - ux * L, cy - uy * L];
+    const head = [[tip[0], tip[1]], [tip[0] - ux * 9 - uy * 5, tip[1] - uy * 9 + ux * 5], [tip[0] - ux * 9 + uy * 5, tip[1] - uy * 9 - ux * 5]];
+    const na = svgEl('g', {}, 'fv-north');
+    na.append(svgEl('line', { x1: tail[0], y1: tail[1], x2: tip[0], y2: tip[1] }),
+      svgEl('polygon', { points: head.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ') }),
+      Object.assign(svgEl('text', { x: tip[0] + 6, y: tip[1] + 5 }), { textContent: 'N' }));
+    g.append(title(na, 'North, read off the site drawing (not surveyed): south is the plan\'s left'));
+  }
   svg.append(g);
 
   // ── the spots: a light dot per main row and pillar (row 1…48 across the house, pillar from the front wall)
@@ -169,14 +180,21 @@ export function drawPlan(slot, fv) {
       c.clim.textContent = '';
       c.clim.append(el('span', 'fv-big', t == null ? '— °C' : `${fmt(t, 1)} °C`), el('span', null, rh == null ? '' : `${fmt(rh)} % RH`));
       if (pb?.shared && sensor) c.clim.title = `${sensor.name} — one sensor for bays ${pb.zone?.bays.join(', ')}`;
-      // vents on the ridge line, spread along the bay
+      // the vents along the ridge, S on its left and N on its right (owner, 9 Dec 2026), each a box filled from the
+      // front as far as it is open: empty is closed, full is fully open; the box's colour is the same code as the cells
       const vents = pb?.vents || [];
+      const v0 = 6, v1 = BAY_L - 13, vw = 1.0, mid = b.s0 + BAY_W / 2;
       vents.forEach((v, i) => {
-        const p = state.v(v.s);
-        const d0 = 6 + (i * (BAY_L - 12)) / Math.max(1, vents.length), len = (BAY_L - 12) / Math.max(1, vents.length) - 2;
-        const bar = rect(b.s0 + BAY_W / 2 - 0.2, d0, b.s0 + BAY_W / 2 + 0.2, d0 + len, 'fv-vent is-' + ventTone(p));
-        title(bar, `${v.name}: ${p == null ? 'no reading' : Math.round(p) + ' % open'}`);
-        vg.append(bar);
+        const p = state.v(v.s), f = Math.max(0, Math.min(100, p ?? 0)) / 100;
+        const right = v.side === 'N' || (v.side !== 'S' && i % 2 === 1);
+        const s0 = vents.length === 1 ? mid - vw / 2 : right ? mid + 0.15 : mid - 0.15 - vw;
+        const one = svgEl('g', {}, 'fv-vent is-' + ventTone(p));
+        one.append(rect(s0, v0, s0 + vw, v1, 'fv-vent-box'));
+        if (f > 0) one.append(rect(s0, v0, s0 + vw, v0 + (v1 - v0) * f, 'fv-vent-fill'));
+        one.append(Object.assign(svgEl('text', { x: X(s0 + vw / 2), y: Y(v0) + 15, 'text-anchor': 'middle' }, 'fv-vent-lab'), { textContent: (v.label || v.name).replace(/^Vent /, '') }));
+        one.append(Object.assign(svgEl('text', { x: X(s0 + vw / 2), y: Y(v1) - 6, 'text-anchor': 'middle' }, 'fv-vent-pct'), { textContent: p == null ? '—' : Math.round(p) + '%' }));
+        title(one, `${v.label || v.name} (${v.name}): ${p == null ? 'no reading' : Math.round(p) + ' % open'}`);
+        vg.append(one);
       });
     });
     // equipment by the names typed in FarmNet

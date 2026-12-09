@@ -30,6 +30,47 @@ function big(label, value, unit, extra) {
   return b;
 }
 
+// the wind on a compass turned like the plan (site.north: north is the plan's right, a little down; owner 9 Dec 2026),
+// round a small house drawn as on the plan (front wall at the bottom), so the wind is seen against the bays. FarmNet's
+// direction (0–360°, FN_LINK type 30) is taken as where the wind comes FROM, the weather convention (ASSUMED).
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}, cls) => {
+  const n = document.createElementNS(NS, tag);
+  Object.entries(attrs).forEach(([k, x]) => x != null && n.setAttribute(k, String(x)));
+  if (cls) n.setAttribute('class', cls);
+  return n;
+};
+const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const pointOf = b => POINTS[Math.round((((b % 360) + 360) % 360) / 45) % 8];
+function windRose(north, from, speed, unit, hasSource) {
+  const S = 150, c = S / 2, R = 54;
+  const at = (b, r) => { const a = (north + b) * Math.PI / 180; return [c + Math.cos(a) * r, c + Math.sin(a) * r]; };
+  const f1 = n => n.toFixed(1);
+  const svg = svgEl('svg', { viewBox: `0 0 ${S} ${S}`, width: S, height: S, role: 'img' }, 'fvc-rose-svg');
+  svg.append(svgEl('circle', { cx: c, cy: c, r: R }, 'fvc-rose-ring'));
+  for (let b = 0; b < 360; b += 30) { const [x1, y1] = at(b, R - (b % 90 ? 4 : 8)), [x2, y2] = at(b, R); svg.append(svgEl('line', { x1: f1(x1), y1: f1(y1), x2: f1(x2), y2: f1(y2) }, 'fvc-rose-tick')); }
+  [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, b]) => {
+    const [x, y] = at(b, R + 11);
+    svg.append(Object.assign(svgEl('text', { x: f1(x), y: f1(y + 4), 'text-anchor': 'middle' }, 'fvc-rose-pt' + (t === 'N' ? ' is-n' : '')), { textContent: t }));
+  });
+  // the house as on the plan: 97 × 52 m with its service area, the front wall (bottom) thicker
+  svg.append(svgEl('rect', { x: c - 19, y: c - 10, width: 38, height: 20 }, 'fvc-rose-house'),
+    svgEl('line', { x1: c - 19, y1: c + 10, x2: c + 19, y2: c + 10 }, 'fvc-rose-front'));
+  if (from != null) {
+    // the arrow blows from the rim at the wind's bearing across to the far side
+    const [tx, ty] = at(from + 180, R - 6), [sx, sy] = at(from, R - 2);
+    const a = (north + from + 180) * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+    svg.append(svgEl('line', { x1: f1(sx), y1: f1(sy), x2: f1(tx - ux * 8), y2: f1(ty - uy * 8) }, 'fvc-rose-arrow'),
+      svgEl('polygon', { points: [[tx, ty], [tx - ux * 13 - uy * 7, ty - uy * 13 + ux * 7], [tx - ux * 13 + uy * 7, ty - uy * 13 - ux * 7]].map(p => p.map(f1).join(',')).join(' ') }, 'fvc-rose-head'));
+  }
+  const box = el('div', 'fvc-rose');
+  const what = from == null ? (hasSource ? 'Wind direction: no reading' : 'Wind direction: not in FarmNet')
+    : `Wind from ${pointOf(from)} · ${Math.round(from)}°${speed != null ? ` · ${Number(speed).toFixed(1)} ${unit}` : ''}`;
+  svg.append(Object.assign(document.createElementNS(NS, 'title'), { textContent: `${what}. Turned like the plan: north to the right, south to the left (read off the site drawing).` }));
+  box.append(svg, el('div', 'fvc-rose-cap', what));
+  return box;
+}
+
 function cardOf(cell, title, go, tail) {
   const card = el('div', 'fvc-card');
   if (go) { card.dataset.go = go; card.tabIndex = 0; card.title = 'Open ' + title; }
@@ -82,7 +123,9 @@ export function drawClimate(slot, fv) {
       const x = s ? v(s) : null;
       grid.append(big(label, fmt(x, dp), x == null ? '' : (s.unit || '')));
     });
-    wxs.body.append(grid);
+    const speed = rows.find(r => r[0] === 'Wind');
+    wxs.body.append(grid, windRose(fv.site.north ?? 0, state.plan.windDir ? v(state.plan.windDir) : null,
+      speed?.[1] ? v(speed[1]) : null, speed?.[1]?.unit || 'm/s', !!state.plan.windDir));
   };
 
   const paintZone = (zc, state, v) => {
@@ -94,11 +137,17 @@ export function drawClimate(slot, fv) {
     // vents: the zone's own list in order, each from the bay that holds it
     const vents = bays.flatMap(b => b.vents);
     const vrow = el('div', 'fvc-vents');
+    // each cell "Vent 1S" with a bar: empty closed, full fully open (owner, 9 Dec 2026); one column a vent, so a bay's
+    // two sit under it
+    vrow.style.gridTemplateColumns = `repeat(${Math.max(1, vents.length)}, minmax(0, 1fr))`;
     vents.forEach(vt => {
       const p = vt.s ? v(vt.s) : null;
       const c = el('div', 'fvc-vent is-' + ventState(p));
-      c.append(el('span', 'fvc-vl', vt.name.replace(/^S\d_/, '')), el('span', 'fvc-vp', pct(p)));
-      c.title = `${vt.name}: ${pct(p)} open`;
+      const bar = el('div', 'fvc-vbar'), fill = el('i');
+      fill.style.width = `${Math.max(0, Math.min(100, p ?? 0))}%`;
+      bar.append(fill);
+      c.append(el('span', 'fvc-vl', vt.label || vt.name), bar, el('span', 'fvc-vp', pct(p)));
+      c.title = `${vt.label || vt.name} (${vt.name}): ${p == null ? 'no reading' : pct(p) + ' open'} · 0 % closed, 100 % fully open`;
       vrow.append(c);
     });
     if (vents.length) zc.body.append(vrow);

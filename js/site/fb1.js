@@ -14,6 +14,11 @@ export const SITE = {
   name: 'FarmBox1',
   // what the board shows, in plan metres (a little round the buildings)
   frame: { s0: -20.6, s1: 78.2, d0: -1.4, d1: 53.4 },
+  // where north is on the plan (owner, 9 Dec 2026): on the site drawing south is square to the slanted edge of the solar
+  // field, towards the drawing's bottom, which is this plan's left (Bay 1's side). That edge runs 2 in 5 (21.8°) off the
+  // drawing's horizontal, so here north points right, 21.8° down towards the front wall: a compass bearing B is drawn at
+  // the screen angle north + B, clockwise from the plan's right. Read off the drawing, not surveyed.
+  north: 21.8,
   bays: [
     { n: 1, kind: 'Ebb & flow', zone: 'Z1' }, { n: 2, kind: 'NFT', zone: 'Z2' }, { n: 3, kind: 'NFT', zone: 'Z3' }, { n: 4, kind: 'NFT', zone: 'Z4' },
     { n: 5, kind: 'Vines', zone: 'Z5' }, { n: 6, kind: 'Vines', zone: 'Z6' }, { n: 7, kind: 'Vines', zone: 'Z7' }, { n: 8, kind: 'Strawberries', zone: 'Z8' },

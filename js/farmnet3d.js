@@ -9,7 +9,7 @@
 // the cache fbc-data-models, which sign-out empties (api.js forgetAll). A new model gets a new file name (MODEL).
 // FarmBox1's bays are the solids FB1_Span_Volume_01…08 (Bay n = volume n), tinted by the bay's temperature;
 // its roof vents FB1_Vent_0n_N/S (over span n), drawn bluer the more they are open — the first of the bay's two
-// FarmNet vents is taken as N, the second as S (assumed, as on the plan). A label over each bay: temperature,
+// FarmNet vents is taken as S, the second as N (assumed, as on the plan; owner 9 Dec 2026: N is a bay's right side). A label over each bay: temperature,
 // humidity, a drop while it is watered. Click a bay: the same drawer as the plan.
 // The view lives across the Overview's minute: the canvas is kept and only the colours and labels change.
 // ═══════════════════════════════════════════════════════════════════════════
@@ -213,10 +213,10 @@ export function site3d(farm, fresh = false) {
         if (t === null) { o.material.color.set(0x9ab0bf); o.material.opacity = 0.15; }
         else { o.material.color.setHSL(hue(t) / 360, 0.75, 0.5); o.material.opacity = 0.32; }
       }
-      // the bay's FarmNet windows on the model's two vents: the first over N, the second over S (assumed); a bay with one
-      // window (Bays 1–4 since 0.7.296) shows it on both
+      // the bay's FarmNet windows on the model's two vents by their side (overview.js planOf: the bay's first window S,
+      // its second N, owner 9 Dec 2026); a bay with one window shows it on both
       ['N', 'S'].forEach((side, i) => {
-        const vo = st.vents.get(`${b.n}${side}`), src = b.vents.length === 1 ? b.vents[0] : b.vents[i];
+        const vo = st.vents.get(`${b.n}${side}`), src = b.vents.length === 1 ? b.vents[0] : b.vents.find(x => x.side === side) || b.vents[i];
         if (!vo) return;
         const open = src ? val(src.s) : null;
         if (open === null) { vo.material.color.set(0xd9e2e8); vo.material.opacity = 0.55; }

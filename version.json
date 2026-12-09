@@ -1,5 +1,5 @@
 {
-  "version": "0.31.01",
-  "released": "2026-12-08",
-  "note": "Vents show FarmNet's calculated position"
+  "version": "0.31.02",
+  "released": "2026-12-09",
+  "note": "Vents named Vent 1S/1N, with bars; a wind rose"
 }

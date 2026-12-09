@@ -3449,8 +3449,15 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-cam-single { fill: var(--info); }
 .fv-cam-id { fill: #fff; font: 700 11px/1 Inter, system-ui, sans-serif; pointer-events: none; }
 .fv-cam-g { cursor: pointer; } .fv-cam-g:hover .fv-fov { opacity: .2; }
-.fv-vent { stroke: var(--surface); stroke-width: 1; }
-.fv-vent.is-open { fill: var(--success); } .fv-vent.is-part { fill: var(--warning); } .fv-vent.is-shut { fill: var(--error); } .fv-vent.is-none { fill: var(--border); }
+/* a vent: a box on its side of the ridge, filled from the front as far as it is open (owner, 9 Dec 2026) */
+.fv-vent { --vc: var(--text-faint); cursor: default; }
+.fv-vent.is-open { --vc: var(--success); } .fv-vent.is-part { --vc: var(--warning); } .fv-vent.is-shut { --vc: var(--error); }
+.fv-vent-box { fill: color-mix(in srgb, var(--surface) 70%, transparent); stroke: var(--vc); stroke-width: 1.5; }
+.fv-vent-fill { fill: var(--vc); fill-opacity: 0.6; }
+.fv-vent-lab, .fv-vent-pct { fill: var(--text); font: 700 12px Inter, system-ui, sans-serif; }
+.fv-vent-pct { fill: var(--vc); }
+.fv-north line { stroke: var(--text); stroke-width: 2.5; } .fv-north polygon { fill: var(--text); }
+.fv-north text { fill: var(--text); font: 700 14px Inter, system-ui, sans-serif; }
 /* the cards over each bay */
 .fv-bay-card { display: grid; gap: 6px; }
 .fv-bay-card > div { background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--border); border-radius: var(--radius-md);
@@ -3506,19 +3513,33 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-big.is-ok .fvc-val { color: var(--success); }
 .fvc-big.is-watch .fvc-val { color: var(--warning); }
 .fvc-big.is-bad .fvc-val { color: var(--error); }
+/* the weather station's column is 9.6 m (240 px): its numbers a size smaller */
+.fvc-wxgrid .fvc-val { font-size: 2rem; }
 .fvc-wxgrid, .fvc-air { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
 
 /* vent cells */
-.fvc-vents { display: flex; flex-wrap: wrap; gap: 6px; }
-.fvc-vent { flex: 1 1 0; min-width: 52px; display: flex; flex-direction: column; align-items: center; padding: 6px 4px;
-  border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); border: 2px solid var(--border); }
-.fvc-vl { font-size: var(--text-xs); color: var(--text-muted); }
+.fvc-vents { display: grid; gap: 6px; }
+.fvc-vent { --vc: var(--text-faint); min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px;
+  border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); border: 2px solid var(--border); text-align: center; }
+.fvc-vl { font-size: var(--text-sm, 13px); font-weight: 600; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the opening as a bar: empty closed, full fully open */
+.fvc-vbar { height: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border-strong); overflow: hidden; }
+.fvc-vbar i { display: block; height: 100%; background: var(--vc); transition: width var(--transition); }
+.fvc-vent.is-ok { --vc: var(--success); } .fvc-vent.is-watch { --vc: var(--warning); } .fvc-vent.is-bad { --vc: var(--error); }
 .fvc-vp { font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
 .fvc-vent.is-ok { background: var(--success-bg); border-color: var(--success); }
 .fvc-vent.is-watch { background: var(--warning-bg); border-color: var(--warning); }
 .fvc-vent.is-bad { background: var(--error-bg); border-color: var(--error); }
 .fvc-vent.is-none .fvc-vp { color: var(--text-faint); }
 
+/* the wind rose of the weather station, turned like the plan */
+.fvc-rose { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 6px; }
+.fvc-rose-ring { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 1.5; }
+.fvc-rose-tick { stroke: var(--text-faint); stroke-width: 1.5; }
+.fvc-rose-pt { fill: var(--text-muted); font: 600 12px Inter, system-ui, sans-serif; } .fvc-rose-pt.is-n { fill: var(--error); font-weight: 800; }
+.fvc-rose-house { fill: var(--surface); stroke: var(--text-faint); stroke-width: 1; } .fvc-rose-front { stroke: var(--text-muted); stroke-width: 3; }
+.fvc-rose-arrow { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; } .fvc-rose-head { fill: var(--accent); }
+.fvc-rose-cap { font-size: var(--text-base); color: var(--text-muted); text-align: center; }
 .fvc-more { font-size: var(--text-base); color: var(--text-muted); display: grid; gap: 2px; }
 .fvc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .fvc-chip { padding: 3px 10px; border-radius: 999px; font-size: var(--text-base); background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }

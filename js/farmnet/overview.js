@@ -115,11 +115,15 @@ export async function realOf(farm, ids) {
 // ("Soil Humid. %") both rise 1–9 min after every Strawberry vegetative run (17–20 Nov) and not at the tomato runs, so both
 // are in Bay 8 (plan-irrigation-windows-2026-11-21); the vines have FN_ETH_31 only (air). The vines' six vents are still
 // ASSUMED two a bay, in FarmNet's order: each one shows its own name, so a wrong guess shows and is corrected here.
+// Owner, 9 Dec 2026 (FarmNet's Vent. Ctrl. pages): NFT E&F has eight vents S2_Win1–8, Vine crops six S1_Win1–6,
+// Strawberries two S3_Win1–2 — two a bay everywhere. Each is named by its bay and its side, "Vent 1S", "Vent 1N": north
+// is the bay's right side on the plan, south its left (owner); the bay's first window is taken as S, the second as N
+// (ASSUMED, FarmNet's order left to right across the house).
 export const PLANS = {
   FB1: {
     bays: [[1, 'Ebb & flow'], [2, 'NFT'], [3, 'NFT'], [4, 'NFT'], [5, 'Vines'], [6, 'Vines'], [7, 'Vines'], [8, 'Strawberries']],
     zones: [
-      { fn: 'NFT E&F', bays: [1, 2, 3, 4], vents: ['S2_Win1', 'S2_Win2', 'S2_Win3', 'S2_Win4'], shade: 'S2_Shade' },
+      { fn: 'NFT E&F', bays: [1, 2, 3, 4], vents: ['S2_Win1', 'S2_Win2', 'S2_Win3', 'S2_Win4', 'S2_Win5', 'S2_Win6', 'S2_Win7', 'S2_Win8'], shade: 'S2_Shade' },
       { fn: 'Vine crops', bays: [5, 6, 7], vents: ['S1_Win1', 'S1_Win2', 'S1_Win3', 'S1_Win4', 'S1_Win5', 'S1_Win6'], shade: 'S1_Shade' },
       // the zone's custom equipment is the height of the strawberries: 0 % at the bottom, 100 % at the top
       { fn: 'Strawberries', bays: [8], vents: ['S3_Win1', 'S3_Win2'], shade: 'S3_Shade', lift: 'Strawberry position' },
@@ -179,13 +183,17 @@ export function planOf(P, src) {
   const bays = P.bays.map(([n, kind]) => {
     const zone = zones.find(z => z.bays.includes(n)) || null;
     const at = zone ? zone.bays.indexOf(n) : -1, per = zone ? Math.round(zone.vents.length / zone.bays.length) : 0;
-    const vents = zone ? zone.vents.slice(at * per, at * per + per).map(v => ({ name: v, s: posOf(zone.fn, v) })) : [];
+    // each vent named by its bay and side: two a bay are S (left on the plan) then N (right); one alone has no side
+    const sideOf = i => per === 2 ? ['S', 'N'][i] : per > 2 ? String(i + 1) : '';
+    const vents = zone ? zone.vents.slice(at * per, at * per + per).map((v, i) => ({ name: v, side: sideOf(i), label: `Vent ${n}${sideOf(i)}`, s: posOf(zone.fn, v) })) : [];
     const ss = (P.sensors[n] || []).map(name => { if (!sensors.has(name)) sensors.set(name, sensorOf(name)); return sensors.get(name); });
     return { n, kind, zone, vents, sensors: ss, shared: !!ss[0] && uses[ss[0].name] > 1, valves: (P.valves[n] || []).map(valveOf) };
   });
   const w = label => take(src.find(s => s.group === 'general' && last(s) === 'Weather Station' && s.label === label));
   const weather = [['Outside', w('Outdoor Temp'), 1], ['RH', w('Outdoor RH'), 0], ['Wind', w('Wind Speed'), 1], ['Light', w('Outdoor Light'), 1]];
-  return { bays, zones, weather, ids };
+  // the wind's direction, 0–360° (FN_LINK sensor type 30); its label is not seen yet, so found by its words
+  const windDir = take(src.find(s => s.group === 'general' && last(s) === 'Weather Station' && /wind\s*dir/i.test(s.label)));
+  return { bays, zones, weather, windDir, ids };
 }
 
 export const valueOf = (real, s) => { if (!s) return null; const n = num(real.find(x => x.id === s.id)?.value); return n === null || NO_SENSOR(n) ? null : n; };
@@ -249,7 +257,7 @@ function planView(ctx, plan, real) {
     b.vents.forEach(x => {
       const o = v(x.s);
       const g = el('span', 'bp-vent' + (o ? ' open' : ''));
-      g.title = `${x.name}: ${o === null ? 'no reading' : Math.round(o) + ' % open'}`;
+      g.title = `${x.label} (${x.name}): ${o === null ? 'no reading' : Math.round(o) + ' % open'}`;
       const bar = el('i'); bar.style.setProperty('--open', `${Math.max(0, Math.min(100, o || 0))}%`);
       g.append(bar, el('small', null, o === null ? '—' : `${Math.round(o)}%`));
       vents.append(g);
@@ -293,7 +301,7 @@ async function bayDrawer(ctx, b, real, readAt) {
   sec('Air', b.sensors.length ? air : [el('div', 'hint', 'No sensor is placed in this bay yet.')]);
   b.sensors.filter(x => x.medium.length).forEach(x => sec(`Soil and growing medium · ${x.name}`, x.medium.map(s => row(s.label, show(s)))));
   b.sensors.filter(x => x.device.length).forEach(x => sec(`The sensor itself · ${x.name}`, x.device.map(s => row(s.label, show(s)))));
-  sec('Roof vents', b.vents.length ? b.vents.map(x => row(x.name, v(x.s) === null ? '—' : `${Math.round(v(x.s))} % open`)) : [el('div', 'hint', 'None.')]);
+  sec('Roof vents', b.vents.length ? b.vents.map(x => row(`${x.label} · ${x.name}`, v(x.s) === null ? '—' : `${Math.round(v(x.s))} % open`)) : [el('div', 'hint', 'None.')]);
   if (b.zone) sec(`Zone ${b.zone.fn}`, [row(`${b.zone.shade} (shade screen)`, v(b.zone.shadeS) === null ? '—' : `at ${Math.round(v(b.zone.shadeS))} %`),
     ...(b.zone.lift ? [row(`${b.zone.lift}${b.zone.liftS ? ` (${b.zone.liftS.path[1]})` : ''}`,
       !b.zone.liftS ? 'not in FarmNet\'s list' : v(b.zone.liftS) === null ? '—' : `${Math.round(v(b.zone.liftS))} % (0 bottom · 100 top)`)] : []),

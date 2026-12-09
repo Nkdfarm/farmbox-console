@@ -3526,7 +3526,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 
 /* zone boxes: four rows of the same height in every box, so they line up across the board */
 .fvc-zone { gap: 6px; padding: 10px 12px; }
-.fvc-zone h3 { margin: 0; font-size: var(--text-xl); }
+.fvc-zone h3 { margin: 0; font-size: var(--text-xl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fvc-zbody { display: grid; grid-template-rows: 188px 100px 112px 150px; gap: 8px; }
 .fvc-row { min-height: 0; overflow: hidden; }
 .fvc-roof { width: 100%; height: 100%; display: block; }
@@ -3541,6 +3541,8 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-shline { stroke: var(--info); stroke-width: 7; stroke-linecap: round; }
 .fvc-shtext { font: 700 20px Inter, system-ui, sans-serif; fill: var(--text); }
 .fvc-airline { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* the one-bay box (Strawberries): T · RH · VPD smaller and allowed onto two lines, so VPD is never cut */
+.fvc-zone.is-narrow .fvc-airline { font-size: 1.2rem; white-space: normal; line-height: 1.35; }
 .fvc-airline b { font-weight: 800; }
 .fvc-airline small { font-size: var(--text-base); }
 
@@ -3578,7 +3580,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-rose-house { fill: var(--surface); stroke: var(--text-faint); stroke-width: 1; } .fvc-rose-front { stroke: var(--text-muted); stroke-width: 3; }
 .fvc-rose-arrow { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; } .fvc-rose-head { fill: var(--accent); }
 .fvc-rose-cap { font-size: var(--text-base); color: var(--text-muted); text-align: center; }
-.fvc-more { font-size: var(--text-base); color: var(--text-muted); display: grid; gap: 2px; }
+.fvc-irr-set { font-size: var(--text-base); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fvc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .fvc-chip { padding: 3px 10px; border-radius: 999px; font-size: var(--text-base); background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border); }
 .fvc-chip.is-on { background: var(--accent-soft); color: var(--text); border-color: var(--accent); }

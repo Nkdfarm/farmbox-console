@@ -127,9 +127,14 @@ const KINDS = [
   ['fan', /fan|circ/i, 'Fan'],
 ];
 const kindOf = name => (KINDS.find(k => k[1].test(name)) || [null])[0];
+// devices FarmNet lists in a zone that the board leaves out (owner, 9 Dec 2026: "remove cooling pump")
+const HIDDEN = /cooling[\s_-]*pump/i;
 const icon = {
+  // misting: a nozzle on its pipe and a cone of fine spray under it — nothing like irrigation's drop (owner, 9 Dec 2026)
   mist: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
-    [[14, 14], [34, 14], [24, 30]].forEach(([x, y]) => s.append(svgEl('path', { d: `M${x} ${y - 9} C${x + 8} ${y} ${x + 8} ${y + 8} ${x} ${y + 8} C${x - 8} ${y + 8} ${x - 8} ${y} ${x} ${y - 9}Z` })));
+    s.append(svgEl('rect', { x: 8, y: 4, width: 32, height: 4, rx: 2 }), svgEl('path', { d: 'M20 8 H28 L26 15 H22 Z' }));
+    [[24, 20], [17, 24], [31, 24], [11, 30], [24, 29], [37, 30], [6, 37], [17, 36], [31, 36], [42, 37], [11, 43], [24, 42], [37, 43]]
+      .forEach(([x, y]) => s.append(svgEl('circle', { cx: x, cy: y, r: 2 })));
     return s; },
   fan: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
     [0, 120, 240].forEach(r => s.append(svgEl('path', { d: 'M24 24 C16 18 16 6 24 5 C32 6 32 18 24 24Z', transform: `rotate(${r} 24 24)` })));
@@ -188,10 +193,15 @@ function irrigationCell(g, state, v) {
   if (mine.length) { prog = mine[0].program; rec = mine[0].recipe; }
   else if (queued.length) { prog = 'next: ' + (queued[0].program || '?'); rec = queued[0].recipe; }
   else if (progs.length) { prog = progs.slice(0, 2).map(p => p.name).join(', ') + (progs.length > 2 ? ` +${progs.length - 2}` : ''); rec = progs[0].recipe; }
+  // the recipe's EC and pH set points (owner, 9 Dec 2026), from FarmNet's recipe list
+  const r = rec ? (state.recipes || []).find(x => x.name === rec) : null;
+  const sets = r && (r.ec != null || r.ph != null) ? `EC ${r.ec ?? '—'} · pH ${r.ph ?? '—'}` : rec ? 'EC · pH not set' : '';
   const info = el('div', 'fvc-irr-info');
-  info.append(el('span', 'fvc-irr-prog', prog || (state.programs.length || state.runs.length ? 'no program' : '—')), el('span', 'fvc-irr-rec', rec || ''));
+  info.append(el('span', 'fvc-irr-prog', prog || (state.programs.length || state.runs.length ? 'no program' : '—')), el('span', 'fvc-irr-rec', rec || ''),
+    el('span', 'fvc-irr-set', sets));
   c.append(icon.drop(), el('span', 'fvc-badge', allNone ? '—' : on ? 'ON' : 'OFF'), info);
   c.title = [`${bayLabel(g.bays)} · valves: ${names.join(', ') || 'none in FarmNet'}`,
+    ...(r ? [`set points: EC ${r.ec ?? '—'} mS · pH ${r.ph ?? '—'}`] : []),
     ...progs.map(p => `${p.name || p.id}: ${p.recipe || 'no recipe'}`),
     ...mine.map(r => `running: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`),
     ...queued.map(r => `waiting: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`)].join('\n');
@@ -222,9 +232,9 @@ export function drawClimate(slot, fv) {
     wx = { left, now };
   }
 
-  const ZONES = [['bays14', 'NFT E&F', 'NFT E&F · Bays 1–4'], ['bays57', 'Vine crops', 'Vine crops · Bays 5–7'], ['bay8', 'Strawberries', 'Strawberries · Bay 8']];
+  const ZONES = [['bays14', 'NFT E&F', 'NFT E&F · Bays 1–4'], ['bays57', 'Vine crops', 'Vine crops · Bays 5–7'], ['bay8', 'Strawberries', 'Strab. · Bay 8']];
   const zoneBoxes = ZONES.filter(([key]) => cells[key]).map(([key, fn, title]) => {
-    const box = el('div', 'fvc-card fvc-zone');
+    const box = el('div', 'fvc-card fvc-zone' + (key === 'bay8' ? ' is-narrow' : ''));
     box.append(el('h3', null, title));
     const body = el('div', 'fvc-zbody');
     box.append(body);
@@ -263,7 +273,7 @@ export function drawClimate(slot, fv) {
     const t = val('Outside'), rh = val('RH'), vpd = vpdOf(t, rh);
     const line = el('div', 'fvc-air');
     const bit = (lab, text, unit, st) => { const s = el('span', 'fvc-av is-' + st); s.append(el('b', null, text), el('small', null, ' ' + unit)); const w = el('span', 'fvc-ai'); w.append(el('small', 'fvc-al', lab + ' '), s); return w; };
-    line.append(bit('T', fmt(t, 1), '°C', tState(t)), bit('RH', fmt(rh), '%', rhState(rh)), bit('VPD', fmt(vpd, 2), 'kPa', vpdState(vpd)));
+    line.append(bit('T', fmt(t, 0), '°C', tState(t)), bit('RH', fmt(rh), '%', rhState(rh)), bit('VPD', fmt(vpd, 2), 'kPa', vpdState(vpd)));
     const lightRow = row('Light'), light = val('Light');
     wx.now.replaceChildren(el('div', 'fvc-wxh', 'Outside'), line,
       el('div', 'fvc-light', lightRow ? `Light ${fmt(light, lightRow[2] ?? 0)} ${lightRow[1]?.unit || ''}`.trim() : ''));
@@ -287,23 +297,12 @@ export function drawClimate(slot, fv) {
     const r2 = el('div', 'fvc-row fvc-r-air');
     const air = el('div', 'fvc-airline');
     const seg = (lab, text, unit, st) => { const s = el('span', 'fvc-av is-' + st); s.append(lab + ' ', el('b', null, text), el('small', null, ' ' + unit)); return s; };
-    air.append(seg('T', fmt(t, 1), '°C', tState(t)), ' · ', seg('RH', fmt(rh), '%', rhState(rh)), ' · ', seg('VPD', fmt(vpd, 2), 'kPa', vpdState(vpd)));
+    air.append(seg('T', fmt(t, 0), '°C', tState(t)), ' · ', seg('RH', fmt(rh), '%', rhState(rh)), ' · ', seg('VPD', fmt(vpd, 2), 'kPa', vpdState(vpd)));
     air.title = first ? first.name : 'No air sensor in FarmNet';
-    r2.append(air);
-    if (sensors.length > 1) {
-      const more = el('div', 'fvc-more');
-      sensors.slice(1).forEach(s => {
-        const bits = [], st = s.t ? v(s.t) : null, sr = s.rh ? v(s.rh) : null;
-        if (st != null) bits.push(fmt(st, 1) + ' °C');
-        if (sr != null) bits.push(fmt(sr) + ' %');
-        (s.medium || []).forEach(m => { const x = v(m); if (x != null) bits.push(`${m.label} ${fmt(x, 1)} ${m.unit || ''}`.trim()); });
-        more.append(el('div', null, `${s.name.replace('FN_', '')}: ${bits.length ? bits.join(' · ') : '—'}`));
-      });
-      r2.append(more);
-    }
+    r2.append(air);   // the zone's first sensor only: the moisture sensors' lines are left out (owner, 9 Dec 2026)
 
     // c — devices: misting, fan, strawberry lift (three cells), then chips for what is of no known kind
-    const devs = zone.devs || [];
+    const devs = (zone.devs || []).filter(d => !HIDDEN.test(d.name));
     const r3 = el('div', 'fvc-row fvc-r-dev');
     const cellsRow = el('div', 'fvc-devs');
     KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v)));
@@ -321,7 +320,7 @@ export function drawClimate(slot, fv) {
     const r4 = el('div', 'fvc-row fvc-r-irr');
     const irr = el('div', 'fvc-irrs');
     irr.style.gridTemplateColumns = `repeat(${Math.max(1, bays.length)}, minmax(0, 1fr))`;
-    valveGroups(bays).forEach(g => irr.append(irrigationCell(g, { runs: state.runs || [], programs: state.programs || [] }, v)));
+    valveGroups(bays).forEach(g => irr.append(irrigationCell(g, { runs: state.runs || [], programs: state.programs || [], recipes: state.recipes || [] }, v)));
     r4.append(irr);
 
     zc.body.append(r1, r2, r3, r4);

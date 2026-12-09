@@ -228,7 +228,7 @@ export function site3d(farm, fresh = false) {
         const openMax = Math.max(0, ...b.vents.map(x => val(x.s) || 0));
         tag.className = 'f3-tag' + (water ? ' wet' : '');
         tag.textContent = '';
-        tag.append(el('b', null, `Bay ${b.n}`), el('span', null, t === null ? 'no sensor' : `${t.toFixed(1)}° · ${rh === null ? '—' : Math.round(rh) + '%'}`),
+        tag.append(el('b', null, `Bay ${b.n}`), el('span', null, t === null ? 'no sensor' : `${Math.round(t)}° · ${rh === null ? '—' : Math.round(rh) + '%'}`),
           el('small', null, `${water ? '💧 watering · ' : ''}vents ${Math.round(openMax)}%`));
         tag.title = `Bay ${b.n}: its details and its last 24 h`;
       }

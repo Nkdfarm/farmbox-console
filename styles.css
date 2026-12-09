@@ -3430,6 +3430,12 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-service { fill: var(--surface); stroke: var(--border); stroke-width: 2; stroke-dasharray: 8 6; }
 .fv-thing { fill: var(--surface-2); stroke: var(--text-muted); stroke-width: 1.5; opacity: .9; }
 .fv-reservoir { fill: color-mix(in srgb, var(--info) 14%, transparent); stroke: var(--info); }
+/* a reservoir's water to its level, and its reading inside (FarmNet's RO-Rainwater Tank, 9 Dec 2026) */
+.fv-res { cursor: pointer; }
+.fv-water { fill: color-mix(in srgb, var(--info) 38%, transparent); transition: y var(--transition), height var(--transition); }
+.fv-res-val { fill: var(--text); font: 700 34px/1 Inter, system-ui, sans-serif; }
+.fv-res-sub { fill: var(--text-muted); font: 600 14px/1 Inter, system-ui, sans-serif; }
+.fv-res.is-low .fv-res-val { fill: var(--error); }
 .fv-db { fill: var(--warning); stroke: none; }
 .fv-thing-label, .fv-label, .fv-axis, .fv-corridor-label { fill: var(--text-muted); font: 600 14px/1 Inter, system-ui, sans-serif; }
 .fv-label { font-size: 18px; }

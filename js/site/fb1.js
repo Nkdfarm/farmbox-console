@@ -33,15 +33,15 @@ export const SITE = {
     { kind: 'office', name: 'Office', s0: -9.6, s1: -5.2, d0: 7.8, d1: 14.05 },
     { kind: 'container', name: 'FarmNet container', s0: -8.5, s1: -5.26, d0: 14.6, d1: 25.6 },
     { kind: 'db', name: 'FB1 DB', s0: -0.9, s1: 0, d0: 8.6, d1: 9.6 },
-    { kind: 'reservoir', name: 'Reservoir 1', s: -10.03, d: 35.25, r: 4.15 },
-    { kind: 'reservoir', name: 'Reservoir 2', s: -10.03, d: 46.75, r: 4.15 },
+    // the two reservoirs are FarmNet's RO-Rainwater Tank (owner, 9 Dec 2026): its reading is drawn in both
+    { kind: 'reservoir', name: 'Reservoir 1', s: -10.03, d: 35.25, r: 4.15, tank: /\bro\b|rain/i },
+    { kind: 'reservoir', name: 'Reservoir 2', s: -10.03, d: 46.75, r: 4.15, tank: /\bro\b|rain/i },
   ],
   // the irrigation centre's equipment, live from FarmNet (irrigation_detail). `match` finds it by the name typed in
   // FarmNet (farmnet_snapshot, centre WFC1, 8 Dec 2026). PLACES ASSUMED along the Bay 1 wall, in the model's tank row
   // (s −3.86 … −0.78, d 14.85 … 27): the order of the names is a guess until the owner places them.
   equipment: [
     { id: 'raw', kind: 'tank', name: 'Raw-Borehole Tank', match: /borehole|raw/i, s: -2.32, d: 16.37, r: 1.52 },
-    { id: 'ro', kind: 'tank', name: 'RO-Rainwater Tank', match: /\bro\b|rain/i, s: -2.32, d: 19.82, r: 1.52 },
     { id: 'clean', kind: 'tank', name: 'Filtered Water Tank', match: /filter|clean/i, s: -2.32, d: 23.28, r: 1.52 },
     { id: 'disinf', kind: 'tank', name: 'Disinf. Tank', match: /disinf/i, s: -2.32, d: 26.1, r: 0.9 },
     { id: 'dis', kind: 'disinfection', name: 'Dis smart (UV loop)', s: -4.6, d: 18.2, w: 1.2, h: 2.4 },

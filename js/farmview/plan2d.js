@@ -35,9 +35,25 @@ export function drawPlan(slot, fv) {
     g.append(title(rect(a.s0, a.d0, a.s1, a.d1, 'fv-service'), a.name));
     g.append(Object.assign(svgEl('text', { x: X((a.s0 + a.s1) / 2), y: Y(a.d1) - 8, 'text-anchor': 'middle' }, 'fv-label'), { textContent: a.name }));
   });
-  site.things.forEach(t => {
+  // a thing that is a FarmNet tank (the reservoirs: RO-Rainwater, owner 9 Dec 2026) is filled to its level, its reading
+  // written inside
+  const tankThings = [];
+  site.things.forEach((t, i) => {
     const n = t.r ? svgEl('circle', { cx: X(t.s), cy: Y(t.d), r: M(t.r) }, 'fv-thing fv-' + t.kind) : rect(t.s0, t.d0, t.s1, t.d1, 'fv-thing fv-' + t.kind);
     g.append(title(n, t.name));
+    if (t.tank && t.r) {
+      const cid = `fv-clip-${i}`, cx = X(t.s), cy = Y(t.d), r = M(t.r);
+      const clip = svgEl('clipPath', { id: cid }); clip.append(svgEl('circle', { cx, cy, r }));
+      const water = svgEl('rect', { x: cx - r, y: cy + r, width: 2 * r, height: 0, 'clip-path': `url(#${cid})` }, 'fv-water');
+      const txt = (dy, cls, text) => Object.assign(svgEl('text', { x: cx, y: cy + dy, 'text-anchor': 'middle' }, cls), { textContent: text });
+      const one = svgEl('g', {}, 'fv-res');
+      const big = txt(r * 0.14, 'fv-res-val', '—'), sub = txt(r * 0.46, 'fv-res-sub', '');
+      one.append(clip, water, txt(-r * 0.4, 'fv-thing-label', t.name), big, sub);
+      go(one, '#/farmnet/irrigation', 'sensors');
+      g.append(one);
+      tankThings.push({ t, water, big, sub, one, cy, r });
+      return;
+    }
     if (t.kind !== 'db') g.append(Object.assign(svgEl('text', { x: t.r ? X(t.s) : X((t.s0 + t.s1) / 2), y: t.r ? Y(t.d) + 5 : Y((t.d0 + t.d1) / 2) + 5, 'text-anchor': 'middle' }, 'fv-thing-label'), { textContent: t.name }));
   });
   const bayRects = new Map();
@@ -160,6 +176,17 @@ export function drawPlan(slot, fv) {
   // ── what FarmNet says, each minute
   const off = fv.onFn(state => {
     const plan = state.plan;
+    // the reservoirs: one FarmNet tank (RO-Rainwater) for both, so the same reading in each
+    tankThings.forEach(({ t, water, big, sub, one, cy, r }) => {
+      const k = state.tanks.find(x => t.tank.test(x.name));
+      const f = k?.frac != null ? Math.max(0, Math.min(1, k.frac)) : 0;
+      water.setAttribute('y', String(cy + r - 2 * r * f)); water.setAttribute('height', String(2 * r * f));
+      big.textContent = !k ? '—' : k.frac != null ? `${Math.round(k.frac * 100)} %` : k.level != null ? `${k.level} cm` : '—';
+      sub.textContent = !k ? (state.errors.centres ? 'FarmNet not read' : 'not in FarmNet') : [k.vol != null ? `${k.vol} ${k.volUnit}` : '', k.inlet ? 'filling' : ''].filter(Boolean).join(' · ');
+      one.classList.toggle('is-low', !!k && k.frac != null && k.frac < 0.2);
+      one.querySelector(':scope > title')?.remove();
+      title(one, k ? `${t.name} · ${k.name}, one FarmNet tank for both reservoirs: ${k.level ?? '—'} cm of a full mark at ${k.full} cm` : t.name);
+    });
     // equipment by the names typed in FarmNet
     site.equipment.forEach(q => {
       const node = equip.get(q.id), val = node.querySelector('.fv-eq-val'), sub = node.querySelector('.fv-eq-sub');

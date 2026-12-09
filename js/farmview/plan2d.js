@@ -167,11 +167,11 @@ export function drawPlan(slot, fv) {
   const col = site.service[0], cardW = col.s1 - col.s0 - 1.0, rowH = 3.9;
   let row = 0;
   const tankOf = (q, state) => state.tanks.find(x => q.match.test(x.name) || (q.tankType != null && x.type === q.tankType));
-  // the recipe the day tank holds: FarmNet's recipe named for it ("Day Tank, NFT and E&B", owner 9 Dec 2026), which the
-  // NFT and EBB programs draw from the Day Tank
+  // the recipe the day tank holds (data.js: the mixing program that fills the Day Tank names it — "NFT and E&B" on
+  // 9 Dec 2026), which the NFT and EBB programs draw from the Day Tank
   const dayRecipe = (q, state) => {
-    const r = state.dayRecipe;
-    return { line: !r ? 'no recipe' : `EC ${r.ec ?? '—'} · pH ${r.ph ?? '—'}`,
+    const r = state.dayRecipe, one = n => n == null ? '—' : Number(n).toFixed(Math.max(1, (String(n).split('.')[1] || '').length));
+    return { line: !r ? 'no recipe' : `EC ${one(r.ec)} · pH ${one(r.ph)}`,
       note: r ? ` · recipe ${r.name}: EC ${r.ec ?? '—'}, pH ${r.ph ?? '—'}` : ' · no Day Tank recipe in FarmNet' };
   };
   site.equipment.forEach(q => {

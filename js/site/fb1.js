@@ -41,7 +41,7 @@ export const SITE = {
   // FarmNet (farmnet_snapshot, centre WFC1, 8 Dec 2026), `tankType` by FarmNet's tank type (5 = day tank). Placed by
   // the owner (9 Dec 2026): along the Bay 1 wall, from the back, Raw-Borehole, Filtered Water, the day tank (the small
   // Disinf. tank is not drawn); Dis smart and Fismart-S inside the FarmNet container. A tank's reading is drawn inside
-  // it; the day tank also shows the EC and pH of its recipe, "Day Tank, NFT and E&B" (`recipeOf`).
+  // it; the day tank also shows the EC and pH of the recipe its mixing program fills it with ("NFT and E&B").
   equipment: [
     { id: 'raw', kind: 'tank', name: 'Raw-Borehole Tank', short: 'Borehole', match: /borehole|raw/i, s: -2.32, d: 23.28, r: 1.52 },
     { id: 'clean', kind: 'tank', name: 'Filtered Water Tank', short: 'Filtered', match: /filter|clean/i, s: -2.32, d: 19.82, r: 1.52 },

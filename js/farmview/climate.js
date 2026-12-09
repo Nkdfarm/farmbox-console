@@ -188,7 +188,8 @@ function irrigationCell(g, state, v) {
   const isRunning = r => /^(运行中|running)$/i.test(String(r.state ?? '').trim());
   const mineAll = names.length ? state.runs.filter(r => ours(r.valve)) : [];
   const mine = mineAll.filter(isRunning), queued = mineAll.filter(r => !isRunning(r));
-  const progs = names.length ? state.programs.filter(p => (p.valves || []).some(ours)) : [];
+  const progsAll = names.length ? state.programs.filter(p => (p.valves || []).some(ours)) : [];
+  const progs = progsAll.filter(p => p.active !== false), idle = progsAll.filter(p => p.active === false);   // active only
   const on = g.valves.some(x => { const s = x.s ? v(x.s) : null; return s != null && s > 0; }) || mine.length > 0;
   const allNone = g.valves.length && g.valves.every(x => !x.s || v(x.s) == null) && !mine.length;
   const c = el('div', 'fvc-irr' + (on ? ' is-on' : ''));
@@ -198,16 +199,19 @@ function irrigationCell(g, state, v) {
   if (mine.length) { prog = mine[0].program; rec = mine[0].recipe; }
   else if (queued.length) { prog = 'next: ' + (queued[0].program || '?'); rec = queued[0].recipe; }
   else if (progs.length) { prog = progs.slice(0, 2).map(p => p.name).join(', ') + (progs.length > 2 ? ` +${progs.length - 2}` : ''); rec = progs[0].recipe; }
+  else if (idle.length) prog = 'no active program';
   // the recipe's EC and pH set points (owner, 9 Dec 2026), from FarmNet's recipe list
   const r = rec ? (state.recipes || []).find(x => x.name === rec) : null;
-  const sets = r && (r.ec != null || r.ph != null) ? `EC ${r.ec ?? '—'} · pH ${r.ph ?? '—'}` : rec ? 'EC · pH not set' : '';
+  const one = n => n == null ? '—' : Number(n).toFixed(Math.max(1, (String(n).split('.')[1] || '').length));   // 6 → 6.0
+  const sets = r && (r.ec != null || r.ph != null) ? `EC ${one(r.ec)} · pH ${one(r.ph)}` : rec ? 'EC · pH not set' : '';
   const info = el('div', 'fvc-irr-info');
   info.append(el('span', 'fvc-irr-prog', prog || (state.programs.length || state.runs.length ? 'no program' : '—')), el('span', 'fvc-irr-rec', rec || ''),
     el('span', 'fvc-irr-set', sets));
   c.append(icon.drop(), el('span', 'fvc-badge', allNone ? '—' : on ? 'ON' : 'OFF'), info);
   c.title = [`${bayLabel(g.bays)} · valves: ${names.join(', ') || 'none in FarmNet'}`,
     ...(r ? [`set points: EC ${r.ec ?? '—'} mS · pH ${r.ph ?? '—'}`] : []),
-    ...progs.map(p => `${p.name || p.id} (${(p.valves || []).join(', ')}): ${p.recipe || 'no recipe'}${p.fromDay ? ', water from the Day Tank' : ''}`),
+    ...progs.map(p => `${p.name || p.id} (${(p.valves || []).join(', ')}): ${p.recipe || 'no recipe'}${p.fromDay ? ', water from the Day Tank' : ''}${p.next ? ', next ' + p.next : ''}`),
+    ...idle.map(p => `${p.name || p.id}: not active`),
     ...mine.map(r => `running: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`),
     ...queued.map(r => `waiting: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`)].join('\n');
   return c;

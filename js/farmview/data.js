@@ -27,21 +27,35 @@ export async function fnRead(unit) {
   const disi = list.flatMap(c => (detail(c).disiList || []).map(d => ({
     id: d.id, name: d.name, centre: c.name, run: !!d.run, uv: uvOf(d.dataList), ph: pick(d, 'pH'), ec: pick(d, 'EC'), temp: pick(d, 'Water Temp') })));
   // the irrigation programs, for each bay's program and recipe (Farm view block 2, 9 Dec 2026)
-  const [man, fs] = await Promise.all([
+  // and each mixer's mixing programs: the one that fills the Day Tank names the recipe the day tank holds
+  const mixersOf = c => (detail(c).fertList || []).map(f => ({ c, f }));
+  // and the program list, whose next start (NX) is "----" for a program that is not active (owner, 9 Dec 2026: the box
+  // shows the active EBB program, not its inactive copy)
+  const [man, fs, fm, pl] = await Promise.all([
     Promise.all(list.map(c => soft(ask(unit, 'irrigation_manual', { id: c.id })))),
     Promise.all(list.map(c => soft(ask(unit, 'formulas', { id: c.id })))),
+    Promise.all(list.flatMap(mixersOf).map(({ c, f }) => soft(ask(unit, 'fert_manual', { id: c.id, devId: f.id })))),
+    Promise.all(list.map(c => soft(ask(unit, 'irrigation_programs', { id: c.id })))),
   ]);
   const clean = x => { const t = String(x ?? '').trim(); return t && t !== 'None' ? t : null; };
   const recipes = list.flatMap((c, i) => (Array.isArray(fs[i].v) ? fs[i].v : []).map(r => {
     const inf = readInf(r.INF);
     return { name: clean(r.NM), ec: inf.ec ?? null, ph: inf.ph ?? null, centre: c.name };
   }));
-  // a program that draws from the Day Tank (NFT, EBB) has no recipe of its own: the water is the day tank's, mixed to the
-  // recipe named for it ("Day Tank, NFT and E&B", owner 9 Dec 2026)
-  const dayRecipe = recipes.find(r => /day\s*tank/i.test(r.name)) || null;
+  // the day tank's recipe: the mixing program whose target tank (TNM) is the day tank (FarmNet 9 Dec 2026: Fismart-S's
+  // program "Day tank" fills the Day Tank with "NFT and E&B"); by its name only if no mixing program says
+  const fills = fm.flatMap(x => (Array.isArray(x.v) ? x.v : [])).find(x => /day\s*tank/i.test(clean(x.TNM) || '') && clean(x.FNM));
+  const dayRecipe = (fills && recipes.find(r => r.name === clean(fills.FNM))) || (fills ? { name: clean(fills.FNM), ec: null, ph: null } : null)
+    || recipes.find(r => /day\s*tank/i.test(r.name)) || null;
+  // a program that draws from the Day Tank (NFT, EBB) has no recipe of its own (FNM "None") and waters valve GROUPS, which
+  // only the Day Tank has in FarmNet's valve tree ("NFT Group", "EBB 1B Group"): its water is the day tank's recipe
   const programs = list.flatMap((c, i) => (Array.isArray(man[i].v) ? man[i].v : []).map(p => {
-    const src = p.SRC || [], fromDay = src.some(x => /day\s*tank/i.test(clean(x.SNM) || ''));
-    return { id: p.ID, name: clean(p.NM), centre: c.name, fromDay,
+    const src = p.SRC || [];
+    const fromDay = src.some(x => /day\s*tank/i.test(clean(x.SNM) || '')
+      || (!clean(x.FNM) && (x.VALVE || x.VAL || []).some(v => /group\s*$/i.test(clean(v.NM) || ''))));
+    const row = Array.isArray(pl[i].v) ? pl[i].v.find(x => x.ID === p.ID) : null;
+    const next = row ? clean(String(row.NX ?? '').replace(/^-+$/, '')) : null;
+    return { id: p.ID, name: clean(p.NM), centre: c.name, fromDay, next, active: row ? !!next : null,   // null: not known
       recipe: src.map(x => clean(x.FNM)).find(Boolean) || (fromDay ? dayRecipe?.name : null) || null,
       valves: src.flatMap(x => (x.VALVE || x.VAL || []).map(v => clean(v.NM)).filter(Boolean)) };
   }));

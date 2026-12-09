@@ -3436,6 +3436,11 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-res-val { fill: var(--text); font: 700 34px/1 Inter, system-ui, sans-serif; }
 .fv-res-sub { fill: var(--text-muted); font: 600 14px/1 Inter, system-ui, sans-serif; }
 .fv-res.is-low .fv-res-val { fill: var(--error); }
+.fv-level { stroke: var(--info); stroke-width: 2; }
+/* the small tanks along the Bay 1 wall (r 1.52 m) */
+.fv-res.is-small .fv-res-val { font-size: 15px; }
+.fv-res.is-small .fv-res-sub { font-size: 8px; }
+.fv-res.is-small .fv-thing-label { font-size: 8px; }
 .fv-db { fill: var(--warning); stroke: none; }
 .fv-thing-label, .fv-label, .fv-axis, .fv-corridor-label { fill: var(--text-muted); font: 600 14px/1 Inter, system-ui, sans-serif; }
 .fv-label { font-size: 18px; }

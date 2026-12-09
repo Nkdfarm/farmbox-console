@@ -26,7 +26,7 @@ export async function drawPlan3d(slot, fv) {
       state = s;
       claimed.clear();
       if (s?.tanks) fv.site.equipment.filter(e => e.kind === 'tank').forEach(e => {
-        const t = s.tanks.find(x => e.match.test(x.name) && ![...claimed.values()].includes(x));
+        const t = s.tanks.find(x => (e.match.test(x.name) || (e.tankType != null && x.type === e.tankType)) && ![...claimed.values()].includes(x));
         if (t) claimed.set(e.id, t);
       });
       if (s?.plan) view.update(s.plan, s.real, openBay);

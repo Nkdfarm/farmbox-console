@@ -35,23 +35,28 @@ export function drawPlan(slot, fv) {
     g.append(title(rect(a.s0, a.d0, a.s1, a.d1, 'fv-service'), a.name));
     g.append(Object.assign(svgEl('text', { x: X((a.s0 + a.s1) / 2), y: Y(a.d1) - 8, 'text-anchor': 'middle' }, 'fv-label'), { textContent: a.name }));
   });
-  // a thing that is a FarmNet tank (the reservoirs: RO-Rainwater, owner 9 Dec 2026) is filled to its level, its reading
-  // written inside
-  const tankThings = [];
+  // a FarmNet tank is filled to its level, a line at the level, its reading written inside: the reservoirs (RO-Rainwater)
+  // and the tanks along the Bay 1 wall (owner, 9 Dec 2026). find(state) gives its FarmNet tank.
+  const tankDrawn = [];
+  const drawTank = (into, key, s, d, rm, label, small, find, extra) => {
+    const cid = `fv-clip-${key}`, cx = X(s), cy = Y(d), r = M(rm);
+    const clip = svgEl('clipPath', { id: cid }); clip.append(svgEl('circle', { cx, cy, r }));
+    const water = svgEl('rect', { x: cx - r, y: cy + r, width: 2 * r, height: 0, 'clip-path': `url(#${cid})` }, 'fv-water');
+    const level = svgEl('line', { x1: cx - r, x2: cx + r, y1: cy + r, y2: cy + r, 'clip-path': `url(#${cid})` }, 'fv-level');
+    const txt = (dy, cls, text) => Object.assign(svgEl('text', { x: cx, y: cy + dy, 'text-anchor': 'middle' }, cls), { textContent: text });
+    const one = svgEl('g', {}, 'fv-res' + (small ? ' is-small' : ''));
+    const big = txt(r * (small ? 0.2 : 0.14), 'fv-res-val', '—'), sub = txt(r * (small ? 0.62 : 0.46), 'fv-res-sub', '');
+    one.append(clip, water, level, txt(-r * (small ? 0.36 : 0.4), 'fv-thing-label', label), big, sub);
+    go(one, '#/farmnet/irrigation', 'sensors');
+    into.append(one);
+    tankDrawn.push({ label, water, level, big, sub, one, cy, r, find, extra });
+  };
   site.things.forEach((t, i) => {
     const n = t.r ? svgEl('circle', { cx: X(t.s), cy: Y(t.d), r: M(t.r) }, 'fv-thing fv-' + t.kind) : rect(t.s0, t.d0, t.s1, t.d1, 'fv-thing fv-' + t.kind);
     g.append(title(n, t.name));
     if (t.tank && t.r) {
-      const cid = `fv-clip-${i}`, cx = X(t.s), cy = Y(t.d), r = M(t.r);
-      const clip = svgEl('clipPath', { id: cid }); clip.append(svgEl('circle', { cx, cy, r }));
-      const water = svgEl('rect', { x: cx - r, y: cy + r, width: 2 * r, height: 0, 'clip-path': `url(#${cid})` }, 'fv-water');
-      const txt = (dy, cls, text) => Object.assign(svgEl('text', { x: cx, y: cy + dy, 'text-anchor': 'middle' }, cls), { textContent: text });
-      const one = svgEl('g', {}, 'fv-res');
-      const big = txt(r * 0.14, 'fv-res-val', '—'), sub = txt(r * 0.46, 'fv-res-sub', '');
-      one.append(clip, water, txt(-r * 0.4, 'fv-thing-label', t.name), big, sub);
-      go(one, '#/farmnet/irrigation', 'sensors');
-      g.append(one);
-      tankThings.push({ t, water, big, sub, one, cy, r });
+      drawTank(g, 't' + i, t.s, t.d, t.r, t.name, false, state => state.tanks.find(x => t.tank.test(x.name)),
+        () => ({ note: ', one FarmNet tank for both reservoirs' }));
       return;
     }
     if (t.kind !== 'db') g.append(Object.assign(svgEl('text', { x: t.r ? X(t.s) : X((t.s0 + t.s1) / 2), y: t.r ? Y(t.d) + 5 : Y((t.d0 + t.d1) / 2) + 5, 'text-anchor': 'middle' }, 'fv-thing-label'), { textContent: t.name }));
@@ -161,10 +166,26 @@ export function drawPlan(slot, fv) {
   eg.dataset.layer = 'sensors';
   const col = site.service[0], cardW = col.s1 - col.s0 - 1.0, rowH = 3.9;
   let row = 0;
+  const tankOf = (q, state) => state.tanks.find(x => q.match.test(x.name) || (q.tankType != null && x.type === q.tankType));
+  // the recipe the day tank holds: the one of the NFT and EBB valves — running now first, else their programs
+  const dayRecipe = (q, state) => {
+    const mine = v => q.recipeOf.test(v || '');
+    const names = [...new Set([
+      ...(state.runs || []).filter(r => mine(r.valve) && /^(运行中|running)$/i.test(String(r.state ?? '').trim())).map(r => r.recipe),
+      ...(state.programs || []).filter(p => (p.valves || []).some(mine)).map(p => p.recipe),
+    ].filter(Boolean))];
+    const rs = names.map(n => (state.recipes || []).find(r => r.name === n) || { name: n, ec: null, ph: null });
+    const sets = [...new Set(rs.map(r => `EC ${r.ec ?? '—'} · pH ${r.ph ?? '—'}`))];
+    return { line: !rs.length ? 'no recipe' : sets[0] + (sets.length > 1 ? ` +${sets.length - 1}` : ''),
+      note: rs.length ? ` · NFT & EBB recipe: ${rs.map(r => `${r.name} (EC ${r.ec ?? '—'}, pH ${r.ph ?? '—'})`).join(', ')}` : ' · no NFT or EBB recipe in FarmNet' };
+  };
   site.equipment.forEach(q => {
     eg.append(title(q.r ? svgEl('circle', { cx: X(q.s), cy: Y(q.d), r: M(q.r) }, 'fv-eq-shape is-' + q.kind)
       : rect(q.s - q.w / 2, q.d - q.h / 2, q.s + q.w / 2, q.d + q.h / 2, 'fv-eq-shape is-' + q.kind), q.name));
-    if (q.card === false) return;                  // drawn only: its reading is elsewhere (the RO tank, in the reservoirs)
+    if (q.kind === 'tank') {                       // the reading inside the tank, no card (owner, 9 Dec 2026)
+      drawTank(eg, q.id, q.s, q.d, q.r, q.short || q.name, true, state => tankOf(q, state), q.recipeOf ? state => dayRecipe(q, state) : null);
+      return;
+    }
     const top = col.d1 - 1.0 - (row++) * rowH;
     eg.append(svgEl('path', { d: `M ${X(col.s0 + 0.5 + cardW)} ${Y(top - rowH / 2 + 0.3)} L ${X(q.s - (q.r || q.w / 2))} ${Y(q.d)}` }, 'fv-eq-lead'));
     const node = el('div', 'fv-eq fv-eq-' + q.kind);
@@ -178,28 +199,25 @@ export function drawPlan(slot, fv) {
   // ── what FarmNet says, each minute
   const off = fv.onFn(state => {
     const plan = state.plan;
-    // the reservoirs: one FarmNet tank (RO-Rainwater) for both, so the same reading in each
-    tankThings.forEach(({ t, water, big, sub, one, cy, r }) => {
-      const k = state.tanks.find(x => t.tank.test(x.name));
-      const f = k?.frac != null ? Math.max(0, Math.min(1, k.frac)) : 0;
-      water.setAttribute('y', String(cy + r - 2 * r * f)); water.setAttribute('height', String(2 * r * f));
+    // the tanks: water to the level, the level line, the reading (the reservoirs share one FarmNet tank, RO-Rainwater)
+    tankDrawn.forEach(({ label, water, level, big, sub, one, cy, r, find, extra }) => {
+      const k = find(state), more = extra ? extra(state) : null;
+      const f = k?.frac != null ? Math.max(0, Math.min(1, k.frac)) : 0, y = cy + r - 2 * r * f;
+      water.setAttribute('y', String(y)); water.setAttribute('height', String(2 * r * f));
+      level.setAttribute('y1', String(y)); level.setAttribute('y2', String(y));
+      level.style.display = k?.frac != null ? '' : 'none';
       big.textContent = !k ? '—' : k.frac != null ? `${Math.round(k.frac * 100)} %` : k.level != null ? `${k.level} cm` : '—';
-      sub.textContent = !k ? (state.errors.centres ? 'FarmNet not read' : 'not in FarmNet') : [k.vol != null ? `${k.vol} ${k.volUnit}` : '', k.inlet ? 'filling' : ''].filter(Boolean).join(' · ');
+      sub.textContent = more?.line ?? (!k ? (state.errors.centres ? 'FarmNet not read' : 'not in FarmNet') : [k.vol != null ? `${k.vol} ${k.volUnit}` : '', k.inlet ? 'filling' : ''].filter(Boolean).join(' · '));
       one.classList.toggle('is-low', !!k && k.frac != null && k.frac < 0.2);
       one.querySelector(':scope > title')?.remove();
-      title(one, k ? `${t.name} · ${k.name}, one FarmNet tank for both reservoirs: ${k.level ?? '—'} cm of a full mark at ${k.full} cm` : t.name);
+      title(one, (k ? `${label} · ${k.name}: ${k.level ?? '—'} cm of a full mark at ${k.full} cm`
+        + (k.vol != null ? ` · ${k.vol} ${k.volUnit}` : '') + (k.inlet ? ' · filling' : '') : `${label}: not in FarmNet`) + (more?.note || ''));
     });
     // equipment by the names typed in FarmNet
     site.equipment.forEach(q => {
       if (!equip.has(q.id)) return;
       const node = equip.get(q.id), val = node.querySelector('.fv-eq-val'), sub = node.querySelector('.fv-eq-sub');
-      if (q.kind === 'tank') {
-        const t = state.tanks.find(x => q.match.test(x.name));
-        node.classList.toggle('is-low', !!t && t.frac != null && t.frac < 0.2);
-        val.textContent = !t ? '—' : t.frac != null ? `${Math.round(t.frac * 100)} %` : t.level != null ? `${t.level} cm` : '—';
-        sub.textContent = !t ? (state.errors.centres ? 'FarmNet: ' + state.errors.centres : 'not in FarmNet') : [t.vol != null ? `${t.vol} ${t.volUnit}` : '', t.inlet ? 'filling' : ''].filter(Boolean).join(' · ');
-        node.title = t ? `${t.name}: ${t.level ?? '—'} cm of a full mark at ${t.full} cm` : q.name;
-      } else if (q.kind === 'disinfection') {
+      if (q.kind === 'disinfection') {
         const d = state.disi[0];
         val.textContent = !d ? '—' : `UV ${d.uv}`;
         sub.textContent = !d ? 'not in FarmNet' : [d.run ? 'running' : 'idle', d.ec?.v != null ? `EC ${d.ec.v}` : '', d.ph?.v != null ? `pH ${d.ph.v}` : ''].filter(Boolean).join(' · ');

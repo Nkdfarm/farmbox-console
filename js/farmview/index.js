@@ -13,6 +13,7 @@ import { drawKpis } from './kpis.js';
 import { drawPlan } from './plan2d.js';
 import { drawClimate } from './climate.js';
 import { drawCamStrip } from './camstrip.js';
+import { decideStrip } from '../dashboard.js';
 
 const K = 25;                                   // board pixels a metre, at zoom 100 %
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2];
@@ -25,6 +26,15 @@ const unitOf = farm => farm?.site ? farm.units.find(u => SITES[u.code]) : SITES[
 // the listeners on window and document of the visit on screen: dropped when the next visit opens or the minute tick finds
 // the page gone (a visit used to leave its own behind)
 let visit = null;
+
+// Dashboard › Overview since 9 Dec 2026 (owner): Farm view for a unit that has a site plan (FarmBox1); a unit without one
+// keeps the Dashboard's overview until it has its own (FarmLab: step 2). On a site it is called once a unit (app.js
+// PAGE_MOD, ?unit=…): the Dashboard is imported with this copy's own query, so each unit keeps its own copy, as before.
+export async function renderOverview(view, farm) {
+  if (unitOf(farm)) return renderFarmView(view, farm);
+  const m = await import('../dashboard.js' + new URL(import.meta.url).search);
+  return m.renderDashboard(view, farm);
+}
 
 export async function renderFarmView(view, farm) {
   visit?.abort();
@@ -176,7 +186,10 @@ export async function renderFarmView(view, farm) {
 
   const readAt = el('span', 'hint fv-read-at', '');
   const layerWrap = el('div', 'fv-layer-wrap'); layerWrap.append(layerBtn, layerMenu);
-  bar.append(readAt, seg, layerWrap, zBtn('−', 'Zoom out (Ctrl + wheel)', () => step(-1)), zoomLabel, zBtn('+', 'Zoom in (Ctrl + wheel)', () => step(1)), fsBtn);
+  // the Dashboard's "To decide" strip, on the left of the bar (owner, 9 Dec 2026: the Overview became Farm view)
+  const decide = decideStrip(unit);
+  decide.classList.add('fv-decide');
+  bar.append(decide, readAt, seg, layerWrap, zBtn('−', 'Zoom out (Ctrl + wheel)', () => step(-1)), zoomLabel, zBtn('+', 'Zoom in (Ctrl + wheel)', () => step(1)), fsBtn);
 
   // ── the blocks
   const safe = (name, fn) => { try { return fn(); } catch (err) { console.warn('Farm view ' + name, err); return null; } };

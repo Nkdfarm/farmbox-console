@@ -7,8 +7,8 @@ import { renderTeam } from './team.js';
 import { renderWeek, defaultWeek, nextWeek } from './week.js';
 import { renderFarm, holidayRange } from './farm.js';
 import { renderCrops } from './crops.js';
-import { renderDashboard, calendarRange } from './dashboard.js';
-import { renderFarmView } from './farmview/index.js';
+import { renderDashboard, renderCropCalendar, calendarRange } from './dashboard.js';
+import { renderOverview } from './farmview/index.js';
 import { renderCameraPage } from './camerapage.js';
 import { renderProcedures } from './procedures.js';
 import { renderCropDb } from './cropdb.js';
@@ -103,7 +103,7 @@ const lib = key => (c, f, ctx) => renderProcedures(c, f, LIB[key]);
 
 const SECTIONS = {
   dashboard: { title: 'Dashboard', tabs: [
-    ['overview', 'Overview', renderDashboard], ['farm', 'Farm view', renderFarmView], ['yield', 'Yield', renderYield], ['issues', 'Issues', renderIssues], ['feedback', 'Feedback', renderFeedback], ['reports', 'Reports', renderReports],
+    ['overview', 'Overview', renderOverview], ['yield', 'Yield', renderYield], ['calendar', 'Crop calendar', renderCropCalendar], ['issues', 'Issues', renderIssues], ['feedback', 'Feedback', renderFeedback], ['reports', 'Reports', renderReports],
     ['timeline', 'Timeline', renderOperations]] },   // the operation log (0286, console 0.19.00; operations.js — timeline.js is the crop planner's)   // Feedback (0.7.186, migration 0189): drawn once for a site, its rows say the unit
   week: { title: 'Tasks', tabs: [['board', 'Tasks', renderWeek], ['team', 'Team', renderTeam]] },
   grow: { title: 'Grow', tabs: [
@@ -135,7 +135,8 @@ const SECTIONS = {
 // Roadmap › Presentations (0294): the decks made in Claude Slides, played full screen with their click steps
 SECTIONS.roadmap.tabs.push(['presentations', 'Presentations', renderPresentations]);
 // Dev reports (0298, owner 2 Dec 2026): the reports sent from Naked Heart, for the franchisor and each farm's admins
-SECTIONS.dev = { title: 'Dev reports', tabs: [['reports', 'Reports', renderDevReports]] };
+// Dev › Archive (owner, 9 Dec 2026): the Dashboard's overview as it was before Farm view took its place, for the admins
+SECTIONS.dev = { title: 'Dev reports', tabs: [['reports', 'Reports', renderDevReports], ['overview-archive', 'Archive · old Overview', renderDashboard]] };
 // Tabs only some people may open (0092): People is for the unit's Admin and Farm manager,
 // the franchisee's admin and the franchisor. The database asks the same question
 // (app.may_manage_people), so hiding the tab is a courtesy, not the lock.
@@ -146,7 +147,11 @@ function mayManagePeople() {
     || (r.farm_id === farm.id && (r.role === 'farm_admin' || r.role === 'farm_manager')));
 }
 const mayMoney = () => !!farm && (mayManagePeople() || myRoles.some(r => r.farm_id === farm.id && r.role === 'office'));
-const TAB_GATE = { 'office/money': mayMoney };
+// the archive: the franchisor's admin, the franchisee's and the unit's admin (not the farm manager, who sees Dev too)
+const mayArchive = () => !!farm && myRoles.some(r => r.role === 'franchisor_admin'
+  || (r.role === 'franchisee_admin' && r.org_id && r.org_id === farm.org_id)
+  || (r.role === 'farm_admin' && r.farm_id && unitsOf(farm).some(u => u.id === r.farm_id)));
+const TAB_GATE = { 'office/money': mayMoney, 'dev/overview-archive': mayArchive };
 const tabsOf = sec => SECTIONS[sec].tabs.filter(([key]) => !TAB_GATE[`${sec}/${key}`] || TAB_GATE[`${sec}/${key}`]());
 
 // ── one site, two units (0.7.158) ───────────────────────────────────────────
@@ -157,6 +162,7 @@ const tabsOf = sec => SECTIONS[sec].tabs.filter(([key]) => !TAB_GATE[`${sec}/${k
 // Nothing is merged in the database: the units keep their zones, codes and settings.
 const PAGE_KIND = {
   'dashboard/overview': 'overview', 'dashboard/yield': 'overview', 'dashboard/issues': 'overview', 'dashboard/reports': 'overview',
+  'dashboard/calendar': 'overview', 'dev/overview-archive': 'overview',
   'grow/forecast': 'overview', 'grow/harvest': 'overview', 'grow/validation': 'overview',
   'ipm/scouting': 'overview', 'office/money': 'overview', 'office/orders': 'overview',
   'connect/farmnet': 'overview', 'connect/heatmap': 'overview', 'connect/growth': 'overview', 'connect/counting': 'overview',
@@ -168,7 +174,8 @@ const PAGE_KIND = {
 };
 // Both loads the page's module once per unit (./x.js?unit=…): each copy keeps its own state
 const PAGE_MOD = {
-  'dashboard/overview': ['./dashboard.js', 'renderDashboard'], 'dashboard/yield': ['./yield.js', 'renderYield'],
+  'dashboard/overview': ['./farmview/index.js', 'renderOverview'], 'dashboard/yield': ['./yield.js', 'renderYield'],
+  'dashboard/calendar': ['./dashboard.js', 'renderCropCalendar'], 'dev/overview-archive': ['./dashboard.js', 'renderDashboard'],
   'dashboard/issues': ['./issues.js', 'renderIssues'], 'dashboard/reports': ['./reports.js', 'renderReports'],
   'grow/forecast': ['./forecast.js', 'renderForecast'], 'grow/harvest': ['./harvest.js', 'renderHarvest'],
   'grow/validation': ['./validation.js', 'renderValidation'], 'ipm/scouting': ['./scouting.js', 'renderScouting'],
@@ -638,6 +645,7 @@ function currentRoute() {
   const arg = parts.slice(2).map(p => { try { return decodeURIComponent(p); } catch { return p; } }).join('/');
   if (MOVED[sec]) { [sec, tab] = MOVED[sec].split('/'); }
   if (sec === 'grow' && tab === 'routines') tab = 'procedures';   // Routines became Procedures (0.7.109)
+  if (sec === 'dashboard' && tab === 'farm') tab = 'overview';    // Farm view became the Overview (9 Dec 2026)
   // People and Hours are one page, Tasks › Team (0.7.222)
   if (sec === 'farm' && tab === 'people') { sec = 'week'; tab = 'team'; }
   if (sec === 'week' && tab === 'hours') tab = 'team';

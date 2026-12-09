@@ -21,6 +21,16 @@ const DAY_NAME = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 let farm = null, data = null, mount = null;
 
+// Dashboard › Crop calendar (owner, 9 Dec 2026): the overview's calendar card on a page of its own, now that the Overview
+// is Farm view; the same card, view and remembered choice (fbc_cal_view)
+export function renderCropCalendar(container, currentFarm) {
+  farm = currentFarm; mount = container; data = null;
+  cal.anchor = farmDate();
+  { const v = pref.get(CAL_KEY); if (VIEWS.some(x => x[0] === v)) cal.view = v; }
+  container.textContent = '';
+  container.append(calendarCard());
+}
+
 export async function renderDashboard(container, currentFarm) {
   farm = currentFarm; mount = container;
   cal.anchor = farmDate();          // the view is remembered, the period is not
@@ -384,7 +394,7 @@ async function loadCalendar(parts) {
     body.textContent = '';
     // A console published ahead of its database migration: this week still
     // comes from the dashboard's own copy, and the note says what is missing.
-    if (/could not find the function/i.test(e.message) && data.calendar?.length) {
+    if (/could not find the function/i.test(e.message) && data?.calendar?.length) {
       body.append(el('div', 'note warn cal-note',
         'Other weeks, months and years need the crop_calendar database update. Showing this week.'));
       body.append(weekView(dashboardWeek(), parse(data.calendar[0].date)));
@@ -639,7 +649,9 @@ const DECIDE = [
   ['corrections', 'field correction to decide', 'field corrections to decide', '#/grow/validation', ''],
   ['ai_cards', 'change from the assistant waiting for you', 'changes from the assistant waiting for you', '#ai-waiting', 'warn'],
 ];
-function decideStrip() {
+// also drawn at the top of Farm view, the Overview since 9 Dec 2026: the farm is passed (this module's own `farm` is the
+// one the Dashboard last drew)
+export function decideStrip(f = farm) {
   const box = el('div', 'dc-strip');
   const paintIt = j => {
     box.textContent = '';
@@ -654,7 +666,7 @@ function decideStrip() {
     });
     if (box.children.length) box.prepend(el('span', 'dc-label', 'To decide'));
   };
-  const args = { p_farm: farm.id };
+  const args = { p_farm: f.id };
   // the copy on this device is painted only if the fresh answer has not already arrived
   let fresh = false, shown = false;
   cachedRpc('to_decide', args).then(r => { if (!fresh) { paintIt(r); shown = !!r; } }).catch(() => {});

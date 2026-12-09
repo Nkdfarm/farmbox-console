@@ -3387,6 +3387,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-view.is-wall { background: var(--bg); padding: var(--space-2); }
 .fv-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2);
   padding: var(--space-1) 0 var(--space-2); }
+.fv-bar .fv-decide { margin: 0; flex: 1 1 auto; }   /* the "To decide" strip: the bar's left, the rest pushed right */
 .fv-bar .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .fv-zoom-label { min-width: 84px; font-variant-numeric: tabular-nums; }
 .fv-read-at { margin-right: auto; }

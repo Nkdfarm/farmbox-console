@@ -3516,7 +3516,8 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-climate .fvc-wxcard { flex-direction: column; gap: 10px; }
 .fvc-wxtop { display: flex; align-items: center; gap: 10px; }
 .fvc-wxtop .fvc-rose { flex: 0 0 auto; margin-top: 0; }
-.fvc-wxtop .fvc-rose-svg { width: 116px; height: 116px; }
+/* the row's height and --fvc-rose are set by climate.js so the outside air line is level with the bays' (10 Dec 2026) */
+.fvc-wxtop .fvc-rose-svg { width: var(--fvc-rose, 180px); height: var(--fvc-rose, 180px); }
 .fvc-wxwind { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .fvc-wxwind .fvc-unitsw { flex-wrap: wrap; }
 .fvc-wxwind .fvc-rose-cap { text-align: left; }

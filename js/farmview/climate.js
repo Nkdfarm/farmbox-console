@@ -348,10 +348,24 @@ export function drawClimate(slot, fv) {
     zc.box.dataset.state = worst([tState(t), rhState(rh)]);
   };
 
+  // the outside T · RH · VPD level with the bays' own (owner, 10 Dec 2026): the rose's row is made as tall as it takes to
+  // bring the outside line down to the first zone box's air line, measured, and the rose drawn at that height
+  const align = () => {
+    const air = zoneBoxes[0]?.body.querySelector('.fvc-airline'), out = wx?.now.querySelector('.fvc-air');
+    if (!air || !out || !wx.top.offsetHeight) return;
+    const z = wx.top.getBoundingClientRect().height / wx.top.offsetHeight || 1;   // the board's CSS zoom: measured on screen, set unzoomed
+    const d = (air.getBoundingClientRect().top - out.getBoundingClientRect().top) / z;
+    if (Math.abs(d) < 1) return;
+    const h = Math.max(116, Math.round(wx.top.offsetHeight + d));
+    wx.top.style.height = h + 'px';
+    wx.top.style.setProperty('--fvc-rose', Math.min(h, 240) + 'px');
+  };
+
   const paint = state => {
     last = state;
     paintWeather(state);
     zoneBoxes.forEach(zc => paintZone(zc, state));
+    requestAnimationFrame(align);
     const err = state.errors?.sources || state.errors?.real;
     note.hidden = !err;
     note.textContent = err ? 'FarmNet: ' + (err.message || err) : '';

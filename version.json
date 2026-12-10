@@ -1,5 +1,5 @@
 {
-  "version": "0.33.03",
+  "version": "0.33.04",
   "released": "2026-12-10",
-  "note": "Farm view climate strip reads FarmNet again"
+  "note": "Farm view: bigger wind rose, outside air level with the bays"
 }

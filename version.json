@@ -1,5 +1,5 @@
 {
-  "version": "0.33.04",
+  "version": "0.33.05",
   "released": "2026-12-10",
-  "note": "Farm view: bigger wind rose, outside air level with the bays"
+  "note": "Farm view: camera shapes drawn only"
 }

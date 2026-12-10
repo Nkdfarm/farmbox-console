@@ -140,7 +140,7 @@ export function drawPlan(slot, fv) {
   }
   svg.append(rg);
 
-  // ── the cameras and what they see
+  // ── the cameras and what they see (drawn only: the clicks go through to what lies under them)
   const cg = svgEl('g', {}, 'fv-cameras');
   cg.dataset.layer = 'cameras';
   (site.cameras || []).forEach(c => {
@@ -151,10 +151,10 @@ export function drawPlan(slot, fv) {
     const wedge = svgEl('polygon', { points: pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ') }, 'fv-fov fv-fov-' + c.kind);
     const dot = svgEl('circle', { cx: X(c.s), cy: Y(c.d), r: 11 }, 'fv-cam fv-cam-' + c.kind);
     const label = Object.assign(svgEl('text', { x: X(c.s), y: Y(c.d) + 4, 'text-anchor': 'middle' }, 'fv-cam-id'), { textContent: c.id });
+    // only the light shape: no tooltip, no highlight, no click — a camera is opened from the camera strip under the
+    // plan (owner, 10 Dec 2026)
     const one = svgEl('g', {}, 'fv-cam-g');
     one.append(wedge, dot, label);
-    title(one, `${c.id} (${c.ref}) · ${c.model} · ${c.where} · sees ${c.sees}${c.src ? '' : ' · not connected yet'}`);
-    go(one, '#/farmnet/cameras/' + c.id);
     cg.append(one);
   });
   svg.append(cg);

@@ -3462,6 +3462,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-cam-single { fill: var(--info); }
 .fv-cam-id { fill: #fff; font: 700 11px/1 Inter, system-ui, sans-serif; pointer-events: none; }
 .fv-cameras { pointer-events: none; }   /* only the light shape: cameras open from the camera strip (10 Dec 2026) */
+.fv-fov { transition: opacity var(--transition); } .fv-cam-g.is-lit .fv-fov { opacity: .2; }   /* its card in the strip pointed at */
 .fv-north line { stroke: var(--text); stroke-width: 2.5; } .fv-north polygon { fill: var(--text); }
 .fv-north text { fill: var(--text); font: 700 14px Inter, system-ui, sans-serif; }
 /* the cards over each bay */

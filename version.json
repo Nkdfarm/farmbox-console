@@ -1,5 +1,5 @@
 {
-  "version": "0.33.05",
+  "version": "0.33.06",
   "released": "2026-12-10",
-  "note": "Farm view: camera shapes drawn only"
+  "note": "Farm view: a camera card lights its field of view"
 }

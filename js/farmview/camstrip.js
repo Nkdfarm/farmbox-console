@@ -20,6 +20,10 @@ function card(c, fv) {
   a.dataset.go = '1';
   a.title = `${c.ref} · ${c.where}`;
   a.onclick = e => { e.preventDefault(); fv.go('#/farmnet/cameras/' + c.id); };
+  // pointing at the card (or reaching it with Tab) lights the camera's field of view on the plan (owner, 10 Dec 2026)
+  const light = on => a.closest('.fv-board')?.querySelectorAll(`.fv-cam-g[data-cam="${c.id}"]`).forEach(g => g.classList.toggle('is-lit', on));
+  a.addEventListener('mouseenter', () => light(true)); a.addEventListener('mouseleave', () => light(false));
+  a.addEventListener('focus', () => light(true)); a.addEventListener('blur', () => light(false));
   const head = el('div', 'fvc-head');
   head.append(el('span', 'fvc-id', c.id), el('span', 'fvc-pill ' + (live ? 'is-live' : 'is-off'), live ? 'Live' : 'Not connected yet'));
   const pic = el('div', 'fvc-pic');

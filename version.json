@@ -1,5 +1,5 @@
 {
-  "version": "0.33.02",
+  "version": "0.33.03",
   "released": "2026-12-10",
-  "note": "Weather card: wind beside the rose"
+  "note": "Farm view climate strip reads FarmNet again"
 }

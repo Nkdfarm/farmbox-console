@@ -357,6 +357,6 @@ export function drawClimate(slot, fv) {
     note.textContent = err ? 'FarmNet: ' + (err.message || err) : '';
   };
   zoneBoxes.forEach(zc => zc.body.append(el('div', 'fvc-empty', 'Reading FarmNet…')));
-  wx?.left.append(el('div', 'fvc-empty', 'Reading FarmNet…'));
+  wx?.top.append(el('div', 'fvc-empty', 'Reading FarmNet…'));
   return fv.onFn(paint);
 }

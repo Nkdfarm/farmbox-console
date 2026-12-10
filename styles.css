@@ -3510,9 +3510,16 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-wx { padding: 0; border: 0; background: none; }
 .fv-climate .fvc-wx .wx-tile { grid-column: auto; width: 100%; height: 100%; margin: 0; box-sizing: border-box; }
 
-/* weather card over both FB Tech modules: rose and wind force on the left, outside air and the forecast on the right */
-.fvc-wxcard { flex-direction: row; gap: 14px; }
-.fvc-wxl { flex: 0 0 170px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+/* weather card over both FB Tech modules: on top the rose on the left and the wind beside it, below across the whole
+   width the outside air and the forecast (owner, 10 Dec 2026). .fv-climate in front: the camera strip's .fvc-card rule
+   further down would otherwise set its own direction. */
+.fv-climate .fvc-wxcard { flex-direction: column; gap: 10px; }
+.fvc-wxtop { display: flex; align-items: center; gap: 10px; }
+.fvc-wxtop .fvc-rose { flex: 0 0 auto; margin-top: 0; }
+.fvc-wxtop .fvc-rose-svg { width: 116px; height: 116px; }
+.fvc-wxwind { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.fvc-wxwind .fvc-unitsw { flex-wrap: wrap; }
+.fvc-wxwind .fvc-rose-cap { text-align: left; }
 .fvc-wxr { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .fvc-wind { display: flex; align-items: baseline; gap: 6px; line-height: 1; }
 .fvc-wind-val { font-size: 2.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }

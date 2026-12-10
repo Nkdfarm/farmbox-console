@@ -72,17 +72,20 @@ function windRose(north, from, speed, unit, hasSource) {
   const what = from == null ? (hasSource ? 'Wind direction: no reading' : 'Wind direction: not in FarmNet')
     : `Wind from ${pointOf(from)} · ${Math.round(from)}°${speed != null ? ` · ${Number(speed).toFixed(1)} ${unit}` : ''}`;
   svg.append(svgTitle(`${what}. Turned like the plan: north to the right, south to the left (read off the site drawing).`));
-  box.append(svg, el('div', 'fvc-rose-cap', what));
-  return box;
+  box.append(svg);
+  return [box, el('div', 'fvc-rose-cap', what)];   // the caption goes beside the rose, with the wind force
 }
 
 // ── row 1: roof and shade. One gable a bay, 240 px of viewBox a bay (the board's scale: 25 px/m × 9.6 m), so it lines up
 // with the plan. Each slope carries its vent as a flap hinged at the ridge, the upper part of the slope: lying in the roof
 // closed (the roof whole), lifted up to 35° open, leaving the gap in the roof it opens. Short, so two open flaps do not
 // read as an X over the gable.
-const GW = Math.round(BAY_W * 25), RIDGE_Y = 36, EAVE_Y = 80, FLAP = 46, LIFT = 35, SVG_H = 188;
-function roofSvg(bays, zone, v) {
+// The drawing is redrawn to its row's own width in px (fitRoof), one unit a pixel, so every box draws its text, flaps and
+// shade line at the same size and height: the one-bay box (Strawberries) no longer shrinks its drawing (owner, 10 Dec 2026).
+const GW0 = Math.round(BAY_W * 25), RIDGE_Y = 36, EAVE_Y = 80, FLAP = 46, LIFT = 35, SVG_H = 188;
+function roofSvg(bays, zone, v, width) {
   const n = Math.max(1, bays.length);
+  const GW = width ? width / n : GW0;
   const svg = svgEl('svg', { viewBox: `0 0 ${n * GW} ${SVG_H}`, role: 'img', preserveAspectRatio: 'xMidYMin meet' }, 'fvc-roof');
   const f1 = x => x.toFixed(1);
   const slope = { S: Math.atan2(EAVE_Y - RIDGE_Y, -GW / 2), N: Math.atan2(EAVE_Y - RIDGE_Y, GW / 2) };   // screen angle of each slope
@@ -227,18 +230,19 @@ export function drawClimate(slot, fv) {
 
   let last = null;
 
-  // 1 — the weather card: rose and wind force, outside T · RH · VPD, the dashboard's forecast tile (built once)
+  // 1 — the weather card (built once): on top the rose on the left and the wind beside it (direction, force, unit), below
+  // across the card's whole width outside T · RH · VPD and the dashboard's forecast tile (owner, 10 Dec 2026)
   let wx = null;
   if (cells.tech) {
     const card = el('div', 'fvc-card fvc-wxcard');
     card.title = 'Open FarmNet › Sensors';
-    const left = el('div', 'fvc-wxl'), right = el('div', 'fvc-wxr'), now = el('div', 'fvc-wxnow');
+    const top = el('div', 'fvc-wxtop'), rest = el('div', 'fvc-wxr'), now = el('div', 'fvc-wxnow');
     const tile = el('div', 'fvc-wx'); tile.append(weatherTile(fv.farm));
-    right.append(now, tile);
-    card.append(left, right);
+    rest.append(now, tile);
+    card.append(top, rest);
     cells.tech.append(card);
     click(card, '#/farmnet/sensors');
-    wx = { left, now };
+    wx = { top, now };
   }
 
   const ZONES = [['bays14', 'NFT E&F', 'NFT E&F · Bays 1–4'], ['bays57', 'Vine crops', 'Vine crops · Bays 5–7'], ['bay8', 'Strawberries', 'Strab. · Bay 8']];
@@ -260,12 +264,12 @@ export function drawClimate(slot, fv) {
     const v = state.v, rows = state.plan?.weather || [];
     const row = l => rows.find(r => r[0] === l);
     const val = l => { const r = row(l); return r?.[1] ? v(r[1]) : null; };
-    // wind force under the rose, in the unit chosen
+    // the rose, and beside it the direction and the wind force in the unit chosen
     const speedRow = row('Wind'), raw = speedRow?.[1] ? v(speedRow[1]) : null;
     const unitKey = WIND[pref.get(WIND_KEY)] ? pref.get(WIND_KEY) : 'ms';
     const [uLab, k] = WIND[unitKey];
     const ms = raw == null ? null : toMs(raw, speedRow[1].unit);
-    wx.left.replaceChildren(windRose(fv.site.north ?? 0, state.plan?.windDir ? v(state.plan.windDir) : null, null, '', !!state.plan?.windDir));
+    const [rose, cap] = windRose(fv.site.north ?? 0, state.plan?.windDir ? v(state.plan.windDir) : null, null, '', !!state.plan?.windDir);
     const force = el('div', 'fvc-wind');
     force.append(el('span', 'fvc-wind-val', ms == null ? '—' : (ms * k).toFixed(unitKey === 'ms' ? 1 : 0)), el('span', 'fvc-wind-unit', uLab));
     force.title = 'Wind force (display unit only)';
@@ -276,7 +280,9 @@ export function drawClimate(slot, fv) {
       b.addEventListener('click', () => { pref.set(WIND_KEY, key); if (last) paintWeather(last); });
       sw.append(b);
     });
-    wx.left.append(force, sw);
+    const wind = el('div', 'fvc-wxwind');
+    wind.append(cap, force, sw);
+    wx.top.replaceChildren(rose, wind);
 
     // outside: T · RH · VPD in one line, light small
     const t = val('Outside'), rh = val('RH'), vpd = vpdOf(t, rh);
@@ -297,7 +303,13 @@ export function drawClimate(slot, fv) {
 
     // a — roof and shade
     const r1 = el('div', 'fvc-row fvc-r-roof');
-    r1.append(roofSvg(bays, zone, v));
+    r1.append(roofSvg(bays, zone, v, zc.roofW));
+    zc.ro?.disconnect();
+    zc.ro = new ResizeObserver(([e]) => {
+      const w = Math.round(e.contentRect.width);
+      if (w > 0 && w !== zc.roofW) { zc.roofW = w; r1.replaceChildren(roofSvg(bays, zone, v, w)); }
+    });
+    zc.ro.observe(r1);
 
     // b — air
     const sensors = [...new Map(bays.flatMap(b => b.sensors).map(s => [s.name, s])).values()];   // bays 1–4 share FN_ETH_32

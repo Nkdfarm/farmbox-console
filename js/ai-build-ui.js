@@ -22,7 +22,7 @@
 //     navigator.locks, as before: only this tab's own guard); Validate stops before a step when the person signed in
 //     changed since it was pressed.
 // ═══════════════════════════════════════════════════════════════════════════
-import { rpc, fn, getSession } from './api.js';
+import { rpc, getSession, askAi } from './api.js';
 import { el, toast } from './ui.js';
 import { createBuild } from './ai-build.js';
 import { getCommand, listCommands, findAnchor, runCommand } from './registry.js';
@@ -354,7 +354,7 @@ async function begin(plan, ctx, farm, release) {
     return { over, text: over ? `This FarmBox's AI has used its daily allowance: nothing is built today. The farm admin or the farm manager can raise it in Settings › Assistant.` : '' };
   };
   const fix = async (step, error) => {
-    const r = await fn('assistant', { farm_id: farm.id, units: ctx.units || undefined, messages: [{ role: 'user', content: 'Fix one step of a build.' }],
+    const r = await askAi({ farm_id: farm.id, units: ctx.units || undefined, messages: [{ role: 'user', content: 'Fix one step of a build.' }],
       fix: { step: { command: step.command, args: step.args, page: step.page, summary: step.summary, unit: step.unit, reason: step.reason, valves: step.valves }, error,
              // its number and the steps before it: the function checks a step reference as in a plan (assistant/plan.ts)
              n: step.n, before: (plan.steps || []).slice(0, Math.max(0, (step.n || 1) - 1)).map(x => ({ command: x.command, unit: x.unit || null })) } }, { quiet: true });

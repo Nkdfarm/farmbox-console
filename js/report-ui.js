@@ -14,7 +14,7 @@
 // The same failure again within 10 minutes of a sent report is counted on it (report_again) with a short notice, and
 // does not open the band again.
 // ═══════════════════════════════════════════════════════════════════════════
-import { rpc, fn, connection, getSession } from './api.js';
+import { rpc, connection, getSession, askAi } from './api.js';
 import { el, toast } from './ui.js';
 import { onBuildFailure, emergencySelectors } from './ai-build-ui.js';
 import { judge, signature, sameAsRecent, cleanFailure, failureLine, plainDraft, payload, compactPlan } from './report-rules.js';
@@ -236,7 +236,7 @@ async function draft() {
   rep.busy = 'draft'; rep.aiError = ''; paint();
   let r = null, err = '';
   try {
-    r = await fn('assistant', {
+    r = await askAi({
       farm_id: rep.farm.id, messages: [{ role: 'user', content: 'Write a report.' }],
       report: { kind: rep.kind, note: rep.note, request: rep.request, page: rep.facts.route, version: rep.facts.version,
                 failure: rep.failure, plan: compactPlan(rep.plan), ops: rep.ops },

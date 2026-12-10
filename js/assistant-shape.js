@@ -15,7 +15,8 @@ export const SHAPE_CHIPS = [
   { shape: 'build', label: 'Build', title: 'Build it: a plan of commands, staged for you to validate' },
 ];
 
-const TAG_RE = /<<\s*shape\s*:\s*(answer|brief|plan|build)\s*>>[ \t]*(?:\r?\n)?/gi;
+// the bare form the model sometimes writes (<<plan>>) too (AI stress test 9 Dec 2026, bug 15); the same as assistant/talk.ts
+const TAG_RE = /<<\s*(?:shape\s*:\s*)?(answer|brief|plan|build)\s*>>[ \t]*(?:\r?\n)?/gi;
 
 // { shape: 'answer'|'brief'|'plan'|null, text } — the first tag wins, every copy is removed
 export function splitShape(text) {

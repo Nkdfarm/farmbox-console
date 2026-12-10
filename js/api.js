@@ -488,6 +488,27 @@ export async function openFast(reads, { show, waiting, failed, stillHere, fresh 
 export const fn = (name, body, more) =>
   api('/functions/v1/' + name, { method: 'POST', body: JSON.stringify(body ?? {}), ...more });
 
+// The assistant function, asked once more when the server in front of it failed before it ran (AI stress test 9 Dec 2026,
+// bug 25: 50 questions at once, 5 came back "Request failed due to an internal server error" — the runtime retired a busy
+// worker; the function never ran, nothing was spent or kept). The function's own answers always carry `ok`; the runtime's
+// carry code/message or no JSON. 500/502/503 from the runtime: asked again once after 1–2 s, safe because nothing ran.
+// 504/546 (a time or resource limit — the function may have run and spent): not asked again. Either way the person reads
+// a plain "busy" line instead of the runtime's words. Everything else (the function's own 429, 502…) goes as it came.
+export const AI_BUSY = 'The AI is busy — try again in a minute.';
+export const fromRuntime = e => e instanceof ApiError && [500, 502, 503, 504, 546].includes(e.status)
+  && !(e.body && typeof e.body === 'object' && 'ok' in e.body);
+// (wait and call are stand-ins for a test)
+export async function askAi(body, more, { wait = () => pause(1000 + Math.random() * 1000), call = fn } = {}) {
+  try { return await call('assistant', body, more); }
+  catch (e) {
+    if (!fromRuntime(e)) throw e;
+    if (![500, 502, 503].includes(e.status)) throw new ApiError(AI_BUSY, e.status, e.body);
+    await wait();
+    try { return await call('assistant', body, more); }
+    catch (e2) { throw fromRuntime(e2) ? new ApiError(AI_BUSY, e2.status, e2.body) : e2; }
+  }
+}
+
 export const select = (table, query) => api(`/rest/v1/${table}?${query}`);
 
 export const patch = (table, query, body) =>

@@ -29,7 +29,7 @@
 // question box: the executor (ai-build.js, its screen ai-build-ui.js) stages every step as a draft on its page, without
 // the model, for the person to review and validate.
 // ═══════════════════════════════════════════════════════════════════════════
-import { rpc, fn } from './api.js';
+import { rpc, askAi } from './api.js';
 import { el, toast, pref, escapeHtml } from './ui.js';
 import { createMic, readAllOn } from './assistant-local.js';
 import { SHAPE_CHIPS, splitShape, answerLines, planLines, cardsAfter, cardsLine, planPagesLine, effortBadge, STEP_MARK } from './assistant-shape.js';
@@ -390,7 +390,9 @@ function impactBlock(imp) {
     const verb = g.op === 'create' ? 'creates' : g.op === 'remove' ? (g.table === 'crop_plan' ? 'cancels or deletes' : 'removes') : 'changes';
     const li = el('li', 'ai-impact-' + g.op);
     li.append(el('b', null, mark + ' '), `${verb} ${g.n} ${noun(g.table, g.n)}`);
-    if (g.scope === 'other') li.append(el('span', 'ai-impact-warn', ' — in another FarmBox'));
+    // a sister unit of the site (0300): the site's own rows, named with their unit so the person sees where they land
+    if (g.scope === 'sister') li.append(el('span', 'ai-impact-ex', ' — on ' + ((g.units || []).join(', ') || 'a sister unit') + (g.units?.length ? ', a sister unit' : '')));
+    else if (g.scope === 'other') li.append(el('span', 'ai-impact-warn', ' — in another FarmBox'));
     else if (g.scope === 'unknown') li.append(el('span', 'ai-impact-warn', ' — of a FarmBox that cannot be told'));
     else if (g.scope === 'shared') li.append(el('span', 'ai-impact-warn', ' — shared by the franchise'));
     const ex = g.scope === 'other' || g.scope === 'unknown' ? '' : example(g);
@@ -551,7 +553,7 @@ async function sendNow(text, opts) {
   try {
     // the units it may read: those on screen (the unit chip left out = the whole site); none for a FarmBox that is alone
     const units = (allUnits ? stamp.allUnitIds : stamp.unitIds) || undefined;
-    const r = await fn('assistant', { farm_id: f.id, units, route: stamp.route, page, messages, attachments: sent, chat_id: c.chatId || undefined, text: text || '(a file)', files: sent.map(x => x.name), shape }, { quiet: true });   // it only asks: what it proposes is done by a card
+    const r = await askAi({ farm_id: f.id, units, route: stamp.route, page, messages, attachments: sent, chat_id: c.chatId || undefined, text: text || '(a file)', files: sent.map(x => x.name), shape }, { quiet: true });   // it only asks: what it proposes is done by a card
     if (!r?.ok) throw new Error(r?.error || 'The assistant did not answer');
     c.messages = r.messages;
     c.chatId = r.chat_id || null;

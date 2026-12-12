@@ -141,7 +141,15 @@ const KINDS = [
 const kindOf = name => (KINDS.find(k => k[1].test(name)) || [null])[0];
 // devices FarmNet lists in a zone that the board leaves out (owner, 9 Dec 2026: "remove cooling pump")
 const HIDDEN = /cooling[\s_-]*pump/i;
+// the water chiller (owner, 12 Dec 2026): FarmNet has no device of that name, only its two water routes, "Route A" and
+// "Route B" — the water goes round the chiller on A (chiller OFF) and through it on B (chiller ON). One cell for both.
+const ROUTE = /^route[\s_-]*([ab])$/i;
+const routeOf = name => (ROUTE.exec(String(name || '').trim())?.[1] || '').toUpperCase();
 const icon = {
+  // chiller: a snowflake (three crossed arms with tips) over a water line
+  chiller: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
+    [0, 60, 120].forEach(r => s.append(svgEl('path', { d: 'M22.6 5 h2.8 v4.2 l3.2 -2.6 1.8 2.2 -5 4 v14.4 l5 4 -1.8 2.2 -3.2 -2.6 v4.2 h-2.8 v-4.2 l-3.2 2.6 -1.8 -2.2 5 -4 v-14.4 l-5 -4 1.8 -2.2 3.2 2.6Z', transform: `rotate(${r} 24 20)` })));
+    s.append(svgEl('path', { d: 'M6 39.5 c3 -3 6 -3 9 0 s6 3 9 0 s6 -3 9 0 s6 3 9 0 v3.4 c-3 3 -6 3 -9 0 s-6 -3 -9 0 s-6 3 -9 0 s-6 -3 -9 0Z' })); return s; },
   // misting: a nozzle on its pipe and a cone of fine spray under it — nothing like irrigation's drop (owner, 9 Dec 2026)
   mist: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
     s.append(svgEl('rect', { x: 8, y: 4, width: 32, height: 4, rx: 2 }), svgEl('path', { d: 'M20 8 H28 L26 15 H22 Z' }));
@@ -163,6 +171,14 @@ function deviceCell(kind, label, devs, v, lift, open, zoneFn) {
   if (kind === 'lift') {
     const h = lift.s ? v(lift.s) : null;
     on = h != null && h > 0; badge = pct(h); tip = `Strawberry lift: ${h == null ? 'no reading' : 'height ' + pct(h)}`;
+  } else if (kind === 'chiller') {
+    // ON while Route B is open; OFF on Route A or with neither open; a dash when FarmNet reads neither route
+    const of = k => vals.find(o => routeOf(o.d.name) === k)?.x ?? null;
+    const a = of('A'), b = of('B'), say = x => (x == null ? 'no reading' : x > 0 ? 'open' : 'closed');
+    on = b != null && b > 0;
+    badge = a == null && b == null ? '—' : on ? 'ON' : 'OFF';
+    tip = `Water chiller: ${badge === '—' ? 'no reading' : badge} · Route A (round the chiller) ${say(a)} · Route B (through the chiller) ${say(b)}`;
+    if (a != null && b != null && (a > 0) === (b > 0)) tip += ` · both routes ${a > 0 ? 'open' : 'closed'}: check in FarmNet`;
   } else if (!devs.length) {
     c.classList.add('is-none'); badge = '—'; tip = `No ${label.toLowerCase()} in FarmNet for this zone`;
   } else {
@@ -344,9 +360,11 @@ export function drawClimate(slot, fv) {
     const cellsRow = el('div', 'fvc-devs');
     KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v, undefined, openSpec, zone.fn)));
     if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS, name: zone.liftS?.path?.[1] }, openSpec, zone.fn));
+    const routes = devs.filter(d => routeOf(d.name)).sort((x, y) => routeOf(y.name).localeCompare(routeOf(x.name)));   // B first: its window opens first
+    if (routes.length) cellsRow.append(deviceCell('chiller', 'Water chiller', routes, v, undefined, openSpec, zone.fn));
     cellsRow.style.gridTemplateColumns = `repeat(${cellsRow.children.length}, minmax(0, 1fr))`;
     r3.append(cellsRow);
-    const odd = devs.filter(d => !kindOf(d.name));
+    const odd = devs.filter(d => !kindOf(d.name) && !routeOf(d.name));
     if (odd.length) {
       const chips = el('div', 'fvc-chips');
       odd.forEach(d => {

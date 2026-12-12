@@ -3390,7 +3390,10 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-bar .fv-decide { margin: 0; flex: 1 1 auto; }   /* the "To decide" strip: the bar's left, the rest pushed right */
 .fv-bar .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
 .fv-zoom-label { min-width: 84px; font-variant-numeric: tabular-nums; }
-.fv-read-at { margin-right: auto; }
+.fv-read { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; }
+.fv-refresh svg { width: 16px; height: 16px; }
+.fv-refresh.is-busy { opacity: .55; }
+.fvc-dev.is-chiller { --dc: #22d3ee; }
 .fv-layer-wrap { position: relative; }
 .fv-layers { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 200px; display: grid; gap: 6px;
   padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }

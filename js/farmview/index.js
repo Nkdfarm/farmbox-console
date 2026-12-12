@@ -6,7 +6,7 @@
 //
 // The blocks share one object, `fv` (below): the farm unit, its site file, the scale, the columns, FarmNet read once a
 // minute (fv.onFn), a minute tick (fv.onTick) and fv.go(address). Each block is a module with draw(slot, fv).
-import { el, pref, farmLocal, emptyState } from '../ui.js';
+import { el, pref, farmLocal, emptyState, icon } from '../ui.js';
 import { SITES } from '../site/fb1.js';
 import { fnRead } from './data.js';
 import { drawKpis } from './kpis.js';
@@ -194,7 +194,14 @@ export async function renderFarmView(view, farm) {
   decide.classList.add('fv-decide');
   if (site.model3d === false) seg.hidden = true;            // FarmLab: no 3D model of its own yet
   if (site.draft) readAt.textContent = 'Draft plan: places to be checked';
-  bar.append(decide, readAt, seg, layerWrap, zBtn('−', 'Zoom out (Ctrl + wheel)', () => step(-1)), zoomLabel, zBtn('+', 'Zoom in (Ctrl + wheel)', () => step(1)), fsBtn);
+  // Update, as on the FarmNet pages: reads FarmNet now instead of waiting for the minute (owner, 12 Dec 2026)
+  const readWrap = el('span', 'fv-read');
+  const refresh = el('button', 'btn btn-sm btn-ghost btn-icon fv-refresh'); refresh.type = 'button';
+  refresh.append(icon('refresh')); refresh.setAttribute('aria-label', 'Update from FarmNet'); refresh.title = 'Update from FarmNet now · it is read again every minute';
+  refresh.onclick = () => readFn(true);
+  readWrap.append(readAt);
+  if (hasFn) readWrap.append(refresh);
+  bar.append(decide, readWrap, seg, layerWrap, zBtn('−', 'Zoom out (Ctrl + wheel)', () => step(-1)), zoomLabel, zBtn('+', 'Zoom in (Ctrl + wheel)', () => step(1)), fsBtn);
 
   // ── the blocks
   const safe = (name, fn) => { try { return fn(); } catch (err) { console.warn('Farm view ' + name, err); return null; } };
@@ -206,9 +213,11 @@ export async function renderFarmView(view, farm) {
 
   // ── FarmNet once a minute, and the minute tick; both stop when the page is left
   let n = 0, reading = false;
-  const readFn = async () => {
+  const readFn = async byHand => {
     if (reading) return;
     reading = true;
+    refresh.disabled = true; refresh.classList.add('is-busy');
+    if (byHand) readAt.textContent = 'FarmNet: reading…';
     try {
       const s = await fnRead(unit);
       if (!view.isConnected) return;
@@ -216,7 +225,7 @@ export async function renderFarmView(view, farm) {
       readAt.textContent = 'FarmNet ' + farmLocal(s.at.toISOString()).slice(11, 16);
       fnSubs.forEach(cb => safe('FarmNet', () => cb(s)));
     } catch (err) { readAt.textContent = 'FarmNet: ' + err.message; }
-    finally { reading = false; }
+    finally { reading = false; refresh.disabled = false; refresh.classList.remove('is-busy'); }
   };
   if (hasFn) readFn();
   const timer = setInterval(() => {

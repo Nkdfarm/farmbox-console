@@ -8,7 +8,8 @@
 // minute (fv.onFn), a minute tick (fv.onTick) and fv.go(address). Each block is a module with draw(slot, fv).
 import { el, pref, farmLocal, emptyState, icon } from '../ui.js';
 import { SITES } from '../site/fb1.js';
-import { fnRead } from './data.js';
+import { fnRead, fnLive } from './data.js';
+import { replay, takeFellBack } from '../farmnet/shell.js';
 import { drawKpis } from './kpis.js';
 import { drawPlan } from './plan2d.js';
 import { drawClimate } from './climate.js';
@@ -197,10 +198,11 @@ export async function renderFarmView(view, farm) {
   // Update, as on the FarmNet pages: reads FarmNet now instead of waiting for the minute (owner, 12 Dec 2026)
   const readWrap = el('span', 'fv-read');
   const refresh = el('button', 'btn btn-sm btn-ghost btn-icon fv-refresh'); refresh.type = 'button';
-  refresh.append(icon('refresh')); refresh.setAttribute('aria-label', 'Update from FarmNet'); refresh.title = 'Update from FarmNet now · it is read again every minute';
+  refresh.append(icon('refresh')); refresh.setAttribute('aria-label', 'Update from FarmNet'); refresh.title = 'Update from FarmNet now · the live numbers are read again every 20 s, everything every minute';
   refresh.onclick = () => readFn(true);
+  const stale = el('span', 'fv-stale'); stale.hidden = true; stale.setAttribute('role', 'status');
   readWrap.append(readAt);
-  if (hasFn) readWrap.append(refresh);
+  if (hasFn) readWrap.append(refresh, stale);
   bar.append(decide, readWrap, seg, layerWrap, zBtn('−', 'Zoom out (Ctrl + wheel)', () => step(-1)), zoomLabel, zBtn('+', 'Zoom in (Ctrl + wheel)', () => step(1)), fsBtn);
 
   // ── the blocks
@@ -211,23 +213,82 @@ export async function renderFarmView(view, farm) {
   safe('cameras', () => drawCamStrip(slots.cams, fv));
   requestAnimationFrame(() => { fitHeight(); applyZoom(false); });
 
-  // ── FarmNet once a minute, and the minute tick; both stop when the page is left
-  let n = 0, reading = false;
+  // ── FarmNet: the whole read once a minute, the live numbers alone every 20 s between; and the minute tick. All stop when
+  // the page is left. Cache mode (owner, 12 Dec 2026): the board is drawn at once from the answers kept on this computer
+  // (the FarmNet pages' own copies), then from FarmNet; `state.at` is the age of the numbers on screen, and past 30 s a small
+  // alert beside the time says how old they are (a kept copy, FarmNet not answering, a window that was hidden).
+  // Two ages (review 12 Dec 2026): `at`, of the live numbers, and `partAt`, of what only the whole read brings (tanks,
+  // programs, recipes, alarms) — a live read that succeeds must not hide that those are still a kept copy. The live numbers
+  // alert past 30 s; the rest, read once a minute, past a minute and a half.
+  const AGE_MAX = 30000, PART_MAX = 90000;
+  let n = 0, reading = false, whole = false, wantWhole = false;
+  const ageText = ms => { const s = Math.round(ms / 1000); return s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+  const clock = d => farmLocal(d.toISOString()).slice(0, 19).replace('T', ' ');
+  const showAge = () => {
+    if (!fnState) { stale.hidden = true; return; }
+    const age = Date.now() - fnState.at.getTime(), part = Date.now() - (fnState.partAt || fnState.at).getTime();
+    // a whole read under way explains numbers up to a minute old (it can take ten seconds): no blink for that
+    const live = age > AGE_MAX && !(whole && age < 60000), rest = !live && part > PART_MAX;
+    stale.hidden = !(live || rest);
+    if (live) {
+      stale.textContent = `${fnState.kept ? 'kept copy' : 'not updated'} · ${ageText(age)} old`;
+      stale.title = `What is on screen was read from FarmNet at ${clock(fnState.at)}. ${fnState.kept ? 'It is the copy kept on this computer; FarmNet is being asked.' : 'FarmNet has given nothing newer since.'}`;
+    } else if (rest) {
+      stale.textContent = `tanks, programs, alarms · ${ageText(part)} old`;
+      stale.title = `The live numbers are fresh. Tanks, mixers, programs, recipes and alarms are those FarmNet gave at ${clock(fnState.partAt)}${fnState.partKept ? ', from the copy kept on this computer' : ''}: it has not answered for them since.`;
+    }
+  };
+  const paintState = s => {
+    fnState = s;
+    readAt.textContent = 'FarmNet ' + farmLocal(s.at.toISOString()).slice(11, 19);
+    showAge();
+    fnSubs.forEach(cb => safe('FarmNet', () => cb(s)));
+  };
   const readFn = async byHand => {
-    if (reading) return;
-    reading = true;
+    if (reading) { if (!whole) wantWhole = true; return; }   // a live read is under way: the whole one follows it, not a minute later
+    reading = true; whole = true;
     refresh.disabled = true; refresh.classList.add('is-busy');
     if (byHand) readAt.textContent = 'FarmNet: reading…';
     try {
+      takeFellBack();
       const s = await fnRead(unit);
+      const fb = takeFellBack();                 // FarmNet did not answer: the read fell back on kept answers, this old
       if (!view.isConnected) return;
-      fnState = s;
-      readAt.textContent = 'FarmNet ' + farmLocal(s.at.toISOString()).slice(11, 16);
-      fnSubs.forEach(cb => safe('FarmNet', () => cb(s)));
+      // which answers fell back is not known: both ages take the oldest, and the next live read says if the numbers are fresh
+      if (fb) { s.at = new Date(fb); s.kept = true; }
+      s.partAt = s.at; s.partKept = !!fb;
+      paintState(s);
     } catch (err) { readAt.textContent = 'FarmNet: ' + err.message; }
-    finally { reading = false; refresh.disabled = false; refresh.classList.remove('is-busy'); }
+    finally { reading = false; whole = false; refresh.disabled = false; refresh.classList.remove('is-busy'); }
   };
-  if (hasFn) readFn();
+  const liveFn = async () => {
+    if (reading || !fnState?.plan) return;
+    reading = true;
+    try {
+      takeFellBack();
+      const s = await fnLive(unit, fnState);
+      const fb = takeFellBack();
+      if (s && !fb && view.isConnected) paintState(s);   // a kept copy is nothing newer: the board stays, its age shows
+    } catch { /* the next read says */ }
+    finally { reading = false; if (wantWhole) { wantWhole = false; if (view.isConnected) readFn(); } }
+  };
+  if (hasFn) (async () => {
+    reading = true;                              // nothing else reads while the kept answers are replayed
+    let r = null;
+    try { r = await replay(() => fnRead(unit)); } finally { reading = false; }
+    if (r?.v?.plan && r.at && view.isConnected && !fnState) { r.v.at = r.v.partAt = new Date(r.at); r.v.kept = r.v.partKept = true; paintState(r.v); }
+    wantWhole = false; readFn();
+  })();
+  let k = 0;
+  const fast = setInterval(() => {
+    if (!view.isConnected) { clearInterval(fast); return; }
+    showAge();
+    if (document.hidden || !hasFn) return;
+    k++;
+    if (k % 4 === 0 && k % 12 !== 0) liveFn();   // at 20 s and 40 s; the minute's whole read is the timer below
+  }, 5000);
+  // back on a window that was hidden: read at once instead of waiting for the next turn
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && hasFn && view.isConnected && fnState && Date.now() - fnState.at.getTime() > AGE_MAX) readFn(); }, sig);
   const timer = setInterval(() => {
     if (!view.isConnected) { clearInterval(timer); planCtl?.dispose?.(); ending.abort(); return; }
     if (document.hidden) return;

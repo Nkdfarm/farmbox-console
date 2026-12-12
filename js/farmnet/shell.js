@@ -72,6 +72,16 @@ export const askNow = (farm, action, args = {}) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
   return fn(FN, { farm: farm.id, action, args }, { quiet: true }).then(r => { keepPut(k, r?.data); return r?.data; });
 };
+// For a board that is not a page() (Farm view, 12 Dec 2026). replay(run): run() reads only what is kept, nothing is asked of
+// FarmNet → { v, at: the oldest answer it used } or null when something it asks was never kept. takeFellBack(): the age of the
+// oldest kept answer the reads since the last call fell back on because FarmNet did not answer (null: all came from FarmNet).
+export async function replay(run) {
+  replaying = true; missed = false; oldest = Infinity;
+  try { const v = await run(); return missed ? null : { v, at: Number.isFinite(oldest) ? oldest : null }; }
+  catch { return null; }
+  finally { replaying = false; }
+}
+export const takeFellBack = () => { const f = fellBack; fellBack = Infinity; return Number.isFinite(f) ? f : null; };
 export const commandLog = (farm, limit) =>
   cached(`${KEEP}${farm.id}|log|${limit}`, () => rpc('farmnet_commands', { p_farm: farm.id, p_limit: limit }, { quiet: true }));
 // op: the registry's side of the command (who, actor, group, page, summary, revert_of), for the operation log (0286)

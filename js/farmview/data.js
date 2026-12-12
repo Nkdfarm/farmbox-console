@@ -16,6 +16,16 @@ const pick = (dev, n) => { const d = (dev.dataList || []).find(x => x.N === n); 
 //   plan: planOf(PLANS[code]) — { bays[{ n, kind, zone, vents[{name,s}], sensors[{name,kind,t,rh,…}], valves[{name,s}] }],
 //         zones[{ fn, bays, vents, shade, shadeS, liftS, devs[{name,s}] }], weather[[label, s, dp]] }
 //   v(s): the live number of a source, null when FarmNet has none
+// Between two whole reads: only the live numbers of the plan's sources (vents, sensors, wind, valves), one small call, so that
+// what the board shows is never much older than 20 s; programs, recipes and tanks stay those of the last whole read.
+// → the state with the new numbers, or null when FarmNet gave none (the board keeps what it has, and its age shows)
+export async function fnLive(unit, state) {
+  if (!state?.plan) return null;
+  const real = await soft(realOf(unit, state.plan.ids));
+  if (!real.v) return null;
+  const r = real.v;
+  return { ...state, at: new Date(), kept: false, real: r, v: s => valueOf(r, s), errors: { ...state.errors, real: null } };
+}
 export async function fnRead(unit) {
   const [src, cs, alarms] = await Promise.all([soft(sourcesOf(unit)), soft(centres(unit)), soft(ask(unit, 'alarms_now'))]);
   const P = PLANS[unit.code];

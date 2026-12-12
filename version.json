@@ -1,5 +1,5 @@
 {
-  "version": "0.34.02",
+  "version": "0.34.03",
   "released": "2026-12-12",
-  "note": "Farm view: Update button and water chiller"
+  "note": "Farm view: opens at once, and says when its numbers are old"
 }

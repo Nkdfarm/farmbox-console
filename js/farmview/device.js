@@ -5,7 +5,7 @@
 // FarmNet actions asked are zones, climate_status, climate_params, sources, source_real and source_history (the last three
 // through wind.js); the mode chips are a status display, not buttons.
 import { el, drawer } from '../ui.js';
-import { askNow as ask, soft, bad, secs } from '../farmnet/shell.js';
+import { askNow as ask, soft, bad } from '../farmnet/shell.js';
 import { deviceOf, typeByName, typeOfDevice, val, optName, isDiy, hms } from './params.js';
 import { readWind, windSection, hasWind } from './wind.js';
 
@@ -74,7 +74,8 @@ function pshow(p) {
   const o = optName(p);
   if (o) return o;
   const x = val(p.V);
-  if (x === null) return p.V === undefined || p.V === null || p.V === '' ? '—' : String(p.V).replace(/65535/, '—');
+  // no reading (65535, also sent as "65535.00"): a dash alone; only a text that is not a number is shown as it came
+  if (x === null) return p.V === undefined || p.V === null || p.V === '' || Number.isFinite(Number(p.V)) ? '—' : String(p.V);
   return num2(x, p) + (p.U ? ' ' + p.U : '');
 }
 const onoff = p => { const x = p ? val(p.V) : null; return x === null ? '—' : x > 0 ? 'ON' : 'OFF'; };
@@ -173,7 +174,7 @@ function protections(m) {
     const meas = k === 'rain' ? b.get('Rain Status') : b.get(/^measured/i);
     if (meas) g.append(row(k === 'rain' ? 'Rain status' : 'Measured', pshow(meas), meas));
     const rel = b.get('Release Delay');
-    if (rel) { const x = val(rel.V); g.append(row('Release delay', x === null ? '—' : `${num2(x / 60, { D: 1 })} min (${secs(x)})`, rel)); }
+    if (rel) { const x = val(rel.V); g.append(row('Release delay', x === null ? '—' : (x > 0 && x % 60 === 0 ? `${x / 60} min` : `${x} s`), rel)); }
     const forced = m.isSwitch ? b.get('On/Off') : b.get(new RegExp(`^${name.split(' ')[0]}\\s*position`, 'i'));
     if (forced) g.append(row('Forces', m.isSwitch ? onoff(forced) : pshow(forced), forced));
     if (b.get('Priority')) g.append(row('Priority', pshow(b.get('Priority')), b.get('Priority')));

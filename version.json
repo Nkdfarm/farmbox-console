@@ -1,5 +1,5 @@
 {
-  "version": "0.34.00",
+  "version": "0.34.01",
   "released": "2026-12-12",
-  "note": "Farm view: device window and wind protection panel"
+  "note": "Wind panel: the storm limit on each side"
 }

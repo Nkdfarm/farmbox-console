@@ -6,6 +6,8 @@
 import { el, pref } from '../ui.js';
 import { weatherTile } from '../weather.js';
 import { BAY_W } from '../site/fb1.js';
+import { hit, openDevice, openWind } from './device.js';   // the device and wind windows (read only; 12 Dec 2026)
+import { hasWind } from './wind.js';
 
 // ASSUMED bands (no console page reads the metric_limit table for a zone yet; Devices & API › Limits holds the farm's own,
 // per metric, and is not read here). ok = inside OK, watch = inside WATCH, else alarm. Change here when the owner says.
@@ -83,7 +85,7 @@ function windRose(north, from, speed, unit, hasSource) {
 // The drawing is redrawn to its row's own width in px (fitRoof), one unit a pixel, so every box draws its text, flaps and
 // shade line at the same size and height: the one-bay box (Strawberries) no longer shrinks its drawing (owner, 10 Dec 2026).
 const GW0 = Math.round(BAY_W * 25), RIDGE_Y = 36, EAVE_Y = 80, FLAP = 46, LIFT = 35, SVG_H = 188;
-function roofSvg(bays, zone, v, width) {
+function roofSvg(bays, zone, v, width, open) {
   const n = Math.max(1, bays.length);
   const GW = width ? width / n : GW0;
   const svg = svgEl('svg', { viewBox: `0 0 ${n * GW} ${SVG_H}`, role: 'img', preserveAspectRatio: 'xMidYMin meet' }, 'fvc-roof');
@@ -105,21 +107,28 @@ function roofSvg(bays, zone, v, width) {
       const fl = svgEl('line', { x1: f1(rx), y1: RIDGE_Y, x2: f1(rx + Math.cos(a) * FLAP), y2: f1(RIDGE_Y + Math.sin(a) * FLAP) }, 'fvc-flap is-' + ventState(p));
       const tx = side === 'S' ? rx - GW / 4 : rx + GW / 4;
       const tip = vt ? `${vt.label || vt.name} (${vt.name}): ${p == null ? 'no reading' : pct(p) + ' open'}` : `Bay ${b.n} ${side}: no vent in FarmNet`;
-      const hit = svgEl('g'); hit.append(svgTitle(tip), fl,
+      // a transparent target over the vent's half of the gable (down to the shade target at y 148), not over the other half
+      const vg = svgEl('g'); vg.append(svgTitle(tip), svgEl('rect', { x: f1(side === 'S' ? x0 : rx), y: 0, width: f1(GW / 2), height: 148 }, 'fvd-hitarea'), fl,
         svgText(pct(p), { x: f1(tx), y: 122, 'text-anchor': 'middle' }, 'fvc-vpct is-' + ventState(p)),
         svgText(vt ? String(vt.label || vt.name).replace(/^Vent\s*/i, '') : `${b.n}${side}`, { x: f1(tx), y: 144, 'text-anchor': 'middle' }, 'fvc-vname'));
-      g.append(hit);
+      // a click on the flap or its figures opens the vent's window; the rest of the box keeps its way to FarmNet › Climate
+      if (vt && open) hit(vg, () => open({ dev: vt.name, label: vt.label, zone: zone.fn, vent: true }), `${vt.label || vt.name}: details`);
+      g.append(vg);
     });
     svg.append(g);
   });
   // the shade screen: a thin track the bay wide and a line over shade % of it, a line a bay
   const shade = zone.shadeS ? v(zone.shadeS) : null;
+  const sg = svgEl('g');
+  sg.append(svgEl('rect', { x: 0, y: 148, width: n * GW, height: 40 }, 'fvd-hitarea'));   // a wider target than the thin line
   bays.forEach((b, i) => {
     const x0 = i * GW + 10, w = GW - 20;
-    svg.append(svgEl('line', { x1: x0, y1: 160, x2: x0 + w, y2: 160 }, 'fvc-shtrack'),
+    sg.append(svgEl('line', { x1: x0, y1: 160, x2: x0 + w, y2: 160 }, 'fvc-shtrack'),
       svgEl('line', { x1: x0, y1: 160, x2: x0 + w * Math.max(0, Math.min(100, shade ?? 0)) / 100, y2: 160 }, 'fvc-shline'));
   });
-  svg.append(svgText('Shade ' + pct(shade), { x: 10, y: 182 }, 'fvc-shtext'));
+  sg.append(svgText('Shade ' + pct(shade), { x: 10, y: 182 }, 'fvc-shtext'));
+  if (zone.shade && open) hit(sg, () => open({ dev: zone.shade, label: 'Shade screen', zone: zone.fn }), 'Shade screen: details');
+  svg.append(sg);
   svg.append(svgTitle(`Roof vents and shade screen: ${shade == null ? 'shade no reading' : 'shade ' + pct(shade)}`));
   return svg;
 }
@@ -147,7 +156,7 @@ const icon = {
   drop: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
     s.append(svgEl('path', { d: 'M24 5 C34 18 38 24 38 30 A14 14 0 0 1 10 30 C10 24 14 18 24 5Z' })); return s; },
 };
-function deviceCell(kind, label, devs, v, lift) {
+function deviceCell(kind, label, devs, v, lift, open, zoneFn) {
   const c = el('div', 'fvc-dev is-' + kind);
   const vals = devs.map(d => ({ d, x: d.s ? v(d.s) : null }));
   let on = false, badge, tip;
@@ -164,6 +173,9 @@ function deviceCell(kind, label, devs, v, lift) {
   c.classList.toggle('is-on', on);
   c.append(icon[kind](), el('span', 'fvc-badge', badge));
   c.title = tip;
+  // a click opens the device's window (misting, fan, the lift); a cell with no device in FarmNet has none to open
+  if (open && kind === 'lift' && lift.name) hit(c, () => open({ dev: lift.name, label: label, zone: zoneFn }), `${label}: details`);
+  else if (open && devs.length) hit(c, () => open({ dev: devs[0].name, label, zone: zoneFn, devs: devs.map(d => ({ name: d.name, label: d.name })) }), `${label}: details`);
   return c;
 }
 
@@ -229,6 +241,8 @@ export function drawClimate(slot, fv) {
   });
 
   let last = null;
+  // the device window (device.js) reads FarmNet itself and again every 30 s while it is open; nothing here is written
+  const openSpec = spec => openDevice(fv, spec, () => last);
 
   // 1 — the weather card (built once): on top the rose on the left and the wind beside it (direction, force, unit), below
   // across the card's whole width outside T · RH · VPD and the dashboard's forecast tile (owner, 10 Dec 2026)
@@ -282,6 +296,8 @@ export function drawClimate(slot, fv) {
     });
     const wind = el('div', 'fvc-wxwind');
     wind.append(cap, force, sw);
+    // the rose opens the wind protection window (vents against the wind); the rest of the card keeps its way to Sensors
+    if (hasWind(fv.site)) hit(rose, () => openWind(fv, () => last), 'Wind protection: the vents against the wind');
     wx.top.replaceChildren(rose, wind);
 
     // outside: T · RH · VPD in one line, light small
@@ -303,11 +319,11 @@ export function drawClimate(slot, fv) {
 
     // a — roof and shade
     const r1 = el('div', 'fvc-row fvc-r-roof');
-    r1.append(roofSvg(bays, zone, v, zc.roofW));
+    r1.append(roofSvg(bays, zone, v, zc.roofW, openSpec));
     zc.ro?.disconnect();
     zc.ro = new ResizeObserver(([e]) => {
       const w = Math.round(e.contentRect.width);
-      if (w > 0 && w !== zc.roofW) { zc.roofW = w; r1.replaceChildren(roofSvg(bays, zone, v, w)); }
+      if (w > 0 && w !== zc.roofW) { zc.roofW = w; r1.replaceChildren(roofSvg(bays, zone, v, w, openSpec)); }
     });
     zc.ro.observe(r1);
 
@@ -326,14 +342,17 @@ export function drawClimate(slot, fv) {
     const devs = (zone.devs || []).filter(d => !HIDDEN.test(d.name));
     const r3 = el('div', 'fvc-row fvc-r-dev');
     const cellsRow = el('div', 'fvc-devs');
-    KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v)));
-    if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS }));
+    KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v, undefined, openSpec, zone.fn)));
+    if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS, name: zone.liftS?.path?.[1] }, openSpec, zone.fn));
     cellsRow.style.gridTemplateColumns = `repeat(${cellsRow.children.length}, minmax(0, 1fr))`;
     r3.append(cellsRow);
     const odd = devs.filter(d => !kindOf(d.name));
     if (odd.length) {
       const chips = el('div', 'fvc-chips');
-      odd.forEach(d => { const x = d.s ? v(d.s) : null; chips.append(el('span', 'fvc-chip' + (x != null && x > 0 ? ' is-on' : ''), `${d.name} ${x == null ? '—' : x > 0 ? 'ON' : 'OFF'}`)); });
+      odd.forEach(d => {
+        const x = d.s ? v(d.s) : null;
+        chips.append(hit(el('span', 'fvc-chip' + (x != null && x > 0 ? ' is-on' : ''), `${d.name} ${x == null ? '—' : x > 0 ? 'ON' : 'OFF'}`), () => openSpec({ dev: d.name, label: d.name, zone: zone.fn }), `${d.name}: details`));
+      });
       r3.append(chips);
     }
 

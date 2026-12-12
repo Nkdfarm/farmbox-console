@@ -3662,3 +3662,66 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 /* FarmNet's own failure note speaks of its Plan; Farm view says it its own way (.fv-3d-msg) */
 .fv-3d .f3-note.bad { display: none; }
 /* fv-3d:end */
+
+/* ── Farm view › device and wind windows (device.js, wind.js; read only, 12 Dec 2026) ───────────────── */
+/* fv-dev:start */
+.fvd-hit { cursor: pointer; }
+.fvd-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fvc-dev.fvd-hit:hover, .fvc-chip.fvd-hit:hover { border-color: var(--accent); }
+.fvc-rose.fvd-hit:hover .fvc-rose-ring { stroke: var(--accent); }
+g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underline; }
+.fvd-hitarea { fill: transparent; pointer-events: all; }
+.fvd-drawer .body { gap: var(--space-4); }
+.fvd-sec .hint { margin-top: 4px; }
+.fvd-modewrap { display: flex; flex-direction: column; gap: 4px; }
+.fvd-mode { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.fvd-chips { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-full); overflow: hidden; }
+.fvd-chip { padding: 4px 14px; font-size: var(--text-sm); font-weight: 600; color: var(--text-faint); background: var(--surface-2); cursor: default; user-select: none; }
+.fvd-chip + .fvd-chip { border-left: 1px solid var(--border); }
+.fvd-chip.is-lit { color: var(--text-inverse); background: var(--accent); }
+.fvd-chip.is-lit.is-override { background: var(--warning); color: #1a1a1a; }
+.fvd-chip.is-lit.is-off { background: var(--text-muted); }
+.fvd-diy { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: var(--warning-bg); color: var(--warning); cursor: help; }
+.fvd-prot { padding: 6px 0 8px; border-bottom: 1px solid var(--divider); }
+.fvd-prot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fvd-prot .fc-param { border-bottom: 0; padding: 2px 0; }
+.fvd-prot-note, .fvd-prot.note { margin-top: 6px; }
+.fvd-prio { margin: 4px 0 0; padding-left: 22px; font-size: var(--text-sm); color: var(--text-muted); }
+.fvd-prio b { color: var(--text); margin-right: 2px; }
+.fvd-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.fvd-pickbtn { padding: 3px 12px; border-radius: 999px; font: inherit; font-size: var(--text-sm); color: var(--text-muted); background: var(--surface-2); border: 1px solid var(--border); cursor: pointer; }
+.fvd-pickbtn.is-on { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+/* wind protection section */
+.fvw { display: flex; flex-direction: column; gap: var(--space-3); }
+.fvw-top { display: flex; gap: var(--space-4); align-items: center; flex-wrap: wrap; }
+.fvw-rose { flex: 0 0 auto; width: 220px; height: 220px; }
+.fvw-facts { margin: 0; flex: 1 1 180px; }
+.fvw-half-n { fill: var(--accent-soft); } .fvw-half-s { fill: color-mix(in srgb, var(--warning) 9%, transparent); }
+.fvw-ring { fill: none; }
+.fvw-ridge { stroke: var(--text-muted); stroke-width: 2; stroke-dasharray: 5 3; }
+.fvw-side-lab { font: 600 11px Inter, system-ui, sans-serif; fill: var(--text-muted); }
+.fvw-needle-avg { stroke: var(--info); stroke-width: 1.5; stroke-dasharray: 4 3; stroke-linecap: round; }
+.fvw-side { font-size: var(--text-sm); color: var(--text); }
+.fvw-bar { width: 100%; max-width: 420px; height: auto; display: block; }
+.fvw-bar-track { fill: var(--track); } .fvw-bar-fill { fill: var(--accent); } .fvw-bar-fill.is-over { fill: var(--warning); }
+.fvw-bar-limit { stroke: var(--warning); stroke-width: 2; } .fvw-bar-text { font: 600 10px Inter, system-ui, sans-serif; fill: var(--text-muted); }
+.fvw-sentence { margin: 0; font-size: var(--text-sm); color: var(--text); }
+.fvw-miss { font-weight: 600; }
+.fvw-svg { width: 100%; height: auto; display: block; }
+.fvw-grid { stroke: var(--divider); stroke-width: 1; } .fvw-zero { stroke: var(--text-faint); stroke-width: 1; stroke-dasharray: 3 3; }
+.fvw-axis { font: 500 9px Inter, system-ui, sans-serif; fill: var(--text-faint); } .fvw-axis.is-limit { fill: var(--warning); }
+.fvw-lab { font: 600 10px Inter, system-ui, sans-serif; fill: var(--text-muted); } .fvw-lab.is-strip { font-weight: 500; }
+.fvw-limit { stroke: var(--warning); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.fvw-l-raw, .fvw-l-avg, .fvw-l-across { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.fvw-l-raw { stroke: var(--accent); stroke-width: 1.2; opacity: .8; } .fvw-l-avg { stroke: var(--info); stroke-width: 2; }
+.fvw-l-across { stroke: #c084fc; stroke-width: 1.6; }
+.fvw-strip-bg { fill: var(--track-soft); }
+.fvw-st-n { fill: var(--info); } .fvw-st-s { fill: #c084fc; } .fvw-st-b { fill: var(--text-faint); } .fvw-st-on { fill: var(--accent); }
+.fvw-st-off { fill: var(--track); } .fvw-st-miss { fill: var(--error); } .fvw-st-okay { fill: var(--success); opacity: .35; }
+.fvw-st-prot { fill: var(--warning); } .fvw-st-over { fill: var(--accent); } .fvw-st-other { fill: var(--text-faint); opacity: .45; }
+.fvw-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--text-xs); color: var(--text-muted); }
+.fvw-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.fvw-sw-raw { background: var(--accent); } .fvw-sw-avg { background: var(--info); } .fvw-sw-across { background: #c084fc; }
+.fvw-sw-n { background: var(--info); } .fvw-sw-s { background: #c084fc; } .fvw-sw-miss { background: var(--error); }
+.fvw-sw-prot { background: var(--warning); } .fvw-sw-over { background: var(--accent); }
+/* fv-dev:end */

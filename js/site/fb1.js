@@ -21,6 +21,9 @@ export const SITE = {
   // drawing's horizontal, so here north points right, 21.8° down towards the front wall: a compass bearing B is drawn at
   // the screen angle north + B, clockwise from the plan's right. Read off the drawing, not surveyed.
   north: 21.8,
+  // the roof ridge (Farm view › wind protection): the bearing the north roof slope faces; the ridge line is 65°–245°
+  // (owner, 12 Dec 2026: assumption 335; the plan gives 338)
+  ridge: { northFace: 335 },
   // the plan's grid (plan2d): bay length, the front corridor, a pillar every 2 m on the bay lines; the spots
   grid: { bayL: BAY_L, corridor: CORRIDOR, pillar: PILLAR, rowsPerBay: ROWS_PER_BAY },
   spots: () => spots(),

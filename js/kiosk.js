@@ -1,11 +1,11 @@
 // The entrance screen's PIN (owner, 13–14 Dec 2026; migrations 0301–0302, docs/decided-log.md "The entrance screen's
 // kiosk account"). The screen is signed in with a login of its own that reads the farm and writes nothing. "Enter data"
-// opens a pad; a person types their 6-digit PIN (made on Team › a person's Actions); the database answers a ticket, and
+// opens a pad; a person types their 4-digit PIN (0303) (made on Team › a person's Actions); the database answers a ticket, and
 // from then on every call carries it (api.js setKioskTicket) and the database treats the screen as that person, with
 // their own rights. Two minutes untouched (screen.js, fbc:kiosk-home) or Done: the ticket ends and the screen is back
 // to view-only on the Overview. Each touch while acting keeps the ticket alive (kiosk_touch, at most every 30 s).
 import { rpc, setKioskTicket } from './api.js';
-import { el, toast, farmTime } from './ui.js';
+import { el, toast } from './ui.js';
 
 let acting = null;          // { name, worker_id, expires_at } while a person's PIN acts
 let lastTouch = 0;
@@ -21,12 +21,12 @@ export function openPinPad() {
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Type your PIN');
   const title = el('div', 'kpin-title', 'Type your PIN');
   const dots = el('div', 'kpin-dots');
-  const msg = el('div', 'kpin-msg', 'Six digits. Ask your manager for one on the Team page.');
+  const msg = el('div', 'kpin-msg', 'Four digits. Ask your manager for one on the Team page.');
   const keys = el('div', 'kpin-keys');
-  let pin = '', busy = false;
+  let pin = '', busy = false, locked = false;
   const paint = () => {
     dots.textContent = '';
-    for (let i = 0; i < 6; i++) dots.append(el('span', 'kpin-dot' + (i < pin.length ? ' is-on' : '')));
+    for (let i = 0; i < 4; i++) dots.append(el('span', 'kpin-dot' + (i < pin.length ? ' is-on' : '')));
   };
   const close = () => { scrim.remove(); removeEventListener('keydown', onKey, true); removeEventListener('fbc:kiosk-home', close); };
   const send = async () => {
@@ -38,21 +38,26 @@ export function openPinPad() {
     if (r?.ok) { close(); begin(r); return; }
     pin = ''; paint();
     msg.className = 'kpin-msg is-bad';
-    msg.textContent = r?.reason === 'locked'
-        ? (r.until === 'infinity' ? 'Too many wrong PINs today: a manager opens the screen again on the Team page.'
-                                  : `Too many wrong PINs: try again after ${farmTime(r.until)}.`)
-      : r?.reason === 'wrong' ? `Wrong PIN: ${r.tries_left} ${r.tries_left === 1 ? 'try' : 'tries'} left before the screen locks.`
+    if (r?.reason === 'locked') { shut(); return; }
+    msg.textContent = r?.reason === 'wrong' ? `Wrong PIN: ${r.tries_left} ${r.tries_left === 1 ? 'try' : 'tries'} left before PIN entry locks.`
       : r?.reason === 'ambiguous' ? 'This PIN is not yours alone: ask your manager for a new one.'
       : r?.reason === 'not_member' ? 'This PIN belongs to somebody who no longer works on this farm.'
-      : 'Six digits, please.';
+      : 'Four digits, please.';
+  };
+  // locked (0303: 10 wrong PINs, until a manager opens it): the keys are of no use, the screen goes on showing the farm
+  const shut = () => {
+    locked = true;
+    msg.className = 'kpin-msg is-bad';
+    msg.textContent = 'PIN entry is locked after 10 wrong PINs. The screen still shows the farm; a manager opens PIN entry again on the Team page (Entrance screens › Open again).';
+    keys.querySelectorAll('button').forEach(b => { b.disabled = true; });
   };
   const press = k => {
-    if (busy) return;
+    if (busy || locked) return;
     if (k === 'back') pin = pin.slice(0, -1);
     else if (k === 'clear') pin = '';
-    else if (pin.length < 6) pin += k;
+    else if (pin.length < 4) pin += k;
     paint();
-    if (pin.length === 6) send();
+    if (pin.length === 4) send();
   };
   ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'back'].forEach(k => {
     const b = el('button', 'kpin-key' + (k.length > 1 ? ' is-fn' : ''), k === 'back' ? '⌫' : k === 'clear' ? 'Clear' : k);
@@ -74,6 +79,7 @@ export function openPinPad() {
   scrim.append(box);
   document.body.append(scrim);
   paint();
+  rpc('kiosk_state', {}, { quiet: true }).then(st => { if (st?.locked_until) shut(); }).catch(() => {});
 }
 
 // ── acting ─────────────────────────────────────────────────────────────────

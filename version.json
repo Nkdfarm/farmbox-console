@@ -1,5 +1,5 @@
 {
-  "version": "0.36.00",
+  "version": "0.37.00",
   "released": "2026-12-14",
-  "note": "Entrance screen: enter data with your PIN"
+  "note": "Entrance screen: 4-digit PIN, lock, kiosk role"
 }

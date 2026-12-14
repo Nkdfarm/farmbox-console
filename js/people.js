@@ -24,7 +24,9 @@ export const ROLES = [
   // 0242 (owner 18 Oct 2026): somebody — staff or an outside freelancer — who is in the team only for their own AI
   ['ai_only', 'AI only', 'In the team only for their own Claude or ChatGPT, which reads what Team › AI access allows. Never on the task pages, no hours, no login here: their AI signs in with the e-mail below.'],
 ];
-export const roleLabel = v => ROLES.find(r => r[0] === v)?.[1] ?? v;
+export const KIOSK_ROLE = ['kiosk', 'Entrance screen (kiosk computer)',
+  'The touch screen at the entrance: shows the farm to everybody and changes nothing by itself; a person types their PIN on it to enter data as themselves. Not a person of the team: no name, no week. Listed under Entrance screens below the team.'];
+export const roleLabel = v => v === 'kiosk' ? KIOSK_ROLE[1] : ROLES.find(r => r[0] === v)?.[1] ?? v;
 
 // How somebody is employed, beside what they do (migration 0091). "On demand" is
 // stored as casual: out of the week's capacity, called in only when needed.
@@ -62,17 +64,30 @@ function openPerson(p) {
   const linkedin = input({ id: 'p-linkedin', type: 'url', value: p?.linkedin_url ?? '',
                            placeholder: 'https://www.linkedin.com/in/…', autocomplete: 'off' });
   const photo = photoPicker(p, name, linkedin);
-  const role = selectBox(ROLES.map(r => [r[0], r[1]]), p?.role ?? 'worker');
+  // the entrance screen (0301–0303; owner 14 Dec 2026: "a special role in team for kiosk mode computer"): offered when
+  // adding only — a login of its own that shows the farm, nobody of the team (no name, no week), made by admin-user "kiosk"
+  const roleList = ROLES.map(r => [r[0], r[1]]);
+  if (isNew) roleList.push([KIOSK_ROLE[0], KIOSK_ROLE[1]]);
+  const role = selectBox(roleList, p?.role ?? 'worker');
   role.id = 'p-role';
   const roleHint = el('div', 'hint');
   const setRoleHint = () => {
-    roleHint.textContent = ROLES.find(r => r[0] === role.value)?.[2] ?? '';
+    roleHint.textContent = [...ROLES, KIOSK_ROLE].find(r => r[0] === role.value)?.[2] ?? '';
     slots.hidden = role.value !== 'worker';
+    const screen = role.value === 'kiosk';
+    personBits.forEach(n => { if (n) n.hidden = screen; });
+    if (aiPart?.node) aiPart.node.hidden = screen;
+    if (respPart) respPart.hidden = screen || role.value === 'ai_only';
+    if (weekPart) weekPart.hidden = screen || role.value === 'ai_only';
+    if (signPart) signPart.hidden = role.value === 'ai_only';
+    if (screen) slots.hidden = true;
+    acctHint.textContent = screen
+      ? 'The entrance screen signs in to Naked Heart with this e-mail and password, typed once on it. Any address nobody else uses; nothing is sent to it.'
+      : acctHintText;
     // AI only (0242): no week, no login, no responsibilities — the database forces the same whatever is sent
-    const ai = role.value === 'ai_only';
-    [weekPart, signPart, respPart].forEach(n => { if (n) n.hidden = ai; });
+    save.textContent = screen ? 'Add entrance screen' : isNew ? 'Add person' : 'Save';
   };
-  let weekPart = null, signPart = null, respPart = null;
+  let weekPart = null, signPart = null, respPart = null, personBits = [], acctHint = null, acctHintText = '', aiPart = null, save = null;
 
   // Worker 1…10 — the slot names the weekly roster uses. Taken ones are shown
   // but cannot be picked twice.
@@ -130,14 +145,16 @@ function openPerson(p) {
   gen.onclick = () => { pw.value = suggestPassword(); pw.focus(); pw.select(); };
   pwRow.append(pw, gen);
   acct.append(pwRow);
-  acct.append(el('div', 'hint', isNew
+  acctHintText = isNew
     ? 'They sign in to Naked Brain with this e-mail and password. Write it down before you save — it is not shown again.'
     : p.has_login
       ? 'Type a new password only if you are resetting it. Changing the e-mail above changes the address they sign in with.'
-      : 'Fill in an e-mail and a password to give this person a login.'));
+      : 'Fill in an e-mail and a password to give this person a login.';
+  acctHint = el('div', 'hint', acctHintText);
+  acct.append(acctHint);
 
   // AI access (0242, here since 0.7.265): the tick, until when, what their own AI may read, the address to send
-  const aiPart = ai ? personAiSection(ai, p, role, email) : null;
+  aiPart = ai ? personAiSection(ai, p, role, email) : null;
   weekPart = el('div');
   weekPart.append(
     el('div', 'sec-title', 'Their week'),
@@ -153,31 +170,45 @@ function openPerson(p) {
     el('div', 'hint', isNew
       ? 'What their job covers is theirs as soon as they are saved (Team › Jobs…). Add or take off a label, and set their numbers, on the Team page.'
       : 'Set on the Team page: click a label to change its number, ＋ to add one. A change of job brings the new job’s labels.'));
+  const head = el('div', 'sec-title', 'The person');
+  const nameF = field('Name', name), surnameF = field('Surname', surname), linkedinF = field('LinkedIn profile link', linkedin);
+  const phoneF = field('Phone', phone);
+  personBits = [head, nameF, surnameF, linkedinF, photo.node, phoneF];
   d.body.append(
-    el('div', 'sec-title', 'The person'),
-    field('Name', name),
-    field('Surname', surname),
-    field('LinkedIn profile link', linkedin),
+    head, nameF, surnameF, linkedinF,
     photo.node,
     slots,
     (() => { const f = field('Job', role); f.append(roleHint); return f; })(),
     (() => {
       const g = el('div', 'grid2');
-      g.append(field('E-mail', email), field('Phone', phone));
+      g.append(field('E-mail', email), phoneF);
       return g;
     })(),
     aiPart?.node,
     weekPart, signPart, respPart,
   );
-  setRoleHint();
   paintSlots();
   d.box.addEventListener('paste', photo.onPaste);
 
   const cancel = el('button', 'btn', 'Cancel');
   cancel.onclick = d.close;
-  const save = el('button', 'btn btn-primary', isNew ? 'Add person' : 'Save');
+  save = el('button', 'btn btn-primary', isNew ? 'Add person' : 'Save');
+  setRoleHint();
   let createdId = null;   // the login made by admin-user, kept when save_person fails after it: a second Save only saves the person
   save.onclick = async () => {
+    if (role.value === 'kiosk') {
+      const e = email.value.trim().toLowerCase(), pass = pw.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { toast('The entrance screen needs an e-mail to sign in with', 'bad'); email.focus(); return; }
+      if (pass.length < 10) { toast('The password needs at least 10 characters', 'bad'); pw.focus(); return; }
+      busy(save, true, 'Adding…');
+      try {
+        const r = await fn('admin-user', { action: 'kiosk', farm_id: farm.id, email: e, password: pass });
+        d.close();
+        toast(r?.reopened ? `${e} is an entrance screen again` : `Entrance screen added: sign in on it with ${e}, then Settings › Entrance screen (kiosk)`, 'ok');
+        await afterSave();
+      } catch (err) { busy(save, false, 'Add entrance screen'); toast(err.message, 'bad'); }
+      return;
+    }
     const body = {
       farm_id: farm.id,
       worker_id: p?.worker_id ?? null,
@@ -430,10 +461,10 @@ function openActions(p) {
     });
   }
 
-  // The entrance screen's PIN (0301–0302): 6 digits made by the database, unique on the farm, shown once. A new one
+  // The entrance screen's PIN (0301–0302): 4 digits made by the database, unique on the farm, shown once. A new one
   // replaces the old (and ends a session open with it). For somebody active with a login of their own.
   if (p.has_login && p.active) {
-    item('Give a PIN for the entrance screen', 'Six digits, made for them and shown once. They type it on the entrance screen to enter data as themselves. A new PIN replaces the old one.', '', async () => {
+    item('Give a PIN for the entrance screen', 'Four digits, made for them and shown once; only managers give PINs. They type it on the entrance screen to enter data as themselves. A new PIN replaces the old one.', '', async () => {
       d.close();
       await givePin(p);
     });
@@ -510,7 +541,7 @@ async function givePin(p) {
   try { pin = await rpc('new_person_pin', { p_worker: p.worker_id }); }
   catch (e) { toast(e.message, 'bad'); return; }
   const d = drawer(`${p.name}'s PIN`, 'For the entrance screen');
-  const big = el('div', 'kpin-show', String(pin).replace(/^(\d{3})(\d{3})$/, '$1 $2'));
+  const big = el('div', 'kpin-show', String(pin));
   d.body.append(big,
     el('p', null, `Give it to ${p.name} now: it is shown only this once. On the entrance screen they tap Enter data and type it; they then enter data as themselves, until they tap Done or leave the screen untouched for 2 minutes.`),
     el('p', 'hint', 'Forgotten or seen by somebody else? Give a new one: the old one stops working at once.'));

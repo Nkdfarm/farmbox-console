@@ -314,7 +314,7 @@ export async function renderFarmView(view, farm) {
   if (view.classList.contains('is-kiosk')) {
     decide.hidden = true;
     fsBtn.hidden = true;
-    // "Enter data": a person's 6-digit PIN (kiosk.js, 0301–0302) lets them act with their own rights until Done or two
+    // "Enter data": a person's 4-digit PIN (kiosk.js, 0301–0302) lets them act with their own rights until Done or two
     // minutes untouched
     const enter = el('button', 'btn btn-sm btn-primary fv-enter', 'Enter data'); enter.type = 'button';
     enter.title = 'Type your PIN to enter data'; enter.dataset.slot = 'kiosk-enter';

@@ -3,7 +3,7 @@
 // PIN on it to enter data. Who manages the team adds one (admin-user "kiosk": the login and its access), opens one a
 // PIN lockout closed (kiosk_clear_lock), and switches one off (admin-user "kiosk_off": access off, login shut).
 import { rpc, fn } from '../api.js';
-import { el, field, input, toast, drawer, confirmDrawer, suggestPassword, busy, farmDay, farmWhen } from '../ui.js';
+import { el, field, input, toast, drawer, confirmDrawer, suggestPassword, busy, farmDay } from '../ui.js';
 
 const say = e => String(e?.message || e).replace(/^\d+ /, '');
 
@@ -29,12 +29,13 @@ export function screensCard(farm) {
       who.append(el('span', null, s.email || 'Entrance screen'));
       const locked = s.active && s.locked_until;
       who.append(el('span', 'hint', !s.active ? 'Switched off. Add it again with the same e-mail to switch it back on.'
-        : locked ? (s.locked_until === 'infinity' ? 'Locked after 20 wrong PINs today' : `Locked until ${farmWhen(s.locked_until)} after wrong PINs`)
+        : locked ? 'PIN entry locked after 10 wrong PINs: it still shows the farm. Open again lets people enter data.'
         : `On since ${farmDay(s.since)}`));
       row.append(who);
       const acts = el('div', 'row');
       if (locked) {
         const open = el('button', 'btn btn-sm', 'Open again');
+        open.title = 'Lets people type their PIN again (opens every screen of this farm)';
         open.onclick = async () => {
           busy(open, true, 'Opening…');
           try { await rpc('kiosk_clear_lock', { p_farm: farm.id }); toast('The entrance screen takes PINs again', 'ok'); await refresh(); }

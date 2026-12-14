@@ -3775,55 +3775,34 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underl
 @media (hover: none) { .table-wrap tbody tr:hover, table.people tbody tr:hover { background: none; } }
 
 /* ── Farm view at the three sizes and in kiosk mode (13 Dec 2026; farmview/index.js arrange()) ── */
-.fv-chips[hidden], .fv-side[hidden], .fv-side-handle[hidden] { display: none; }
 :root[data-pointer="coarse"] .fv-scroll { touch-action: none; }   /* index.js moves and pinches the board itself */
 :root[data-pointer="coarse"] .fv-bar .btn { min-width: var(--tap); }
 
-/* tablet: the chips strip — the KPI tiles on one thin line that scrolls sideways */
-.fv-view.is-tablet .fv-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
-.fv-view.is-tablet .fv-bar::-webkit-scrollbar { display: none; }
-.fv-view.is-tablet .fv-bar > * { flex: 0 0 auto; }
-.fv-view.is-tablet .fv-bar .fv-decide { flex: 0 1 auto; min-width: 0; max-width: 44%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.fv-view.is-tablet .fv-bar .fv-decide::-webkit-scrollbar { display: none; }
-.fv-view.is-tablet .fv-bar .fv-decide > * { flex: 0 0 auto; white-space: nowrap; }
-.fv-chips { margin: 0 0 6px; }
+/* tablet: three pages, one at a time (farmview/index.js) — Climate, Plan, Cams — and the dots that pick them */
+.fv-page[hidden] { display: none; }
 :root[data-size="tablet"] .page:has(> .fv-view.is-tablet) { padding-top: var(--space-2); padding-bottom: var(--space-2); }
-@media (max-height: 560px) { .fv-chips .tile { min-height: 34px; padding-block: 2px; } .fv-chips .tile-icon { width: 26px; height: 26px; } }
-.fv-chips .fv-kpi-row { display: flex; gap: 6px; padding: 0; overflow-x: auto; scrollbar-width: none; }
-.fv-chips .fv-kpi-row::-webkit-scrollbar { display: none; }
-.fv-chips .fv-col { flex: 0 0 auto; padding: 0; display: flex; }
-.fv-chips .tile { flex-direction: row; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border-radius: 999px; min-height: var(--tap); }
-.fv-chips .tile-icon { width: 30px; height: 30px; border-radius: 999px; }
-.fv-chips .tile-icon svg { width: 15px; height: 15px; }
-.fv-chips .tile-body { flex-direction: row-reverse; align-items: baseline; gap: 6px; width: auto; }
-.fv-chips .tile-value { font-size: 1.05rem; }
-.fv-chips .tile-label { font-size: var(--text-xs); margin: 0; white-space: nowrap; color: var(--text-muted); font-weight: 600; }
-.fv-chips .tile-sub, .fv-chips .tile-list, .fv-chips .tile-fams { display: none; }
-
-/* tablet: climate and cameras in a panel that swipes in from the right */
-.fv-side { position: fixed; top: 0; right: 0; bottom: 0; z-index: 40; width: min(640px, 58vw); display: flex; flex-direction: column;
-  background: var(--bg); border-left: 1px solid var(--border); box-shadow: var(--shadow-lg, 0 10px 40px rgba(0,0,0,.4));
-  transform: translateX(105%); transition: transform .22s ease; visibility: hidden; }
-.fv-view.side-open .fv-side { transform: none; visibility: visible; }
-.fv-side-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--border); touch-action: pan-y; }
-.fv-side-tabs { flex: 1; }
-.fv-side-tabs button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
-.fv-side-body { flex: 1; overflow: auto; padding: var(--space-3); overscroll-behavior: contain; }
-.fv-side-body .fv-block[hidden] { display: none !important; }
-.fv-side-body .fv-cols { display: flex !important; flex-direction: column; gap: 10px; }
-.fv-side-body .fv-col { padding: 0; width: 100%; }
-.fv-side-body .fv-col:empty { display: none; }
-.fv-side-body .fv-cams.fv-cols { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.fv-side-handle { position: fixed; right: 0; top: 50%; z-index: 39; transform: translateY(-50%); writing-mode: vertical-rl;
-  padding: 14px 8px; min-width: 32px; border: 1px solid var(--border); border-right: 0; border-radius: 12px 0 0 12px;
-  background: var(--surface); color: var(--text); font: 600 var(--text-sm)/1 Inter, system-ui, sans-serif; cursor: pointer; touch-action: none;
-  box-shadow: var(--shadow-md); }
-:root[data-pointer="coarse"] .fv-side-handle { min-width: 40px; padding: 18px 10px; }
-.fv-view.side-open .fv-side-handle { display: none; }
-@media (prefers-reduced-motion: reduce) { .fv-side { transition: none; } }
+.fv-page-climate, .fv-page-cams { display: flex; flex-direction: column; gap: 12px; padding-bottom: var(--space-3); touch-action: pan-y; }
+.fv-page-climate .fv-decide { margin: 0; }
+.fv-page .fv-cols { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 10px; }
+.fv-page .fv-col { padding: 0; width: 100%; grid-column: auto !important; }
+.fv-page .fv-col:empty { display: none; }
+.fv-page .fv-kpi-row.fv-cols { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important; padding: 0; }
+.fv-page .fv-kpi-row .tile { padding: 10px 12px; gap: 6px; }
+.fv-page .fv-kpi-row .tile-value { font-size: 1.6rem; }
+.fv-page .fv-kpi-row .tile-list { display: none; }
+.fv-page .fv-cams.fv-cols { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important; }
+.fv-dots { position: sticky; bottom: var(--bbar, 0px); z-index: 6; display: flex; justify-content: center; gap: 6px;
+  margin-top: 6px; padding: 4px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(6px); }
+.fv-dot { display: inline-flex; align-items: center; gap: 8px; min-height: var(--tap, 44px); min-width: 88px; justify-content: center;
+  padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-muted);
+  font: 600 var(--text-sm)/1 Inter, system-ui, sans-serif; cursor: pointer; }
+.fv-dot i { width: 9px; height: 9px; border-radius: 50%; background: var(--text-faint); }
+.fv-dot[aria-current="true"] { color: var(--text); border-color: var(--accent); }
+.fv-dot[aria-current="true"] i { background: var(--accent); }
+:root[data-size="tablet"] .fv-dot { min-height: 44px; }
 
 /* kiosk (the entrance screen): the page alone over the whole screen, the rail and the bars under it */
-.fv-view.is-kiosk { position: fixed; inset: 0; z-index: 30; background: var(--bg); padding: 6px; overflow: hidden; }
+.fv-view.is-kiosk { position: fixed; inset: 0; z-index: 36; background: var(--bg); padding: 6px; overflow: hidden; }
 .fv-view.is-kiosk .fv-bar { padding-top: 0; }
 /* the entrance screen's PIN (kiosk.js, 0301–0302): the pad, and the bar while a person's PIN acts */
 html[data-acting] .fv-view.is-kiosk { position: static; inset: auto; z-index: auto; padding: 0; }
@@ -3845,3 +3824,29 @@ html[data-acting] body { padding-bottom: 64px; }
 .kpin-show { font-size: 2.6rem; font-weight: 700; letter-spacing: .12em; text-align: center; padding: 18px 0; font-variant-numeric: tabular-nums; }
 .kpin-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 150; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: var(--accent); color: var(--accent-ink); font-size: 1rem; }
 .kpin-bar .btn { background: #fff; color: #000; }
+
+/* portrait (14 Dec 2026: the Tab A11 held upright, the entrance screen hung upright): the rail becomes a bar along the
+   bottom — the sections, then the person, the gear and the connection — and the page gets the whole width */
+:root { --bbar: 0px; }
+:root[data-orient="portrait"] { --bbar: 60px; }
+:root[data-orient="portrait"] .shell { grid-template-columns: minmax(0, 1fr); }
+:root[data-orient="portrait"] .rail { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 35; height: var(--bbar);
+  flex-direction: row; align-items: stretch; justify-content: flex-start; padding: 0 4px; gap: 0; overflow-x: auto; overflow-y: hidden;
+  border-right: 0; border-top: 1px solid var(--border); }
+:root[data-orient="portrait"] .rail .brand, :root[data-orient="portrait"] .rail-sep { display: none; }
+:root[data-orient="portrait"] .rail a { width: auto; min-width: 52px; flex: 1 0 52px; height: auto; border-left: 0; border-right: 0;
+  border-top: 3px solid transparent; border-bottom: 3px solid transparent; }
+:root[data-orient="portrait"] .rail a[aria-current="page"] { border-left-color: transparent; border-top-color: var(--accent); }
+:root[data-orient="portrait"] .rail a svg { width: 22px; height: 22px; }
+:root[data-orient="portrait"] .rail .rail-dot { top: 8px; left: calc(50% + 4px); }
+:root[data-orient="portrait"] .rail-foot { margin: 0 0 0 4px; padding: 0 0 0 4px; border-top: 0; border-left: 1px solid var(--divider);
+  flex-direction: row; align-self: stretch; align-items: center; flex: 0 0 auto; }
+:root[data-orient="portrait"] .main { padding-bottom: var(--bbar); }
+:root[data-orient="portrait"] .me-menu { left: auto; right: 8px; bottom: calc(var(--bbar) + 8px); }
+:root[data-orient="portrait"] .toast { bottom: calc(var(--bbar) + var(--space-4)); }
+:root[data-orient="portrait"] .update-card, :root[data-orient="portrait"] .update-done { bottom: calc(var(--bbar) + var(--space-4)); }
+/* Fit page: a board narrower than its scroller sits in the middle, at the top */
+.fv-scroll { display: flex; align-items: flex-start; }
+.fv-scroll > .fv-board { flex: none; margin: 0 auto; }
+/* the plan's own controls (2D/3D, layers, zoom, full screen) only on the Plan page */
+.fv-view.is-tablet:not([data-page="plan"]) .fv-bar > :is(.fv-seg, .fv-layer-wrap, .btn:not(.fv-enter)) { display: none; }

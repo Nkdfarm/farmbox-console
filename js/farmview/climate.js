@@ -390,8 +390,8 @@ export function drawClimate(slot, fv) {
   const align = () => {
     const air = zoneBoxes[0]?.body.querySelector('.fvc-airline'), out = wx?.now.querySelector('.fvc-air');
     if (!air || !out || !wx.top.offsetHeight) return;
-    // in the tablet's side panel the boxes are one under the other: nothing to line up, the rose at its own size
-    if (slot.closest('.fv-side')) { wx.top.style.height = ''; wx.top.style.setProperty('--fvc-rose', '150px'); return; }
+    // on the tablet's Climate page the boxes are one under the other: nothing to line up, the rose at its own size
+    if (slot.closest('.fv-page')) { wx.top.style.height = ''; wx.top.style.setProperty('--fvc-rose', '150px'); return; }
     const z = wx.top.getBoundingClientRect().height / wx.top.offsetHeight || 1;   // the board's CSS zoom: measured on screen, set unzoomed
     const d = (air.getBoundingClientRect().top - out.getBoundingClientRect().top) / z;
     if (Math.abs(d) < 1) return;

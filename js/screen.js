@@ -4,7 +4,7 @@
 //            owner, so 1340 × 800 CSS px at a pixel ratio of 1 or about 893 × 533 at 1.5, less the browser's bar — the
 //            real viewport comes from Settings › This screen once released; ASSUMED until then)
 //   desktop  as before
-//   wall     1920 px wide and up (the entrance touch screen, 43–55"): the whole console is zoomed by width / 1920, so a
+//   wall     long side 1920 px and up (the entrance touch screen, 43–55", hung upright since 14 Dec 2026): the whole console is zoomed by the long side / 1920, so a
 //            4K screen shows the 1920 layout twice as big — readable at 3 m — and a 1920 screen is exactly the desktop
 // A device may hold its own choice (Settings › This screen › Layout size): a laptop that falls under 1400 px keeps the
 // desktop, a tablet can be tried at the wall size. Sets on <html>: data-size, data-pointer (coarse | fine), data-kiosk.
@@ -28,7 +28,11 @@ export const sizeChoice = () => { const s = pref.get(SIZE_KEY); return SIZES.inc
 export function setSizeChoice(v) { pref.set(SIZE_KEY, SIZES.includes(v) ? v : null); apply(); }
 
 // the CSS viewport without the wall zoom (innerWidth is measured unzoomed: zoom on <html> does not change it)
-const autoSize = (w = innerWidth, h = innerHeight) => w >= WALL_W ? 'wall' : (w < 1400 || h < 820) ? 'tablet' : 'desktop';
+// wall: the long side 1920 and up and the short one 1080 and up, either way round (the entrance screen hangs upright,
+// owner 14 Dec 2026); tablet: under 1400 wide or under 820 high (the Tab A11 is used upright too, 800 × 1340)
+const autoSize = (w = innerWidth, h = innerHeight) =>
+  Math.max(w, h) >= WALL_W && Math.min(w, h) >= 1080 ? 'wall' : (w < 1400 || h < 820) ? 'tablet' : 'desktop';
+export const portrait = () => innerHeight > innerWidth;
 export const size = () => root.dataset.size || autoSize();
 export const isTablet = () => size() === 'tablet';
 export const isWall = () => size() === 'wall';
@@ -51,14 +55,16 @@ function apply() {
   // the touch rules follow the main pointer (a touch laptop with a mouse keeps the desktop's sizes), and always the kiosk
   root.dataset.pointer = coarseQ.matches || kioskOn() ? 'coarse' : 'fine';
   root.dataset.kiosk = kioskOn() ? '1' : '';
+  // portrait: the rail becomes a bar along the bottom (styles.css), the page gets the whole width
+  root.dataset.orient = portrait() ? 'portrait' : 'landscape';
   // the wall zoom: by width, from 1920 (a 1920 screen is the desktop as it was); none at the other sizes
-  const z = s === 'wall' ? Math.max(1, innerWidth / WALL_W) : 1;
+  const z = s === 'wall' ? Math.max(1, Math.max(innerWidth, innerHeight) / WALL_W) : 1;   // by the long side: 4K upright is 2 too
   root.style.zoom = z > 1.001 ? String(+z.toFixed(4)) : '';
   root.style.setProperty('--wall-z', String(z > 1.001 ? +z.toFixed(4) : 1));
   // viewport units grow with the zoom on <html> (100vh would be twice the screen at 4K): the CSS takes --vh instead
   if (z > 1.001) { root.style.setProperty('--vh', (innerHeight / z / 100).toFixed(3) + 'px'); root.style.setProperty('--vh100', (innerHeight / z).toFixed(1) + 'px'); }
   else { root.style.removeProperty('--vh'); root.style.removeProperty('--vh100'); }
-  const key = s + '|' + root.dataset.pointer + '|' + root.dataset.kiosk;
+  const key = s + '|' + root.dataset.pointer + '|' + root.dataset.kiosk + '|' + root.dataset.orient;
   if (key !== last) { last = key; subs.forEach(cb => { try { cb(s); } catch (e) { console.warn('screen', e); } }); }
 }
 

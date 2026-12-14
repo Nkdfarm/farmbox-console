@@ -2745,6 +2745,13 @@ img.pd-wait { background: linear-gradient(100deg, var(--surface-2) 30%, var(--su
   .op-meta { flex-direction: row; flex-wrap: wrap; gap: var(--space-2); }
   .op-acts { justify-content: flex-start; }
 }
+/* Team › Entrance screens (0301–0302) */
+.team-screens { margin-top: var(--space-4); }
+.team-screens-head { justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
+.team-screens-body { margin-top: var(--space-3); display: flex; flex-direction: column; }
+.team-screens-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: 8px 0; border-top: 1px solid var(--border); }
+.team-screens-who { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.team-screens-row.is-off .team-screens-who > span:first-child { opacity: .55; }
 .team-ai-perms { margin-top: var(--space-4); }
 .team-ai-perms-body { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
 .team-ai-perms-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--space-4); }

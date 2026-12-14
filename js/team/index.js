@@ -7,6 +7,7 @@ import { aiPermissionsCard } from '../team-ai-permissions.js';
 import { loading, el, setPhotos, pageHead, pref, addDays, parseYmd, isoDow } from '../ui.js';
 import { openJobs } from './jobs.js';
 import { planCard } from './plan.js';
+import { screensCard } from './screens.js';
 import { S, teamWeek, which } from './state.js';
 import { table } from './table.js';
 
@@ -115,6 +116,8 @@ export function paint() {
   if (may && S.AI) S.mount.append(aiLine(S.AI, reload));
   // AI permissions (0285, AI build mode P3): what the console's AI may propose and build; read-only but for the admin and manager
   S.mount.append(aiPermissionsCard(S.farm));
+  // Entrance screens (0301–0302, 14 Dec 2026): who manages the team adds, opens and switches off the farm's screens
+  if (may) S.mount.append(screensCard(S.farm));
 
   // the old Hours page, as it was
   const fold = el('details', 'card card-pad team-hours');

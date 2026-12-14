@@ -21,6 +21,7 @@ import { drawClimate } from './climate.js';
 import { drawCamStrip } from './camstrip.js';
 import { decideStrip } from '../dashboard.js';
 import { isTablet, onSize, kioskOn, wallZoom } from '../screen.js';
+import { openPinPad, kioskActing } from '../kiosk.js';
 
 const K = 25;                                   // board pixels a metre, at zoom 100 %
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2];
@@ -313,9 +314,12 @@ export async function renderFarmView(view, farm) {
   if (view.classList.contains('is-kiosk')) {
     decide.hidden = true;
     fsBtn.hidden = true;
-    // the spot of "Enter data" (a person's 4-digit PIN unlocks input; built with the kiosk account, step 5): a placeholder
-    const enter = el('button', 'btn btn-sm fv-enter', 'Enter data'); enter.type = 'button'; enter.disabled = true;
-    enter.title = 'Coming: enter data with your PIN'; enter.dataset.slot = 'kiosk-enter';
+    // "Enter data": a person's 6-digit PIN (kiosk.js, 0301–0302) lets them act with their own rights until Done or two
+    // minutes untouched
+    const enter = el('button', 'btn btn-sm btn-primary fv-enter', 'Enter data'); enter.type = 'button';
+    enter.title = 'Type your PIN to enter data'; enter.dataset.slot = 'kiosk-enter';
+    enter.hidden = !!kioskActing();
+    enter.onclick = openPinPad;
     bar.append(enter);
     if (!document.fullscreenElement) window.addEventListener('pointerdown', () => { if (kioskOn() && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, { ...sig, once: true });
     // two minutes untouched (screen.js): Fit again, the panel closed, the board back to its top left

@@ -64,12 +64,26 @@ export class ApiError extends Error {
   }
 }
 
+// The entrance screen (0301–0302, kiosk.js): while a person's PIN is acting, their ticket rides on every database and
+// function call, and the database treats the screen as that person. Never on /auth or /storage (their CORS lists no
+// such header, and the storage refuses the screen anyway). Kept in memory only: a reload is back to view-only.
+let kioskTicket = null;
+// Ending it drops the reads kept on this device while the person acted: their rights may have shown more than the
+// screen's own, and the Overview drawn next must not start from them (verifier, 14 Dec 2026).
+export const setKioskTicket = async t => {
+  const had = kioskTicket;
+  kioskTicket = t || null;
+  if (had && !kioskTicket) { try { await caches.delete(DATA_CACHE); } catch { /* nothing kept */ } }
+};
+const ticketFor = path => kioskTicket && /^\/(rest|functions)\/v1\//.test(path) ? { 'x-kiosk-ticket': kioskTicket } : {};
+
 async function raw(path, opts = {}, token) {
   const res = await fetch(URL_BASE + path, {
     ...opts,
     headers: {
       apikey: ANON,
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(token ? ticketFor(path) : {}),
       ...(opts.body && !(opts.body instanceof Blob) ? { 'Content-Type': 'application/json' } : {}),
       ...(opts.headers || {}),
     },

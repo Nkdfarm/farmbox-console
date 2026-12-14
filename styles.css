@@ -3825,3 +3825,23 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underl
 /* kiosk (the entrance screen): the page alone over the whole screen, the rail and the bars under it */
 .fv-view.is-kiosk { position: fixed; inset: 0; z-index: 30; background: var(--bg); padding: 6px; overflow: hidden; }
 .fv-view.is-kiosk .fv-bar { padding-top: 0; }
+/* the entrance screen's PIN (kiosk.js, 0301–0302): the pad, and the bar while a person's PIN acts */
+html[data-acting] .fv-view.is-kiosk { position: static; inset: auto; z-index: auto; padding: 0; }
+html[data-acting] .fv-enter { display: none; }
+html[data-acting] body { padding-bottom: 64px; }
+.kpin-scrim { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; }
+.kpin { background: var(--surface); color: var(--text); border-radius: 16px; padding: 24px; width: min(360px, 92vw); display: flex; flex-direction: column; align-items: center; gap: 14px; box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+.kpin-title { font-size: 1.25rem; font-weight: 600; }
+.kpin-dots { display: flex; gap: 12px; }
+.kpin-dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent); }
+.kpin-dot.is-on { background: var(--accent); }
+.kpin-msg { min-height: 2.6em; text-align: center; font-size: .9rem; color: var(--text-muted); }
+.kpin-msg.is-bad { color: var(--error); }
+.kpin-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; }
+.kpin-key { height: 64px; font-size: 1.6rem; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: inherit; cursor: pointer; touch-action: manipulation; }
+.kpin-key:active { background: var(--border); }
+.kpin-key.is-fn { font-size: 1rem; }
+.kpin-cancel { width: 100%; }
+.kpin-show { font-size: 2.6rem; font-weight: 700; letter-spacing: .12em; text-align: center; padding: 18px 0; font-variant-numeric: tabular-nums; }
+.kpin-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 150; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: var(--accent); color: var(--accent-ink); font-size: 1rem; }
+.kpin-bar .btn { background: #fff; color: #000; }

@@ -430,6 +430,22 @@ function openActions(p) {
     });
   }
 
+  // The entrance screen's PIN (0301–0302): 6 digits made by the database, unique on the farm, shown once. A new one
+  // replaces the old (and ends a session open with it). For somebody active with a login of their own.
+  if (p.has_login && p.active) {
+    item('Give a PIN for the entrance screen', 'Six digits, made for them and shown once. They type it on the entrance screen to enter data as themselves. A new PIN replaces the old one.', '', async () => {
+      d.close();
+      await givePin(p);
+    });
+    item('Remove the PIN', 'Their PIN no longer opens the entrance screen.', '', async () => {
+      d.close();
+      try {
+        const had = await rpc('clear_person_pin', { p_worker: p.worker_id });
+        toast(had ? `${p.name}'s PIN is removed` : `${p.name} had no PIN`, 'ok');
+      } catch (e) { toast(e.message, 'bad'); }
+    });
+  }
+
   if (p.active && self) {
     list.append(el('div', 'note', 'This is you: another admin switches you off or removes you.'));
   } else if (p.active) {
@@ -486,6 +502,21 @@ function openActions(p) {
   const close = el('button', 'btn', 'Close');
   close.onclick = d.close;
   d.footer.append(close);
+}
+
+// A new PIN, shown once in big digits (it is not kept anywhere readable: the database holds only its hash).
+async function givePin(p) {
+  let pin;
+  try { pin = await rpc('new_person_pin', { p_worker: p.worker_id }); }
+  catch (e) { toast(e.message, 'bad'); return; }
+  const d = drawer(`${p.name}'s PIN`, 'For the entrance screen');
+  const big = el('div', 'kpin-show', String(pin).replace(/^(\d{3})(\d{3})$/, '$1 $2'));
+  d.body.append(big,
+    el('p', null, `Give it to ${p.name} now: it is shown only this once. On the entrance screen they tap Enter data and type it; they then enter data as themselves, until they tap Done or leave the screen untouched for 2 minutes.`),
+    el('p', 'hint', 'Forgotten or seen by somebody else? Give a new one: the old one stops working at once.'));
+  const ok = el('button', 'btn btn-primary', 'Done');
+  ok.onclick = d.close;
+  d.footer.append(ok);
 }
 
 async function resetPassword(p) {

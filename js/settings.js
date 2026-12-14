@@ -14,6 +14,7 @@ import { VERSION, checkForUpdate, updateNow } from './update.js';
 import { setCalendarView, calendarView } from './dashboard.js';
 import { familiesRow } from './families.js';
 import { aiSpendLine, aiModelLine } from './aicost.js';
+import { size, sizeChoice, setSizeChoice, pointer, standalone, kioskOn, setKiosk, wallZoom, onSize } from './screen.js';
 
 const THEME_KEY = 'fbc_theme';
 const START_KEY = 'fbc_start';
@@ -75,6 +76,7 @@ export function openSettings(ctx) {
     section('Account', account(ctx, d)),
     section('Version', version()),
     section('Version log', versionLog()),
+    section('This screen', screenInfo()),
     section('This device', device()),
   );
   const close = el('button', 'btn', 'Close');
@@ -625,6 +627,40 @@ function versionLog() {
 }
 
 // ── this device ────────────────────────────────────────────────────────────
+// ── this screen (13 Dec 2026, plan-responsive-kiosk): what the console sees of the screen — read on the Tab A11 by the
+// owner, its numbers set the tablet size — the size chosen, and the entrance screen's kiosk mode
+function screenInfo() {
+  const list = el('div', 'set-list');
+  const facts = el('div', 'set-facts');
+  const paint = () => {
+    const z = wallZoom();
+    const vv = window.visualViewport;
+    facts.replaceChildren(...[
+      ['Viewport (CSS px)', `${innerWidth} × ${innerHeight}`],
+      ['Screen (CSS px)', `${screen.width} × ${screen.height}${screen.orientation?.type ? ' · ' + screen.orientation.type.replace('-primary', '').replace('-secondary', ' (turned)') : ''}`],
+      ['Pixel ratio', String(+devicePixelRatio.toFixed(3))],
+      ['Pointer', pointer()],
+      ['Opened as', standalone() ? 'installed app' : 'browser tab'],
+      ['Layout size', size() + (sizeChoice() === 'auto' ? ' (automatic)' : ' (chosen on this device)') + (z > 1 ? ` · zoom ${z.toFixed(2)}` : '')],
+      ...(vv && Math.abs(vv.scale - 1) > 0.01 ? [['Pinch zoom', vv.scale.toFixed(2)]] : []),
+    ].map(([k, v]) => { const r = el('div', 'set-fact'); r.append(el('span', null, k), el('b', null, v)); return r; }));
+  };
+  paint();
+  const off = onSize(paint);
+  const rs = () => { if (!facts.isConnected) { removeEventListener('resize', rs); off(); return; } paint(); };
+  addEventListener('resize', rs);
+  list.append(row('What the console sees', 'Read this on a new screen: the tablet and wall sizes are set from these numbers.', facts));
+
+  list.append(row('Layout size', 'Automatic: tablet under 1400 × 820, wall from 1920 wide. Choose one to keep it on this device.',
+    segmented([['auto', 'Auto'], ['tablet', 'Tablet'], ['desktop', 'Desktop'], ['wall', 'Wall']],
+      sizeChoice(), v => { setSizeChoice(v); paint(); }, 'Layout size')));
+
+  const kw = switchBox(kioskOn(), on => { setKiosk(on); toast(on ? 'Entrance screen: Overview full screen, back to it after 2 min untouched' : 'Entrance screen off', 'ok'); }, 'Entrance screen');
+  list.append(row('Entrance screen (kiosk)',
+    'Opens Overview full screen, goes back to it after 2 minutes untouched, no edit controls on it. Also ?kiosk=1 or ?kiosk=0 in the address.', kw));
+  return list;
+}
+
 function device() {
   const list = el('div', 'set-list');
   const reset = el('button', 'btn btn-sm', 'Reset');

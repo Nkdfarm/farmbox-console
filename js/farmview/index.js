@@ -3,6 +3,11 @@
 // strip and the camera strip. The strips are cut into the plan's own columns, so each block sits under its part of the
 // house (weather under FB Tech 1, the NFT and E&B zone under Bays 1–4, …). Scrolls both ways; zoom, 2D/3D, layers and
 // full screen in the top right corner. Plan: docs/plan-farm-view-2026-12-08.md.
+// Three sizes (13 Dec 2026, docs/plan-responsive-kiosk-2026-12-13.md, screen.js): on a tablet the plan fills the screen,
+// the KPI tiles become a strip of chips above it and climate and cameras a side panel that swipes in (tabs); Fit fits
+// width and height. Desktop as before. Wall: the stacked board, zoomed with the whole console. Touch: pinch to zoom,
+// one or two fingers to move. Kiosk (the entrance screen): the page alone over the whole screen, no edit controls,
+// back to Fit after two minutes untouched (screen.js brings it back to Overview).
 //
 // The blocks share one object, `fv` (below): the farm unit, its site file, the scale, the columns, FarmNet read once a
 // minute (fv.onFn), a minute tick (fv.onTick) and fv.go(address). Each block is a module with draw(slot, fv).
@@ -15,6 +20,7 @@ import { drawPlan } from './plan2d.js';
 import { drawClimate } from './climate.js';
 import { drawCamStrip } from './camstrip.js';
 import { decideStrip } from '../dashboard.js';
+import { isTablet, onSize, kioskOn, wallZoom } from '../screen.js';
 
 const K = 25;                                   // board pixels a metre, at zoom 100 %
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2];
@@ -66,10 +72,19 @@ export async function renderFarmView(view, farm) {
   // KPI, climate and irrigation, the plan, the cameras: one above the other on the same ten modules (owner, 9 Dec 2026).
   // A site without FarmNet (FarmLab's draft, 10 Dec 2026) has no climate strip and reads nothing from FarmNet.
   const hasFn = site.farmnet !== false;
-  if (hasFn) board.append(slots.kpis, slots.climate, slots.plan, slots.cams);
-  else board.append(slots.kpis, slots.plan, slots.cams);
+  // tablet: the chips above the scroller, climate and cameras in the side panel (arrange(), below)
+  const chips = el('div', 'fv-chips');
+  const side = el('aside', 'fv-side'), sideBody = el('div', 'fv-side-body'), sideTabs = el('div', 'seg fv-side-tabs');
+  side.setAttribute('aria-label', hasFn ? 'Climate and cameras' : 'Cameras');
+  const handle = el('button', 'fv-side-handle', hasFn ? 'Climate · Cams' : 'Cams'); handle.type = 'button';
+  handle.setAttribute('aria-label', 'Open ' + (hasFn ? 'climate and cameras' : 'cameras'));
+  const sideX = el('button', 'btn btn-sm btn-ghost btn-icon fv-side-x', '✕'); sideX.type = 'button'; sideX.setAttribute('aria-label', 'Close the panel');
+  const sideHead = el('div', 'fv-side-head');
+  sideHead.append(sideTabs, sideX);
+  side.append(sideHead, sideBody);
   scroller.append(board);
-  view.append(bar, scroller);
+  view.append(bar, chips, scroller, side, handle);
+  if (kioskOn()) view.classList.add('is-kiosk');
 
   // ── the shared object
   const fnSubs = new Set(), tickSubs = new Set();
@@ -103,10 +118,70 @@ export async function renderFarmView(view, farm) {
     },
   };
 
-  // ── zoom: the board's own CSS zoom, so the scroller's size follows; Fit is the width of the screen
+  // ── the three sizes: the blocks are moved, never drawn twice (their timers and listeners stay with them)
+  let sideTab = hasFn ? 'climate' : 'cams', tablet = null;
+  const tabs = hasFn ? [['climate', 'Climate'], ['cams', 'Cams']] : [['cams', 'Cams']];
+  tabs.forEach(([v, label]) => {
+    const b = el('button', 'btn btn-sm', label); b.type = 'button'; b.dataset.v = v;
+    b.onclick = () => { sideTab = v; paintSide(); };
+    sideTabs.append(b);
+  });
+  const paintSide = () => {
+    sideTabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === sideTab)));
+    slots.climate.hidden = sideTab !== 'climate'; slots.cams.hidden = sideTab !== 'cams';
+  };
+  const openSide = on => {
+    view.classList.toggle('side-open', on);
+    side.setAttribute('aria-hidden', String(!on)); handle.setAttribute('aria-expanded', String(on));
+    if (on) paintSide();
+  };
+  handle.onclick = () => openSide(!view.classList.contains('side-open'));
+  sideX.onclick = () => openSide(false);
+  const arrange = () => {
+    const t = isTablet();
+    if (t === tablet) return;
+    tablet = t;
+    view.classList.toggle('is-tablet', t);
+    if (t) {
+      chips.append(slots.kpis);
+      sideBody.append(...(hasFn ? [slots.climate] : []), slots.cams);
+      board.replaceChildren(slots.plan);
+      paintSide();
+    } else {
+      slots.climate.hidden = slots.cams.hidden = false;
+      openSide(false);
+      board.replaceChildren(...(hasFn ? [slots.kpis, slots.climate, slots.plan, slots.cams] : [slots.kpis, slots.plan, slots.cams]));
+    }
+    side.hidden = handle.hidden = chips.hidden = !t;
+  };
+  arrange();
+  // swipe: from the right edge (the handle) to the left opens the panel, on the panel to the right closes it
+  const swipe = (node, dirOpen) => {
+    let s0 = null;
+    node.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') s0 = { x: e.clientX, y: e.clientY }; });
+    node.addEventListener('pointerup', e => {
+      if (!s0) return;
+      const dx = e.clientX - s0.x, dy = e.clientY - s0.y; s0 = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) openSide(dirOpen ? dx < 0 : !(dx > 0));
+    });
+    node.addEventListener('pointercancel', () => { s0 = null; });
+  };
+  swipe(handle, true); swipe(sideHead, false);
+  side.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') side._sx = { x: e.clientX, y: e.clientY }; });
+  side.addEventListener('pointerup', e => {
+    const s0 = side._sx; side._sx = null;
+    if (s0 && e.clientX - s0.x > 80 && Math.abs(e.clientX - s0.x) > Math.abs(e.clientY - s0.y) * 2) openSide(false);
+  });
+
+  // ── zoom: the board's own CSS zoom, so the scroller's size follows; Fit is the width of the screen (on a tablet, the
+  // width and the height: the plan alone is on the board there)
   const zoomLabel = el('button', 'btn btn-sm btn-ghost fv-zoom-label');
-  const zoomOf = () => { const z = pref.get(ZOOM_KEY); return z && z !== 'fit' ? Math.min(2, Math.max(0.2, Number(z) || 1)) : 'fit'; };
-  const fitZoom = () => Math.max(0.2, Math.min(2, (scroller.clientWidth - 8) / width));
+  const zoomOf = () => { const z = pref.get(ZOOM_KEY); return z && z !== 'fit' ? Math.min(2, Math.max(0.1, Number(z) || 1)) : 'fit'; };
+  const fitZoom = () => {
+    const w = (scroller.clientWidth - 8) / width;
+    const h = tablet ? (scroller.clientHeight - 8) / (planHeight + 32) : Infinity;   // the board's padding: 16 + 16
+    return Math.max(tablet ? 0.1 : 0.2, Math.min(2, w, h));   // a small tablet: the whole plan, small, then a pinch
+  };
   const applyZoom = (keepCentre = true) => {
     const want = zoomOf(), z = want === 'fit' ? fitZoom() : want;
     const old = Number(board.style.zoom) || 1;
@@ -120,34 +195,73 @@ export async function renderFarmView(view, farm) {
     const next = dir > 0 ? ZOOMS.find(x => x > z + 0.01) ?? ZOOMS.at(-1) : [...ZOOMS].reverse().find(x => x < z - 0.01) ?? ZOOMS[0];
     pref.set(ZOOM_KEY, String(next)); applyZoom();
   };
-  zoomLabel.title = 'Back to the width of the screen'; zoomLabel.type = 'button';
+  zoomLabel.title = 'Fit: back to the whole plan on the screen'; zoomLabel.type = 'button';
   zoomLabel.onclick = () => { pref.set(ZOOM_KEY, zoomOf() === 'fit' ? '1' : 'fit'); applyZoom(); };
   const zBtn = (txt, title, fn) => { const b = el('button', 'btn btn-sm btn-ghost', txt); b.type = 'button'; b.title = title; b.onclick = fn; return b; };
   // Ctrl + wheel zooms the board (the browser's own zoom would zoom the whole console)
   scroller.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); step(e.deltaY < 0 ? 1 : -1); }, { passive: false });
-  // drag the board to move round it (not on something that opens a page)
-  let drag = null;
+  // drag the board to move round it, with the mouse or one finger; two fingers pinch to zoom and move (13 Dec 2026).
+  // A drag that started on something that opens a page does not open it (the click after a move is swallowed).
+  const pts = new Map();
+  let drag = null, pinch = null, swallow = false;
+  const zoomNow = () => Number(board.style.zoom) || 1;
+  const pinchStart = () => {
+    const [a, b] = [...pts.values()], r = scroller.getBoundingClientRect(), wz = wallZoom(), z = zoomNow();
+    const mx = ((a.x + b.x) / 2 - r.left / 1) / wz, my = ((a.y + b.y) / 2 - r.top / 1) / wz;
+    pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: z, cx: (scroller.scrollLeft + mx) / z, cy: (scroller.scrollTop + my) / z };
+    drag = null;
+  };
   scroller.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || e.target.closest('a, button, input, select, [data-go], .fv-3d')) return;
-    drag = { x: e.clientX, y: e.clientY, l: scroller.scrollLeft, t: scroller.scrollTop, moved: false };
+    if (e.target.closest('input, select, textarea, .fv-3d')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) pinchStart();
+    else if (pts.size === 1) drag = { x: e.clientX, y: e.clientY, l: scroller.scrollLeft, t: scroller.scrollTop, moved: false };
   });
   window.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const wz = wallZoom();
+    if (pinch && pts.size >= 2) {
+      const [a, b] = [...pts.values()], r = scroller.getBoundingClientRect();
+      const z = Math.max(tablet ? 0.1 : 0.2, Math.min(2, pinch.z0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d0));
+      const mx = ((a.x + b.x) / 2 - r.left) / wz, my = ((a.y + b.y) / 2 - r.top) / wz;
+      board.style.zoom = String(z);
+      zoomLabel.textContent = Math.round(z * 100) + ' %';
+      scroller.scrollLeft = pinch.cx * z - mx; scroller.scrollTop = pinch.cy * z - my;
+      swallow = true;
+      return;
+    }
     if (!drag) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-    drag.moved = true; scroller.classList.add('is-dragging');
+    const dx = (e.clientX - drag.x) / wz, dy = (e.clientY - drag.y) / wz;
+    if (!drag.moved && Math.hypot(dx, dy) < (e.pointerType === 'mouse' ? 4 : 8)) return;
+    drag.moved = true; swallow = true; scroller.classList.add('is-dragging');
     scroller.scrollLeft = drag.l - dx; scroller.scrollTop = drag.t - dy;
   }, sig);
-  window.addEventListener('pointerup', () => { drag = null; scroller.classList.remove('is-dragging'); }, sig);
-  const ro = new ResizeObserver(() => { if (zoomOf() === 'fit') applyZoom(false); fitHeight(); });
+  const lift = e => {
+    if (!pts.delete(e.pointerId)) return;
+    if (pinch && pts.size < 2) {
+      pref.set(ZOOM_KEY, String(+zoomNow().toFixed(3))); pinch = null;
+      // the finger still down goes on moving the board from where it is
+      const [p] = [...pts.values()];
+      drag = p ? { x: p.x, y: p.y, l: scroller.scrollLeft, t: scroller.scrollTop, moved: true } : null;
+    }
+    if (!pts.size) { drag = null; scroller.classList.remove('is-dragging'); setTimeout(() => { swallow = false; }, 0); }
+  };
+  window.addEventListener('pointerup', lift, sig);
+  window.addEventListener('pointercancel', lift, sig);
+  scroller.addEventListener('click', e => { if (swallow) { e.preventDefault(); e.stopPropagation(); swallow = false; } }, true);
+  const ro = new ResizeObserver(() => { arrange(); if (zoomOf() === 'fit') applyZoom(false); fitHeight(); });
   ro.observe(scroller);
   visit.signal.addEventListener('abort', () => { ro.disconnect(); clearInterval(timer); planCtl?.dispose?.(); });
 
   // the scroller fills the window under the console's top bars (the whole screen in full screen)
   const fitHeight = () => {
     if (document.fullscreenElement === view) { scroller.style.height = ''; return; }
-    const top = scroller.getBoundingClientRect().top + window.scrollY;
-    scroller.style.height = `calc(100dvh - ${Math.round(top) + 12}px)`;
+    // measured in the console's own px: under the wall zoom the screen is measured zoomed (screen.js)
+    const wz = wallZoom();
+    const top = (scroller.getBoundingClientRect().top + window.scrollY) / wz;
+    scroller.style.height = `${Math.max(240, Math.round(innerHeight / wz - top - (view.classList.contains('is-kiosk') ? 6 : 12)))}px`;
   };
 
   // ── 2D / 3D
@@ -194,6 +308,22 @@ export async function renderFarmView(view, farm) {
   const decide = decideStrip(unit);
   decide.classList.add('fv-decide');
   if (site.model3d === false) seg.hidden = true;            // FarmLab: no 3D model of its own yet
+  // kiosk (the entrance screen): no edit controls — the "To decide" strip opens approvals — and no full-screen button,
+  // the page is already the whole screen; the browser's own full screen at the first touch (it needs one)
+  if (view.classList.contains('is-kiosk')) {
+    decide.hidden = true;
+    fsBtn.hidden = true;
+    // the spot of "Enter data" (a person's 4-digit PIN unlocks input; built with the kiosk account, step 5): a placeholder
+    const enter = el('button', 'btn btn-sm fv-enter', 'Enter data'); enter.type = 'button'; enter.disabled = true;
+    enter.title = 'Coming: enter data with your PIN'; enter.dataset.slot = 'kiosk-enter';
+    bar.append(enter);
+    if (!document.fullscreenElement) window.addEventListener('pointerdown', () => { if (kioskOn() && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, { ...sig, once: true });
+    // two minutes untouched (screen.js): Fit again, the panel closed, the board back to its top left
+    window.addEventListener('fbc:kiosk-home', () => { pref.set(ZOOM_KEY, 'fit'); openSide(false); applyZoom(false); scroller.scrollTo(0, 0); }, sig);
+  }
+  // a change of size (rotation, the device's choice): the blocks move, Fit follows
+  const offSize = onSize(() => { if (!view.isConnected) return; arrange(); fitHeight(); if (zoomOf() === 'fit') applyZoom(false); });
+  visit.signal.addEventListener('abort', offSize);
   if (site.draft) readAt.textContent = 'Draft plan: places to be checked';
   // Update, as on the FarmNet pages: reads FarmNet now instead of waiting for the minute (owner, 12 Dec 2026)
   const readWrap = el('span', 'fv-read');

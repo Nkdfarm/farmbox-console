@@ -48,6 +48,7 @@ import { liveOpen } from './live.js';
 import { loadCatalog } from './catalog.js';
 import { loadFamilies } from './families.js';
 import { openSettings, applyTheme, startPage } from './settings.js';
+import './screen.js';                           // the three sizes, touch, kiosk (13 Dec 2026)
 
 const $ = id => document.getElementById(id);
 const FARM_KEY = 'fbc_farm';

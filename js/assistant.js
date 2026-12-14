@@ -36,6 +36,9 @@ import { SHAPE_CHIPS, splitShape, answerLines, planLines, cardsAfter, cardsLine,
 import { runCommand, getCommand } from './registry.js';
 import { startBuild, abandonBuild, building } from './ai-build-ui.js';
 import { initReports, openReport, reportHeard, closeReport } from './report-ui.js';
+import { wallZoom } from './screen.js';
+// the window's height in the console's own px (the wall size zooms <html>: innerHeight is the screen's)
+const screenH = () => innerHeight / wallZoom();
 
 // the changes a card may carry — the same list the function accepts
 const ALLOWED = new Set(['plan_position', 'plan_succession', 'steady_apply', 'move_batch', 'resize_batch', 'change_batch_crop',
@@ -632,7 +635,7 @@ function setFrac(f, keep = true) {
   if (frac > 0) lastOpen = frac;
   band.classList.toggle('closed', frac === 0);
   if (frac === 0) mic?.cancel();   // closed: nothing keeps recording or reading unseen
-  band.style.height = frac === 0 ? '' : Math.round(frac * innerHeight) + 'px';
+  band.style.height = frac === 0 ? '' : Math.round(frac * screenH()) + 'px';
   grip.setAttribute('aria-valuenow', String(Math.round(frac * 100)));
   grip.title = frac === 0 ? 'Click to open the assistant, or drag it down' : 'Click to close the assistant, or drag to make it taller or shorter';
   grip.setAttribute('aria-expanded', String(frac > 0));
@@ -665,7 +668,7 @@ function wireGrip() {
     if (Math.abs(e.clientY - y0) > 3) moved = true;
     if (!moved) return;
     band.classList.remove('closed');
-    band.style.height = Math.max(44, Math.min(MAX * innerHeight, h0 + e.clientY - y0)) + 'px';
+    band.style.height = Math.max(44, Math.min(MAX * screenH(), h0 + e.clientY - y0)) + 'px';
   });
   const end = e => {
     if (!grip.hasPointerCapture(e.pointerId)) return;
@@ -686,7 +689,7 @@ function wireGrip() {
     setFrac(SNAPS[Math.max(0, Math.min(SNAPS.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))]);
     if (!closed()) paint();
   });
-  addEventListener('resize', () => { if (!closed()) band.style.height = Math.round(frac * innerHeight) + 'px'; });
+  addEventListener('resize', () => { if (!closed()) band.style.height = Math.round(frac * screenH()) + 'px'; });
 }
 
 // the chips beside the question: what is on screen goes with it, unless dropped

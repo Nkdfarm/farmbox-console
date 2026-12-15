@@ -115,6 +115,9 @@ export async function realOf(farm, ids) {
 // ("Soil Humid. %") both rise 1–9 min after every Strawberry vegetative run (17–20 Nov) and not at the tomato runs, so both
 // are in Bay 8 (plan-irrigation-windows-2026-11-21); the vines have FN_ETH_31 only (air). The vines' six vents are still
 // ASSUMED two a bay, in FarmNet's order: each one shows its own name, so a wrong guess shows and is corrected here.
+// Moved 15 Dec 2026 (owner, from FarmNet's history 13–15 Dec): FN_ASM_1 rises 4–8 min after every Tomato establishment shot
+// (valve "Bay 7") and FN_ASM_2 after every Cucumber establishment shot (valve "Bay 6"); neither at Strawberry vegetative
+// (Bay 8), whose own slab sensor sends nothing to FarmNet. So FN_ASM_1 is Bay 7, FN_ASM_2 Bay 6, Bay 8 has air only.
 // Owner, 9 Dec 2026 (FarmNet's Vent. Ctrl. pages): NFT E&F has eight vents S2_Win1–8, Vine crops six S1_Win1–6,
 // Strawberries two S3_Win1–2 — two a bay everywhere. Each is named by its bay and its side, "Vent 1S", "Vent 1N": north
 // is the bay's right side on the plan, south its left (owner); the bay's first window is taken as S, the second as N
@@ -129,7 +132,7 @@ export const PLANS = {
       { fn: 'Strawberries', bays: [8], vents: ['S3_Win1', 'S3_Win2'], shade: 'S3_Shade', lift: 'Strawberry position' },
     ],
     // the first sensor of a bay is the one shown big; one that serves several bays is marked "zone sensor"
-    sensors: { 1: ['FN_ETH_32'], 2: ['FN_ETH_32'], 3: ['FN_ETH_32'], 4: ['FN_ETH_32'], 5: ['FN_ETH_31'], 6: ['FN_ETH_31'], 7: ['FN_ETH_31'], 8: ['FN_ETH_33', 'FN_ASM_1', 'FN_ASM_2'] },
+    sensors: { 1: ['FN_ETH_32'], 2: ['FN_ETH_32'], 3: ['FN_ETH_32'], 4: ['FN_ETH_32'], 5: ['FN_ETH_31'], 6: ['FN_ETH_31', 'FN_ASM_2'], 7: ['FN_ETH_31', 'FN_ASM_1'], 8: ['FN_ETH_33'] },
     // the sensors that also read the growing medium: of the rest of their values, light and CO2 are the air's, battery and signal the sensor's own, the others the medium's
     medium: ['FN_ASM_1', 'FN_ASM_2'],
     // what each sensor reads (owner, 5 and 8 Nov: "asm2 air and soil, eth31 air", "eth33 air", "eth2 air"). They hang at different heights, so two in one bay read a little apart
@@ -138,7 +141,7 @@ export const PLANS = {
   },
 };
 
-// the bays a sensor of the plan is in (FarmNet › Windows offers Bay 8's substrate moisture to Auto): [] when not on it
+// the bays a sensor of the plan is in: [] when not on it
 export const baysOfSensor = (code, name) => Object.entries(PLANS[code]?.sensors || {}).filter(([, l]) => l.includes(name)).map(([n]) => Number(n));
 
 // the plan with each place's source: { bays: [{ n, kind, zone, vents, sensors, valves, shared }], zones, weather, ids }

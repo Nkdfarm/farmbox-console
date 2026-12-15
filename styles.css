@@ -1802,7 +1802,7 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-ctl .switch::after { width: 12px; height: 12px; }
 .ir-ctl .switch[aria-checked="true"]::after { transform: translateX(16px); }
 .ir-ctl .is-disabled { opacity: .45; cursor: not-allowed; }
-.ir-ctl .ir-now { padding: 2px 8px; font-size: 11px; }
+.ir-ctl .ir-go-now { padding: 2px 8px; font-size: 11px; }
 .ir-row.is-drop .ir-track { box-shadow: 0 0 0 2px var(--accent); background-color: var(--accent-soft, var(--track-soft)); }
 .ir-group { margin: 10px 0 6px; }
 .ir-drag-hint { margin-top: 6px; font-size: 11px; }

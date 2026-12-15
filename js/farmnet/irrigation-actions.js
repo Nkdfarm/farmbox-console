@@ -264,7 +264,7 @@ export function programControls(ctx, c, p, par, { manual, running, after }) {
 
   // Water now
   const m = (manual || []).find(x => Number(x.ID) === Number(p.ID));
-  const go = tagCmd(el('button', 'btn btn-sm ir-now', '▶ Water now'), 'irrigation_program_start', p.ID); go.type = 'button';
+  const go = tagCmd(el('button', 'btn btn-sm ir-go-now', '▶ Water now'), 'irrigation_program_start', p.ID); go.type = 'button';
   off(go, !m || isRunning);
   go.title = !m ? 'FarmNet does not list this program as one to start by hand'
     : isRunning ? 'It is running now' : 'One run now; its schedule does not change';

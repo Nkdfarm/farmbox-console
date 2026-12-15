@@ -250,8 +250,9 @@ function waterPath(farm, s, colourOf, redraw) {
   stage('Water in', tanks.filter(t => t.type === T.RAW).map(t => tankView(farm, t, redraw)));
   stage('Cleaning', (s.disiList || []).map(d => machine(d.name, !!d.run, [
     ['pH', show(val(d.dataList, 'pH')?.V)], ['EC', show(val(d.dataList, 'EC')?.V, 'mS')],
-    ['Water', show(val(d.dataList, 'Water Temp')?.V, '℃')], ['UV lamp', uvOf(d.dataList)]])),
-    tanks.filter(t => t.type === T.NOT_DISINFECTED || t.type === T.DISINFECTED).map(t => tankView(farm, t, redraw)));
+    ['Water', show(val(d.dataList, 'Water Temp')?.V, '℃')], ['UV lamp', uvOf(d.dataList)]])));
+  // the disinfected and non-disinfected tanks are not drawn (owner, 15 Dec 2026: "remove the disef and not disfect tanks
+  // from this page" — FarmNet gives them no level reading); they stay out of "Other tanks" too
   stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf)));
   stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t, redraw)));
   stage('Other tanks', tanks.filter(t => ![T.RAW, T.DAY, T.ACID, T.DISINFECTED, T.NOT_DISINFECTED].includes(t.type)).map(t => tankView(farm, t, redraw)));

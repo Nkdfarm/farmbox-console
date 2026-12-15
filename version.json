@@ -1,5 +1,5 @@
 {
-  "version": "0.38.05",
+  "version": "0.38.06",
   "released": "2026-12-15",
-  "note": "Irrigation: empty disinfection tanks removed"
+  "note": "Sun-cycle programs wait their turn"
 }

@@ -35,7 +35,7 @@ async function readProgram(ctx, c, id) {
 
 // a program in the new format, one being converted, or (p null) a new one: the sun-cycle panel. A new program is made on
 // FarmNet only when Save is pressed (owner, 21 Nov 2026: "program name has to be in the same window")
-const BLANK = { ID: 0, NM: '', SMD: 1, CMD: 1, RSIF: true, EN: { SR: 1, V: '0' }, CST: { SR: 3, V: '1800' }, MINT: { V: '0' }, MAXT: { V: '0' }, DT: { DMD: 0 }, TM: [], SRC: [] };
+const BLANK = { ID: 0, NM: '', SMD: 1, CMD: 0, RSIF: true, EN: { SR: 1, V: '0' }, CST: { SR: 3, V: '1800' }, MINT: { V: '0' }, MAXT: { V: '0' }, DT: { DMD: 0 }, TM: [], SRC: [] };
 export async function openSunCycle(ctx, c, p, { recipes = [], records = [], programs = [], fresh = false, after } = {}) {
   let dirty = () => false;
   const isNew = !p;
@@ -68,6 +68,10 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
   // the plan: what FarmNet runs now (or, for a program not yet in the new format, a sensible start)
   let plan = W.planFromFarmnet(p || { NM: '' }, r.par, { st: isNew ? null : r.st, cst: r.cst, en: r.en, isDrain: () => false, isWeather: () => false });
   const notes = [];
+  // sharing a pump: always Wait (sequential) — Save sends it whatever FarmNet holds (windows-plan.js programChanges)
+  const was0Cmd = isNew ? 0 : plan.cmd;
+  plan.cmd = 0;
+  if (was0Cmd === 1) notes.push('Sharing a pump: FarmNet runs this program together with the others now. Save sets it to wait for them (sequential).');
   if (fresh) {
     plan.on = DEFAULT.on; plan.p1 = 0; plan.p3 = 0; plan.anchor = 0; plan.anchorAt = 'sunset';
     plan.periods.forEach((x, i) => { x.off = DEFAULT.offs[i]; });
@@ -319,8 +323,8 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
       i.onchange = () => { const x = Math.round(Number(i.value)); set(Number.isFinite(x) ? x : 0); redraw(); }; return i; };
     row.append(field('Min gap, min', n(plan.mint, v => { plan.mint = v; }, 'Minimum gap, minutes')),
       field('Max gap, min', n(plan.maxt, v => { plan.maxt = v; }, 'Maximum gap, minutes')));
-    const pump = sel([[0, 'Wait'], [1, 'Run together']], plan.cmd); pump.disabled = !may; pump.setAttribute('aria-label', 'Sharing a pump');
-    pump.onchange = () => { plan.cmd = Number(pump.value); redraw(); };
+    // always Wait (sequential), set by Save (windows-plan.js programChanges; owner, 15 Dec 2026): not a choice any more
+    const pump = el('span', 'hint', Number(was0Cmd) === 1 ? 'Wait for the other programs (sequential) — FarmNet holds Run together now: Save sets Wait' : 'Wait for the other programs (sequential)');
     row.append(field('Sharing a pump', pump));
     const days = el('div', 'win-days');
     const dm = sel(DAYS, plan.days.mode); dm.disabled = !may; dm.setAttribute('aria-label', 'Irrigation days');

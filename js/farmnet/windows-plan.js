@@ -315,7 +315,9 @@ const period = (tp, st, bv, itm = 0, lim = null) => ({ en: true, tp, st: stOf(tp
 
 // 1. program_set: cycle mode, TM[0] in use and the others off, valve run times, days, gaps, pumps, irrigate at the start
 export function programChanges(plan, par, sun) {
-  const ch = { mode: 1, rsif: true, cmd: plan.cmd, mint: plan.mint * 60, maxt: plan.maxt * 60,
+  // cmd 0 always: a sun-cycle program waits for the others on the pump, never runs with them (owner, 15 Dec 2026: "all new
+  // suncycle made by naked heart has to be sequential to avoid conflict and avoid missing irrigation")
+  const ch = { mode: 1, rsif: true, cmd: 0, mint: plan.mint * 60, maxt: plan.maxt * 60,
     valves: plan.valves.map(v => ({ sid: v.sid, id: v.id, stm: plan.on ?? v.stm })),
     days: plan.days.mode === 1 ? { mode: 1, every: plan.days.every } : plan.days.mode === 2 ? { mode: 2, weekdays: plan.days.weekdays } : { mode: plan.days.mode } };
   const tm = Array.isArray(par?.TM) ? par.TM : [];

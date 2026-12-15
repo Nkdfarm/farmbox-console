@@ -1,5 +1,5 @@
 {
-  "version": "0.38.06",
+  "version": "0.38.07",
   "released": "2026-12-15",
-  "note": "Sun-cycle programs wait their turn"
+  "note": "Irrigation clock: cycle runs drawn as one shot"
 }

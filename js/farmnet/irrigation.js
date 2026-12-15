@@ -433,6 +433,8 @@ function clock(programs, params, suns, records, colourOf, recipeOfProgram, valve
     const starts = par && Array.isArray(par.TM) ? par.TM.filter(x => x && x.USE !== false) : [];
     const runLen = Math.max(2, tod(p.TM) ?? 2);   // minutes in all
     let drawn = 0;
+    // one shot of water, in minutes, for a program in cycle mode (sun cycle or cycling window); null for a timer program
+    let shot = null;
     // a sun cycle: every irrigation of today, as its panel works them out (windows-plan.js simulate); its window (the
     // whole day) only when FarmNet did not give the periods or the sun
     const sc = suns?.[i];
@@ -440,6 +442,7 @@ function clock(programs, params, suns, records, colourOf, recipeOfProgram, valve
     const scDay = scSun ? simulate(planFromFarmnet(p, par, { cst: sc.cst, en: sc.en, isDrain: () => false, isWeather: () => false }), scSun) : null;
     if (scDay) {
       const on = (scDay.on || 60) / 60;
+      shot = on;
       scDay.starts.forEach(x => {
         const a = x.at / 60;
         const s = el('div', 'ir-plan');
@@ -451,6 +454,7 @@ function clock(programs, params, suns, records, colourOf, recipeOfProgram, valve
       drawn = Math.max(drawn, 1);   // a sun cycle with no irrigation today draws no "next start" guess either
     } else if (par && Number(par.SMD) === 1) {    // cycling: a window from start to end, every CST
       const every = tod(diyV(par.CST));
+      shot = runLen;
       starts.forEach(x => {
         const a = tod(diyV(x.ST)), b = tod(diyV(x.ET));
         if (a === null) return;
@@ -486,9 +490,23 @@ function clock(programs, params, suns, records, colourOf, recipeOfProgram, valve
       const a = String(r.ST || '').startsWith(today) ? tod(r.ST) : 0;
       const b = String(r.ET || '').startsWith(today) ? tod(r.ET) : String(r.ET || '') > today ? 1440 : null;
       if (a === null) return;
+      const end = b !== null && b > a ? b : a + 1;
+      const vol = r.VLM ? ' · ' + r.VLM + ' m³' : '';
+      // A program in cycle mode keeps its run record open from the moment it is switched on until it is switched off
+      // (15 Dec 2026: Pepper sun cycle on 17:03–17:43, one 3-min shot of 0.15 m³): that span is not water. The span is a
+      // faint line; the bar is one shot from its start.
+      if (shot !== null && b !== null && end - a > shot * 1.5) {
+        const sp = el('div', 'ir-done-span');
+        sp.style.left = pct(a); sp.style.width = `calc(${pct(end)} - ${pct(a)})`;
+        sp.title = `program on ${fmt(a)}${b !== null ? '–' + fmt(b) : ''}${vol} (FarmNet's record spans the time the program was on, not the time it watered)`;
+        tr.append(sp);
+      }
       const d = el('div', 'ir-done');
-      d.style.left = pct(a); d.style.width = `max(3px, calc(${pct(b !== null && b > a ? b : a + 1)} - ${pct(a)}))`;
-      d.title = `ran ${fmt(a)}${b !== null ? '–' + fmt(b) : ''}${r.VLM ? ' · ' + r.VLM + ' m³' : ''}`;
+      const w = shot !== null ? Math.min(end, a + shot) : end;
+      d.style.left = pct(a); d.style.width = `max(3px, calc(${pct(w)} - ${pct(a)}))`;
+      d.title = shot !== null && b !== null && end - a > shot * 1.5
+        ? `program on ${fmt(a)}${b !== null ? '–' + fmt(b) : ''}${vol} · a shot is ${Math.round(shot * 60)} s`
+        : `ran ${fmt(a)}${b !== null ? '–' + fmt(b) : ''}${vol}`;
       tr.append(d);
     });
     if (now !== null) { const n = el('div', 'ir-now'); n.style.left = pct(now); tr.append(n); }

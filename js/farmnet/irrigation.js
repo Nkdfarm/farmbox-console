@@ -138,7 +138,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
           x.onkeydown = e => e.stopPropagation();
           row.querySelector('.ir-label')?.append(x);
           // On / Off and Water now (owner, 15 Dec 2026)
-          row.querySelector('.ir-label')?.append(programControls(ctx, c, p, par, { manual: manual.v, running, after: ctx.redraw }));
+          row.querySelector('.ir-label')?.append(programControls(ctx, c, p, par, { manual: manual.v, running, after: ctx.redraw, sunEn: suns[(programs.v || []).indexOf(p)]?.en }));
           // a recipe dropped on the row
           row.ondragover = e => { if (e.dataTransfer?.types?.includes('text/x-fn-recipe')) { e.preventDefault(); row.classList.add('is-drop'); } };
           row.ondragleave = () => row.classList.remove('is-drop');

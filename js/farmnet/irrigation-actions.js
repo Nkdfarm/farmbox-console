@@ -13,7 +13,8 @@
 // The function decides: every block here is said first in the console, and checked again on FarmNet.
 import { rpc } from '../api.js';
 import { el, drawer, toast, busy, confirmDrawer, farmLocal } from '../ui.js';
-import { bad, num } from './shell.js';
+import { askNow, bad, num, soft, sourcesOf } from './shell.js';
+import * as W from './windows-plan.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { openProgram } from './programs.js';
 import { openRecipe } from './recipes.js';
@@ -222,24 +223,27 @@ export function deletedList(ctx, c, presentPrograms, presentRecipes) {
 const valOf = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
 const minsOf = s => { const n = Number(s) || 0; return n >= 60 ? `${Math.round(n / 6) / 10} min` : `${n} s`; };
 
-export function programControls(ctx, c, p, par, { manual, running, after }) {
+export function programControls(ctx, c, p, par, { manual, running, after, sunEn = null }) {
   const box = el('div', 'ir-ctl');
   box.onclick = e => e.stopPropagation();          // the row opens the program; these do not
   box.onkeydown = e => e.stopPropagation();
   const name = String(p.NM ?? '').trim();
   const en = par && typeof par.EN === 'object' ? par.EN : null;
-  const on = par ? num(valOf(par.EN)) !== 0 : null;
   const nValves = par && Array.isArray(par.SRC) ? par.SRC.reduce((a, s) => a + (Array.isArray(s?.VAL) ? s.VAL.length : 0), 0) : 0;
   const isRunning = running.has(name);
+  const sun = !!par && W.isSunCycle(par);           // its on/off is per period (DIY): switched as its panel's Save does
+  // on: a sun-cycle program when any of its periods is on (its on/off periods as the page read them), else its one value
+  const on = !par ? null : sun ? (W.linked(sunEn) ? W.enNowOf(par, sunEn).some(Boolean) : null) : num(valOf(par.EN)) !== 0;
 
   // the switch
   const sw = tagCmd(el('button', 'switch'), 'program_set', p.ID); sw.type = 'button';
   sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(!!on));
   sw.setAttribute('aria-label', `${name}: program ${on ? 'on' : 'off'}`);
-  const why = !par || on === null ? 'FarmNet did not send this program in full: open it to try again'
+  const why = !par ? 'FarmNet did not send this program in full: open it to try again'
+    : on === null ? 'Its on/off periods could not be read: open it to check them'
     : !en ? 'FarmNet holds no on/off for this program'
     : en.EEN === false ? 'FarmNet does not let this on/off be changed'
-    : en.DEN === true ? 'Its on/off follows its periods (DIY): open it to change them'
+    : en.DEN === true && !sun ? 'Its on/off follows its periods (DIY): open it to change them'
     : !on && nValves === 0 ? 'A program with no valve cannot be on: open it and add a valve'
     : null;
   // greyed with aria-disabled, not disabled: a click on a disabled button may reach the row and open the drawer
@@ -255,7 +259,9 @@ export function programControls(ctx, c, p, par, { manual, running, after }) {
       `FarmNet starts it no more until it is switched on again.${isRunning ? ' It is running now: to end that run at once, use Stop the run.' : ''}`,
       'Switch it off'))) { off(sw, false); return; }
     try {
-      const res = await runCommand('program_set', { id: c.id, proId: p.ID, changes: { on: to } }, { ctx });
+      const res = sun ? await switchSun(ctx, c, p, name, to)
+                      : await runCommand('program_set', { id: c.id, proId: p.ID, changes: { on: to } }, { ctx });
+      if (res === null) { off(sw, false); return; }   // not sent: said already, or the person said no
       sw.setAttribute('aria-checked', String(to));
       toast(`"${name}" ${to ? 'on' : 'off'} — FarmNet: ${res?.msg || 'OK'}`, 'ok');
       setTimeout(after, 1200);                     // FarmNet takes a moment to show the new state
@@ -284,4 +290,44 @@ export function programControls(ctx, c, p, par, { manual, running, after }) {
 
   box.append(sw, go);
   return box;
+}
+
+// A sun-cycle program's on/off is DIY, one value per period (P1 from sunrise, P2 from noon, P3 from sunset): FarmNet takes
+// it from those periods, not from the program's own on/off. So the row switch does what the panel's Save does for it
+// (suncycle.js saveSun, the on/off step alone): FarmNet read fresh, the on/off periods built by windows-plan.js enDiy —
+// on: each period that has a cycle (an off time) on, a period with none stays off; off: every period off — checked as
+// the panel checks them (checkDiy), then diy_edit, with switch_on when switching on (the function refuses 100 on a
+// program that is off without it, and refuses it from the AI). Returns FarmNet's answer, or null when nothing was sent.
+async function switchSun(ctx, c, p, name, to) {
+  let par, st, cst, en, srcs;
+  try {
+    par = await askNow(ctx.farm, 'program_param', { id: c.id, proId: p.ID });
+    if (!par || typeof par !== 'object' || Number(par.ID) !== Number(p.ID)) throw new Error('FarmNet did not show the program');
+    const sr = W.srsOf(par);
+    const get = x => askNow(ctx.farm, 'diy_get', { id: c.id, type: 0, proId: p.ID, SR: x }).then(W.diyOf);
+    [st, cst, en, srcs] = await Promise.all([get(sr.st), get(sr.cst), get(sr.en), soft(sourcesOf(ctx.farm))]);
+  } catch (e) { toast(`Not sent: FarmNet could not be read (${e?.message || e})`, 'bad'); return null; }
+  if (!W.isSunCycle(par)) { toast(`Not sent: "${name}" is no longer a sun-cycle program on FarmNet — the page is redrawn`, 'bad'); setTimeout(ctx.redraw, 300); return null; }
+  if (!W.linked(en)) { toast(`Not sent: the on/off periods of "${name}" could not be read as DIY — open it to check them`, 'bad'); return null; }
+  // P1 / P3 start from the interval's periods (as in the panel): not read, they would fall to 0 and shift the on/off periods
+  if (!W.linked(cst)) { toast(`Not sent: the interval periods of "${name}" could not be read as DIY — open it to check them`, 'bad'); return null; }
+  const plan = W.planFromFarmnet(p, par, { st, cst, en, isDrain: () => false, isWeather: () => false });
+  plan.enNow = to ? W.enNowOf(par, en) : [false, false, false];
+  plan.switchOn = to;
+  if (to && !plan.periods.some(x => x.off !== null)) { toast(`Not sent: no period of "${name}" has a cycle — open it to set one`, 'bad'); return null; }
+  const built = W.enDiy(plan, true);
+  if (!built) { toast('Not sent: the on/off periods could not be built', 'bad'); return null; }
+  const body = { ...built, influe: en.influe || [] };
+  const problems = W.checkDiy('en', en, body, new Set((srcs.v || []).map(x => x.id)),
+    { switchOn: to, offNow: !W.enNowOf(par, en).some(Boolean), lim: par.EN });
+  if (problems.length) { toast(`Not sent: on/off — ${problems[0]}`, 'bad'); return null; }
+  if (to) {
+    const sun = W.sunOf(st, cst, en);
+    const day = sun ? W.simulate(plan, sun) : null;
+    const which = ['P1 (from sunrise)', 'P2 (from noon)', 'P3 (from sunset)'].filter((_, i) => plan.periods[i]?.off !== null).join(', ');
+    if (!(await confirmDrawer(`Switch "${name}" on?`,
+      `FarmNet starts watering with it as soon as it is on${day ? `: ${day.starts.length} irrigations a day` : ''}. On: ${which}.`, 'Switch it on'))) return null;
+  }
+  return runCommand('diy_edit', { id: c.id, type: 0, proId: p.ID, SR: W.srsOf(par).en, diy: body, ...(to ? { switch_on: true } : {}) },
+    { ctx, summary: `Sun cycle · ${name}: switched ${to ? 'on' : 'off'} from its row` });
 }

@@ -1,5 +1,5 @@
 {
-  "version": "0.38.03",
+  "version": "0.38.04",
   "released": "2026-12-15",
-  "note": "Irrigation: Water now button fixed"
+  "note": "Irrigation: switch sun-cycle programs on and off"
 }

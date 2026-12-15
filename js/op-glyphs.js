@@ -69,6 +69,30 @@ export const COMMAND_GLYPH = {
   save_order: ['order', 'changed', R], plan_order_line: ['order', 'changed', R],
   record_market_price: ['price', 'new', R],
   save_asset: ['asset', 'changed', S], save_maintenance_rule: ['asset', 'changed', S],
+  // added 15 Dec 2026: 41 registry commands that had no glyph (found by the heart-test skill)
+  // tasks: the task itself is a procedure line, who does it is the team's calendar; all routine
+  add_hand_task: ['procedure', 'new', R], delete_hand_task: ['procedure', 'deleted', R], move_task: ['procedure', 'changed', R],
+  set_task_slot: ['procedure', 'changed', R], assign_task: ['holiday', 'changed', R], assign_tasks: ['holiday', 'changed', R],
+  unassign_tasks: ['holiday', 'deleted', R], draft_labour_plan: ['holiday', 'new', R],
+  // scouting and treatment: cases and traps are routine records; thresholds and spray volumes set the farm up
+  open_case: ['issue', 'new', R], close_case: ['issue', 'stop', R], close_issue: ['issue', 'stop', R],
+  follow_traps: ['issue', 'changed', R], tag_photo: ['issue', 'changed', R], save_sticky_trap: ['issue', 'changed', R],
+  save_program: ['issue', 'changed', R], start_ipm_program: ['issue', 'start', R], stop_program: ['issue', 'stop', R],
+  save_ipm_threshold: ['settings', 'changed', S], save_spray_volume: ['settings', 'changed', S],
+  remove_spray_volume: ['settings', 'deleted', S],
+  // purchasing and sales: the book of items and customers is setup, a count or a computed request is routine
+  compute_purchase_requests: ['order', 'new', R], adjust_stock: ['order', 'changed', R],
+  save_item: ['order', 'changed', S], save_customer: ['order', 'changed', S], set_basket_clients: ['order', 'changed', S],
+  save_cost: ['price', 'new', R], remove_cost: ['price', 'deleted', R],
+  save_sump_reading: ['tank', 'new', R],
+  generate_maintenance_tasks: ['asset', 'new', R],
+  // crops and the plan
+  set_batch_dates: ['plan', 'changed', S], save_growing_system: ['plan', 'changed', S],
+  steady_rename: ['plan', 'changed', S], steady_set_positions: ['plan', 'changed', S], steady_leave: ['plan', 'deleted', S],
+  steady_undo: ['plan', 'revert', S], steady_dissolve: ['plan', 'deleted', S],
+  restore_crop: ['crop', 'revert', S], save_crop_tracking: ['crop', 'changed', S],
+  apply_camera_growth: ['plan', 'changed', R], dismiss_camera_growth: ['plan', 'deleted', R],
+  remove_farm_holiday: ['holiday', 'deleted', S],
 };
 
 const SETUP_KINDS = new Set(['program', 'recipe', 'valve', 'climate', 'plan', 'crop', 'procedure', 'holiday', 'asset', 'settings']);

@@ -367,7 +367,11 @@ function valveView(v, colourOf) {
     m.append(r);
   });
   if ((v.runList || []).length > 6) m.append(el('div', 'hint', `and ${v.runList.length - 6} more`));
-  if (v.pause > 0) m.append(el('div', 'pill warn', `paused · ${Math.round(v.pause / 60)} min left`));
+  // FarmNet's status says paused (1) or stopped (2); its "pause" field is not a pause countdown: on 15 Dec 2026 it held
+  // ~59 min, unmoving, with status 0 while the programs ran — the minutes are shown only with status 1
+  const st = Number(v.status);
+  if (st === 1) m.append(el('div', 'pill warn', v.pause > 0 ? `paused · ${Math.round(v.pause / 60)} min left` : 'paused'));
+  else if (st === 2) m.append(el('div', 'pill warn', 'stopped'));
   if (v.next && v.next !== '----') m.append(el('div', 'hint', `next start ${short(v.next)}`));
   return m;
 }

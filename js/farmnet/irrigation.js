@@ -17,13 +17,14 @@
 //   Valves and bays   which zones and positions each valve waters, folded (0288, valves.js); EC and pH per crop, once for
 //              the page, folded (0288)
 // The commands (start a program, pause, resume, stop) stay in the card's head, as before.
+// Each program's row also has its On / Off switch and ▶ Water now (owner, 15 Dec 2026; irrigation-actions.js).
 import { el, drawer, field, pref, toast } from '../ui.js';
 import { centreButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, EC_SCALE, PH_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
 import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate } from './windows-plan.js';
-import { quickDelete, assignRecipe, deletedList } from './irrigation-actions.js';
+import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { valvesSection, rangesSection } from './valves.js';
 import { tagCmd } from '../registry.js';
 import { DAY_SPANS, ask, bad, card, centres, colour, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
@@ -136,6 +137,8 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
           x.onclick = e => { e.stopPropagation(); quickDelete(ctx, c, 'program', p, { on: par ? Number(par.EN?.V) !== 0 : true, running: running.has(String(p.NM).trim()) }); };
           x.onkeydown = e => e.stopPropagation();
           row.querySelector('.ir-label')?.append(x);
+          // On / Off and Water now (owner, 15 Dec 2026)
+          row.querySelector('.ir-label')?.append(programControls(ctx, c, p, par, { manual: manual.v, running, after: ctx.redraw }));
           // a recipe dropped on the row
           row.ondragover = e => { if (e.dataTransfer?.types?.includes('text/x-fn-recipe')) { e.preventDefault(); row.classList.add('is-drop'); } };
           row.ondragleave = () => row.classList.remove('is-drop');

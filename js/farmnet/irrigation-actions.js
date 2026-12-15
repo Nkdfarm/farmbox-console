@@ -209,3 +209,79 @@ export function deletedList(ctx, c, presentPrograms, presentRecipes) {
   };
   return box;
 }
+
+// ── On / Off and Water now, on each program's row (owner, 15 Dec 2026: "on each programme a easy switch button with
+// ON/OFF + ONE forced shot") ────────────────────────────────────────────────────────────────────────────────────
+//   the switch    program_set { on } — what the drawer's "Program on" tick sends, one click; switching off asks first,
+//                 switching on does not. Greyed, with the reason on hover, when FarmNet does not let the on/off be
+//                 changed (EEN false), when it follows DIY periods (a sun-cycle program: its panel sets them), when
+//                 FarmNet's program in full could not be read, and on for a program with no valve (FarmNet refuses it)
+//   Water now     irrigation_program_start — one run now, its schedule untouched; only for a program FarmNet lists as
+//                 one to start by hand, never while it is running. FN_LINK says nothing of a program switched off:
+//                 the button follows FarmNet's own list.
+const valOf = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
+const minsOf = s => { const n = Number(s) || 0; return n >= 60 ? `${Math.round(n / 6) / 10} min` : `${n} s`; };
+
+export function programControls(ctx, c, p, par, { manual, running, after }) {
+  const box = el('div', 'ir-ctl');
+  box.onclick = e => e.stopPropagation();          // the row opens the program; these do not
+  box.onkeydown = e => e.stopPropagation();
+  const name = String(p.NM ?? '').trim();
+  const en = par && typeof par.EN === 'object' ? par.EN : null;
+  const on = par ? num(valOf(par.EN)) !== 0 : null;
+  const nValves = par && Array.isArray(par.SRC) ? par.SRC.reduce((a, s) => a + (Array.isArray(s?.VAL) ? s.VAL.length : 0), 0) : 0;
+  const isRunning = running.has(name);
+
+  // the switch
+  const sw = tagCmd(el('button', 'switch'), 'program_set', p.ID); sw.type = 'button';
+  sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(!!on));
+  sw.setAttribute('aria-label', `${name}: program ${on ? 'on' : 'off'}`);
+  const why = !par || on === null ? 'FarmNet did not send this program in full: open it to try again'
+    : !en ? 'FarmNet holds no on/off for this program'
+    : en.EEN === false ? 'FarmNet does not let this on/off be changed'
+    : en.DEN === true ? 'Its on/off follows its periods (DIY): open it to change them'
+    : !on && nValves === 0 ? 'A program with no valve cannot be on: open it and add a valve'
+    : null;
+  // greyed with aria-disabled, not disabled: a click on a disabled button may reach the row and open the drawer
+  const off = (b, yes) => { b.setAttribute('aria-disabled', String(!!yes)); b.classList.toggle('is-disabled', !!yes); };
+  const isOff = b => b.getAttribute('aria-disabled') === 'true';
+  off(sw, why);
+  sw.title = why || (on ? `On: FarmNet starts it on its days. Click to switch it off` : `Off: FarmNet does not start it. Click to switch it on`);
+  sw.onclick = async () => {
+    if (isOff(sw)) return;
+    const to = !on;
+    off(sw, true);                                 // one confirm at a time
+    if (!to && !(await confirmDrawer(`Switch "${name}" off?`,
+      `FarmNet starts it no more until it is switched on again.${isRunning ? ' It is running now: to end that run at once, use Stop the run.' : ''}`,
+      'Switch it off'))) { off(sw, false); return; }
+    try {
+      const res = await runCommand('program_set', { id: c.id, proId: p.ID, changes: { on: to } }, { ctx });
+      sw.setAttribute('aria-checked', String(to));
+      toast(`"${name}" ${to ? 'on' : 'off'} — FarmNet: ${res?.msg || 'OK'}`, 'ok');
+      setTimeout(after, 1200);                     // FarmNet takes a moment to show the new state
+    } catch (e) { toast(e.message, 'bad'); off(sw, false); }
+  };
+
+  // Water now
+  const m = (manual || []).find(x => Number(x.ID) === Number(p.ID));
+  const go = tagCmd(el('button', 'btn btn-sm ir-now', '▶ Water now'), 'irrigation_program_start', p.ID); go.type = 'button';
+  off(go, !m || isRunning);
+  go.title = !m ? 'FarmNet does not list this program as one to start by hand'
+    : isRunning ? 'It is running now' : 'One run now; its schedule does not change';
+  const what = !m ? '' : (m.SRC || []).map(s => `${s.NM}${s.FNM && s.FNM !== 'None' ? ' (' + s.FNM + ')' : ''}: ` +
+    (s.VALVE || []).map(v => `${v.NM} ${minsOf(v.ATM ?? v.STM)}`).join(', ')).join(' · ');
+  go.onclick = async () => {
+    if (isOff(go)) return;
+    off(go, true);
+    if (!(await confirmDrawer(`Water "${name}" now?`, `One run at once on ${c.name}${what ? ' — ' + what : ''}. Its schedule does not change.`, 'Water now'))) { off(go, false); return; }
+    busy(go, true, 'Sending…');
+    try {
+      const res = await runCommand('irrigation_program_start', { id: c.id, proId: p.ID }, { ctx });
+      toast(`"${name}" started — FarmNet: ${res?.msg || 'OK'}`, 'ok');
+      setTimeout(after, 1200);
+    } catch (e) { toast(e.message, 'bad'); busy(go, false, '▶ Water now'); off(go, false); }
+  };
+
+  box.append(sw, go);
+  return box;
+}

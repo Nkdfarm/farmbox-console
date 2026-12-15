@@ -1703,7 +1703,8 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 /* the clock */
 .ir-clock { display: grid; gap: 4px; overflow-x: auto; padding-bottom: 4px; }
 .ir-row { display: grid; grid-template-columns: minmax(150px, 220px) minmax(420px, 1fr); gap: 10px; align-items: center; }
-.ir-row.is-off { opacity: .45; }
+/* a program switched off: dimmed, but its switch and Water now stay readable */
+.ir-row.is-off > .ir-track, .ir-row.is-off .ir-label > :not(.ir-ctl) { opacity: .45; }
 .ir-row.is-dragging { opacity: .35; }
 .ir-row.is-before { box-shadow: 0 -2px 0 var(--accent); } .ir-row.is-after { box-shadow: 0 2px 0 var(--accent); }
 .ir-row.is-open { cursor: pointer; border-radius: 6px; }
@@ -1795,6 +1796,13 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-card-wrap:hover > .ir-x, .ir-row.is-open:hover .ir-x, .ir-x:focus-visible { opacity: 1; }
 .ir-x:hover { color: var(--error); border-color: var(--error); background: var(--error-bg); }
 @media (hover: none) { .ir-x { opacity: .8; } }
+/* On / Off and Water now on a program's row */
+.ir-ctl { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px 9px; cursor: default; }
+.ir-ctl .switch { width: 34px; height: 18px; }
+.ir-ctl .switch::after { width: 12px; height: 12px; }
+.ir-ctl .switch[aria-checked="true"]::after { transform: translateX(16px); }
+.ir-ctl .is-disabled { opacity: .45; cursor: not-allowed; }
+.ir-ctl .ir-now { padding: 2px 8px; font-size: 11px; }
 .ir-row.is-drop .ir-track { box-shadow: 0 0 0 2px var(--accent); background-color: var(--accent-soft, var(--track-soft)); }
 .ir-group { margin: 10px 0 6px; }
 .ir-drag-hint { margin-top: 6px; font-size: 11px; }
@@ -3769,6 +3777,9 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underl
 :root[data-pointer="coarse"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), :root[data-pointer="coarse"] select { min-height: var(--tap); }
 :root[data-pointer="coarse"] input[type="checkbox"], :root[data-pointer="coarse"] input[type="radio"] { width: 22px; height: 22px; }
 :root[data-pointer="coarse"] .switch { min-width: 52px; min-height: 30px; }
+/* the row switch of an irrigation program at touch size: its knob the full way */
+:root[data-pointer="coarse"] .ir-ctl .switch::after { top: 8px; left: 8px; }
+:root[data-pointer="coarse"] .ir-ctl .switch[aria-checked="true"]::after { transform: translateX(22px); }
 :root[data-pointer="coarse"] .drawer header .btn { min-width: var(--tap); }
 :root[data-pointer="coarse"] .table-wrap, :root[data-pointer="coarse"] .tl-board { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 :root[data-pointer="coarse"] .table-wrap tbody tr:hover { background: none; }

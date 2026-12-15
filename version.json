@@ -1,5 +1,5 @@
 {
-  "version": "0.38.07",
+  "version": "0.38.08",
   "released": "2026-12-15",
-  "note": "Irrigation clock: cycle runs drawn as one shot"
+  "note": "Sun-cycle programs no longer grey in the evening"
 }

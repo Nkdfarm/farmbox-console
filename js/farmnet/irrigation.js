@@ -23,7 +23,7 @@ import { centreButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, EC_SCALE, PH_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
-import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate } from './windows-plan.js';
+import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, linked, enNowOf } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { valvesSection, rangesSection } from './valves.js';
 import { tagCmd } from '../registry.js';
@@ -134,7 +134,10 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
           // the ✕: the same blocks as Delete… (switched on, running), said before anything is sent
           tagCmd(row, 'program_set', p.ID);   // the row opens the program (Save… there), and takes a dropped recipe
           const x = tagCmd(el('button', 'ir-x', '✕'), 'program_remove', p.ID); x.type = 'button'; x.title = `Delete "${p.NM}"`; x.setAttribute('aria-label', `Delete ${p.NM}`);
-          x.onclick = e => { e.stopPropagation(); quickDelete(ctx, c, 'program', p, { on: par ? Number(par.EN?.V) !== 0 : true, running: running.has(String(p.NM).trim()) }); };
+          // on as its switch says: a sun-cycle program by its periods (its EN is 0 all evening when P3 is off)
+          const sunEn = suns[(programs.v || []).indexOf(p)]?.en;
+          const on = !par ? true : isSunCycle(par) ? (linked(sunEn) ? enNowOf(par, sunEn).some(Boolean) : true) : Number(par.EN?.V) !== 0;
+          x.onclick = e => { e.stopPropagation(); quickDelete(ctx, c, 'program', p, { on, running: running.has(String(p.NM).trim()) }); };
           x.onkeydown = e => e.stopPropagation();
           row.querySelector('.ir-label')?.append(x);
           // On / Off and Water now (owner, 15 Dec 2026)
@@ -426,7 +429,13 @@ function clock(programs, params, suns, records, colourOf, recipeOfProgram, valve
       el('span', 'hint', [rec ? `recipe ${rec}` : 'no recipe', valves.slice(0, 3).join(', ') + (valves.length > 3 ? '…' : '')].filter(Boolean).join(' · ')),
       el('span', 'hint', p.NX && p.NX !== '----' ? `next start ${short(p.NX)}` : 'no next start'));
     const tr = el('div', 'ir-track');
-    const enabled = par ? Number(diyV(par.EN)) !== 0 : true;
+    // a sun-cycle program is on when any of its periods is on, as its switch says (programControls): FarmNet's EN is
+    // the value of the period it is in now, 0 all evening when P3 is off (owner, 15 Dec 2026: the row was grey, its
+    // switch on)
+    const sunEn = suns?.[i]?.en;
+    const enabled = !par ? true
+      : isSunCycle(par) && linked(sunEn) ? enNowOf(par, sunEn).some(Boolean)
+      : Number(diyV(par.EN)) !== 0;
     if (!enabled) row.classList.add('is-off');
 
     // what was planned

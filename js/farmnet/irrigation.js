@@ -139,7 +139,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         // a sun-cycle program says so on its row
         box.querySelectorAll('.ir-row[data-pid]').forEach(row => {
           if (!isSunCycle(parOf(row.dataset.pid))) return;
-          const b = el('span', 'sc-badge', '☀ Sun cycle'); b.title = 'Set in the sun-cycle panel: FarmNet runs it with the sun';
+          // just the sun (owner, 16 Dec 2026); its words in the tooltip and for a screen reader
+          const b = el('span', 'sc-badge ir-sun', '☀'); b.title = 'Sun cycle: set in the sun-cycle panel, FarmNet runs it with the sun';
+          b.setAttribute('aria-label', 'Sun cycle');
           row.querySelector('.ir-label b')?.append(b);   // on the name's line: one line less
         });
         if (ctx.may) box.querySelectorAll('.ir-row.is-open[data-pid]').forEach(row => {

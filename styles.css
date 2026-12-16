@@ -1705,6 +1705,11 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-clock { display: grid; gap: 3px; overflow-x: auto; padding-bottom: 4px; }
 .ir-row { display: grid; grid-template-columns: minmax(150px, 220px) minmax(420px, 1fr); gap: 4px; align-items: stretch; }
 .ir-axis { align-items: end; }
+/* every program block the same height (owner, 16 Dec 2026): one line each, cut with … (the whole text is in the side panel) */
+.ir-row.is-open { height: 72px; }
+.ir-row.is-open .ir-label { overflow: hidden; }
+.ir-row.is-open .ir-label b, .ir-row.is-open .ir-label .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.ir-label .ir-sun { margin-left: 4px; padding: 0 4px; font-size: 11px; }
 .ir-axis .ir-label { background: none; }
 /* a program switched off: dimmed, but its switch and Water now stay readable */
 .ir-row.is-off > .ir-track, .ir-row.is-off .ir-label > :not(.ir-ctl) { opacity: .45; }
@@ -1726,7 +1731,8 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-plan, .ir-window, .ir-done { position: absolute; border-radius: 4px; }
 /* planned: a faint line the track's height; what was watered: a bright dot as long as the valve ran (owner, 16 Dec 2026:
    "before was more clear: scheduled lines and dot") */
-.ir-plan { top: 3px; bottom: 3px; min-width: 2px; background: var(--rc, var(--text-faint)); opacity: .5; }
+/* half the band's height (owner, 16 Dec 2026) */
+.ir-plan { top: 25%; bottom: 25%; min-width: 2px; background: var(--rc, var(--text-faint)); opacity: .5; }
 .ir-plan-next { opacity: .9; }
 .ir-window { top: 7px; bottom: 7px; background: repeating-linear-gradient(90deg, var(--rc, var(--text-faint)) 0 3px, transparent 3px 7px); opacity: .55; }
 .ir-done { top: 50%; height: 10px; margin-top: -5px; min-width: 5px; border-radius: 5px; background: var(--rc-done, var(--rc, var(--text))); box-shadow: 0 0 0 1px var(--surface); }
@@ -1813,7 +1819,7 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-ctl .switch::after { width: 10px; height: 10px; }
 .ir-ctl .switch[aria-checked="true"]::after { transform: translateX(14px); }
 .ir-ctl .is-disabled { opacity: .45; cursor: not-allowed; }
-.ir-ctl .ir-go-now { padding: 0 6px; height: 18px; min-height: 0; font-size: 10px; line-height: 1; }
+.ir-ctl .ir-go-now { padding: 0 6px; height: 16px; min-height: 0; font-size: 10px; line-height: 1; }
 .ir-row.is-drop .ir-track { box-shadow: 0 0 0 2px var(--accent); background-color: var(--accent-soft, var(--track-soft)); }
 .ir-group { margin: 10px 0 6px; }
 .ir-drag-hint { margin-top: 6px; font-size: 11px; }

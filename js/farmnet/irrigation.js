@@ -535,7 +535,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
       if (a !== null) { const s = el('div', 'ir-plan ir-plan-next'); s.style.left = pct(a); s.style.width = '4px'; s.title = `next start ${fmt(a)}`; tr.append(s); }
     }
     // what ran today
-    // a program in cycle mode: each shot from its valves' records, when they were read (its run record is then a span only).
+    // a program in cycle mode: each shot from its valves' records, when they were read (its run record is then not drawn).
     // FarmNet lists those openings only once the program's run record is closed (16 Dec 2026: Pepper sun cycle's 07:03
     // and 09:31 shots appeared after it went off at 10:22), so the shots of a program that is on now come later
     // (NFT cycle's came during the day)
@@ -554,15 +554,10 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
       const end = b !== null && b > a ? b : a + 1;
       const vol = r.VLM ? ' · ' + r.VLM + ' m³' : '';
       // A program in cycle mode keeps its run record open from the moment it is switched on until it is switched off
-      // (15 Dec 2026: Pepper sun cycle on 17:03–17:43, one 3-min shot of 0.15 m³): that span is not water. The span is a
-      // faint line; the bar is one shot from its start.
-      if (shot !== null && b !== null && end - a > shot * 1.5) {
-        const sp = el('div', 'ir-done-span');
-        sp.style.left = pct(a); sp.style.width = `calc(${pct(end)} - ${pct(a)})`;
-        sp.title = `program on ${fmt(a)}${b !== null ? '–' + fmt(b) : ''}${vol} (FarmNet's record spans the time the program was on, not the time it watered)`;
-        tr.append(sp);
-      }
-      if (shots) return;                            // its shots are drawn from the valves above
+      // (15 Dec 2026: Pepper sun cycle on 17:03–17:43, one 3-min shot of 0.15 m³): that span is not water. Its shots
+      // come from the valves above; without them, one shot from the record's start. The time it was on is not drawn
+      // (owner, 16 Dec 2026: the thin line was not understandable).
+      if (shots) return;
       const d = el('div', 'ir-done');
       const w = shot !== null ? Math.min(end, a + shot) : end;
       d.style.left = pct(a); d.style.width = `max(3px, calc(${pct(w)} - ${pct(a)}))`;

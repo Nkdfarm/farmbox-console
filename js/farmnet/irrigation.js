@@ -434,7 +434,9 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
     return a === null || b === null ? null : [a - 0.1, b];
   };
   const todays = records.filter(r => String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today) || !r.ET);
-  const others = todays.filter(r => r.NM !== name && String(r.MD || '') !== 'Cycle').map(spanOf).filter(Boolean);
+  // (a timer or manual run of another program on the valve; under a name no program on the valve has now: this one renamed)
+  const others = todays.filter(r => r.NM !== name && String(r.MD || '') !== 'Cycle'
+    && (!sharers || sharers.includes(String(r.NM ?? '').trim()))).map(spanOf).filter(Boolean);
   // every program's run spans (cycle ones too), to tell two programs on one valve apart
   const spans = todays.map(r => ({ nm: String(r.NM ?? '').trim(), s: spanOf(r) }))
     .filter(x => x.s && (!sharers || sharers.includes(x.nm)));

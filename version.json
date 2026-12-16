@@ -1,5 +1,5 @@
 {
-  "version": "0.39.10",
+  "version": "0.39.11",
   "released": "2026-12-16",
-  "note": "Irrigation clock: a renamed program's Water now"
+  "note": "Irrigation clock: shots within minutes from the valves' signal"
 }

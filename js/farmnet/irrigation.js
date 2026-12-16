@@ -71,6 +71,13 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       // one valve after another: asked together, FarmNet once answered Bay 5's question with NFT Group's list (16 Dec 2026)
       const valveRecs = {};
       for (const d of cycleValves) valveRecs[d] = await soft(ask(farm, 'irrigation_records', { id: c.id, type: 1, devId: d, ...range(0) }));
+      // and each of those valves' "Switch Status" signal, minute by minute since midnight: a history FarmNet keeps itself,
+      // which shows a shot while the valve log does not list it yet (owner, 16 Dec 2026: "no blue dot on EBB New of this
+      // morning" — its 06:34–06:44 shot was in the signal, not in the log). Not filled for every valve (Bay 5 and NFT
+      // Group stayed 0 on 16 Dec): a valve whose signal is 0 simply adds nothing.
+      const valveSignals = cycleValves.length ? await soft(ask(farm, 'source_history', {
+        srcId: cycleValves.map(d => `1/${c.id}/0/${d}/2`).join(','), startTime: `${nowLocal().slice(0, 10)} 00:00`, endTime: nowLocal(0).slice(0, 16) })) : { v: null };
+      valveRecs.signals = { centre: c.id, v: valveSignals.v };
       return { programs, manual, formulas, records, params, mixProgs, suns, valveRecs };
     }));
     if (!ctx.live()) return;
@@ -452,11 +459,37 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
     .map(r => ({ a: tod(r.ST), secs: num(r.RRT) ?? num(r.SRT) ?? 0, valve: String(r.NM ?? '') }))
     .filter(x => x.a !== null && !others.some(([a, b]) => x.a >= a && x.a <= b) && mine(x))
     .sort((x, y) => x.a - y.a);
+  // the valves' signal (to the minute): a run of 1s is an opening; one within 3 min of a logged opening is that one
+  const sig = valveRecs.signals?.v;
+  if (sig && Array.isArray(sig.dataList) && Array.isArray(sig.idList)) {
+    const vname = d => (Array.isArray(par?.SRC) ? par.SRC : []).flatMap(x => (Array.isArray(x?.VAL) ? x.VAL : [])).find(v => num(v?.ID) === d)?.NM ?? '';
+    ids.forEach(d => {
+      const col = sig.idList.findIndex(x => String(x?.id ?? '').endsWith(`/0/${d}/2`)) + 1;
+      if (col < 1) return;
+      let st = null;
+      const close = endM => {
+        const a = tod(st);
+        if (a !== null && String(st).startsWith(today)) opens.push({ a, secs: Math.max(60, ((endM ?? a + 1) - a) * 60), valve: String(vname(d)), signal: true });
+        st = null;
+      };
+      sig.dataList.forEach(r => {
+        const on = Number(r?.[col]) > 0;
+        if (on && st === null) st = String(r[0]);
+        else if (!on && st !== null) close(tod(String(r[0])));
+      });
+      if (st !== null) close(nowM);
+    });
+    for (let k = opens.length - 1; k >= 0; k--) {
+      const x = opens[k];
+      if (x.signal && (opens.some(y => !y.signal && Math.abs(y.a - x.a) < 3) || others.some(([a, b]) => x.a >= a && x.a <= b) || !mine(x))) opens.splice(k, 1);
+    }
+    opens.sort((x, y) => x.a - y.a);
+  }
   const shots = [];
   opens.forEach(x => {
     const last = shots[shots.length - 1];
     if (last && x.a - last.a < 10 / 60) { last.secs = Math.max(last.secs, x.secs); if (!last.valves.includes(x.valve)) last.valves.push(x.valve); }
-    else shots.push({ a: x.a, secs: x.secs, valves: [x.valve] });
+    else shots.push({ a: x.a, secs: x.secs, valves: [x.valve], signal: !!x.signal });
   });
   return shots;
 }
@@ -636,7 +669,9 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     (shots || []).forEach(x => {
       const d = el('div', 'ir-done');
       d.style.left = pct(x.a); d.style.width = `max(3px, calc(${pct(x.a + x.secs / 60)} - ${pct(x.a)}))`;
-      d.title = `shot ${fmt(x.a)} · ${Math.round(x.secs)} s · ${x.valves.filter(Boolean).join(', ') || 'valve'} — FarmNet's valve record`;
+      d.title = x.signal
+        ? `shot ${fmt(x.a)} · about ${Math.round(x.secs / 60)} min · ${x.valves.filter(Boolean).join(', ') || 'valve'} — FarmNet's valve signal, to the minute (its valve record comes when the run closes)`
+        : `shot ${fmt(x.a)} · ${Math.round(x.secs)} s · ${x.valves.filter(Boolean).join(', ') || 'valve'} — FarmNet's valve record`;
       tr.append(d);
     });
     // (matched by name: the run records carry the program's name, not its number); a run across midnight is cut at it

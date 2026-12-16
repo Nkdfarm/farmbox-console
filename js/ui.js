@@ -127,7 +127,11 @@ export function confirmDrawer(title, message, okLabel, danger, opts = {}) {
 
 // A small question in the middle of the screen, for a one-click action that still asks first (owner, 16 Dec 2026: FarmNet's
 // Water now "just a pop up alert", not the side window). A <dialog>: Escape or a click outside = no. Resolves true or false.
-export function confirmPop(title, message, okLabel, danger) {
+// opts.work: the action itself, run in the popup once the person said yes (owner, 16 Dec 2026: delete, on/off and one
+// shot "just pop up with advice and a running icon: the operation needs time"). The popup stays, a spinner and the seconds
+// counting with opts.waiting; it closes when the work is done (true), or when the work answers null (false: not sent, it
+// said why); a failure is shown in the popup, with Close (false). Nothing closes it while the work runs.
+export function confirmPop(title, message, okLabel, danger, opts = {}) {
   return new Promise(resolve => {
     const d = el('dialog', 'pop');
     d.setAttribute('aria-label', title);
@@ -135,13 +139,33 @@ export function confirmPop(title, message, okLabel, danger) {
     const yes = el('button', 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), okLabel); yes.type = 'button';
     const acts = el('div', 'pop-acts'); acts.append(no, yes);
     d.append(el('h3', null, title), el('p', null, message), acts);
-    let answered = false;
+    let answered = false, working = false;
     const done = v => { if (answered) return; answered = true; resolve(v); d.close(); d.remove(); };
     no.onclick = () => done(false);
-    yes.onclick = () => done(true);
-    d.addEventListener('cancel', e => { e.preventDefault(); done(false); });
+    yes.onclick = async () => {
+      if (typeof opts.work !== 'function') { done(true); return; }
+      working = true;
+      const t0 = Date.now();
+      const secs = el('span', 'pop-secs', '0 s');
+      const wait = el('div', 'pop-wait');
+      wait.append(el('span', 'spin'), el('span', null, opts.waiting || 'Sending to FarmNet… this can take up to a minute'), secs);
+      acts.replaceWith(wait);
+      const tick = setInterval(() => { secs.textContent = `${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+      try {
+        const r = await opts.work();
+        clearInterval(tick); working = false;
+        done(r !== null);
+      } catch (e) {
+        clearInterval(tick); working = false;
+        const close = el('button', 'btn', 'Close'); close.type = 'button'; close.onclick = () => done(false);
+        const bad = el('p', 'pop-bad', `Not done: ${e?.message || e}`);
+        const a2 = el('div', 'pop-acts'); a2.append(close);
+        wait.replaceWith(bad, a2); close.focus();
+      }
+    };
+    d.addEventListener('cancel', e => { e.preventDefault(); if (!working) done(false); });
     d.addEventListener('click', e => {                 // the backdrop: outside the box (its padding is the dialog too)
-      if (e.target !== d) return;
+      if (e.target !== d || working) return;
       const r = d.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) done(false);
     });

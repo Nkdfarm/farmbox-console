@@ -1,5 +1,5 @@
 {
-  "version": "0.39.06",
+  "version": "0.39.07",
   "released": "2026-12-16",
-  "note": "Irrigation clock: FarmNet's valve log, sun periods, sunrise and sunset"
+  "note": "Delete, On/Off and Water now in a popup"
 }

@@ -2970,6 +2970,9 @@ dialog.pop::backdrop { background: rgba(0, 0, 0, .45); }
 dialog.pop h3 { margin: 0 0 8px; font-size: 16px; }
 dialog.pop p { margin: 0 0 16px; color: var(--text-muted); line-height: 1.45; }
 .pop-acts { display: flex; justify-content: flex-end; gap: 8px; }
+.pop-wait { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-size: var(--text-sm); }
+.pop-secs { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text-faint); }
+dialog.pop p.pop-bad { color: var(--error); }
 /* FarmNet pages: "FarmNet 20:32", Refresh, and past 45 s the age chip (yellow; red while FarmNet does not answer) */
 .fn-tb { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .fn-read-at { font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }

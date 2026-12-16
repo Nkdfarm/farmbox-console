@@ -74,16 +74,16 @@ export async function quickDelete(ctx, c, kind, obj, info) {
     const mixOnly = info.users.every(u => / \(mixing\)$|^a mixer now$/.test(u));
     toast(`"${obj.NM}" is used by ${info.users.join(', ')}: ${mixOnly ? 'change that on FarmNet\'s mixer first' : `choose another recipe for ${info.users.length === 1 ? 'it' : 'them'} first`}`, 'bad'); return;
   }
-  const ok = await confirmDrawer(`Delete "${obj.NM}" on FarmNet?`,
+  // a popup, not the side window; it stays with a spinner while FarmNet deletes (owner, 16 Dec 2026)
+  const ok = await confirmPop(`Delete "${obj.NM}" on FarmNet?`,
     kind === 'program'
       ? 'The program, its start times and its valves are deleted on FarmNet. A copy is kept here: it can be made again from "Deleted" below the runs.'
       : 'The recipe is deleted on FarmNet. FarmNet is checked first: if any irrigation or mixing program uses it, nothing is deleted. A copy is kept here: it can be made again from "Deleted".',
-    'Delete it', true);
+    'Delete it', true,
+    { work: () => runCommand(kind === 'program' ? 'program_remove' : 'formula_remove', { id: c.id, proId: obj.ID }, { ctx }),
+      waiting: 'Deleting on FarmNet… this can take up to a minute' });
   if (!ok) return;
-  try {
-    await runCommand(kind === 'program' ? 'program_remove' : 'formula_remove', { id: c.id, proId: obj.ID }, { ctx });
-    toast(`"${obj.NM}" deleted on FarmNet`, 'ok');
-  } catch (e) { toast(e.message, 'bad'); return; }
+  toast(`"${obj.NM}" deleted on FarmNet`, 'ok');
   ctx.redraw();
 }
 
@@ -253,18 +253,23 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
   const isOff = b => b.getAttribute('aria-disabled') === 'true';
   off(sw, why);
   sw.title = why || (on ? `On: FarmNet starts it on its days. Click to switch it off` : `Off: FarmNet does not start it. Click to switch it on`);
+  // asked in a popup that stays, a spinner turning, while FarmNet changes it (owner, 16 Dec 2026)
   sw.onclick = async () => {
     if (isOff(sw)) return;
     const to = !on;
     off(sw, true);                                 // one click at a time
-    try {
-      const res = sun ? await switchSun(ctx, c, p, name, to)
-                      : await runCommand('program_set', { id: c.id, proId: p.ID, changes: { on: to } }, { ctx });
-      if (res === null) { off(sw, false); return; }   // not sent: said already, or the person said no
-      sw.setAttribute('aria-checked', String(to));
-      toast(`"${name}" ${to ? 'on' : 'off'} — FarmNet: ${res?.msg || 'OK'}${!to && isRunning ? '. A shot under way goes on: Stop the run ends it' : ''}`, 'ok');
-      setTimeout(after, 1200);                     // FarmNet takes a moment to show the new state
-    } catch (e) { toast(e.message, 'bad'); off(sw, false); }
+    let res = null;
+    const ok = await confirmPop(`Switch "${name}" ${to ? 'on' : 'off'}?`,
+      to ? `FarmNet starts it again on its days${sun ? ', in the periods that have a cycle' : ''}.`
+         : `FarmNet stops starting it until it is switched on again.${isRunning ? ' A shot under way goes on: Stop the run ends it.' : ''}`,
+      to ? 'Switch on' : 'Switch off', !to,
+      { work: async () => { res = sun ? await switchSun(ctx, c, p, name, to)
+                                      : await runCommand('program_set', { id: c.id, proId: p.ID, changes: { on: to } }, { ctx }); return res; },
+        waiting: `Switching ${to ? 'on' : 'off'} on FarmNet… this can take up to a minute` });
+    if (!ok) { off(sw, false); return; }           // the person said no, it was not sent (said why), or it failed (shown)
+    sw.setAttribute('aria-checked', String(to));
+    toast(`"${name}" ${to ? 'on' : 'off'} — FarmNet: ${res?.msg || 'OK'}`, 'ok');
+    setTimeout(after, 1200);                       // FarmNet takes a moment to show the new state
   };
 
   // Water now
@@ -280,13 +285,13 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
   go.onclick = async () => {
     if (isOff(go)) return;
     off(go, true);
-    if (!(await confirmPop(`Water "${name}" now?`, `One run at once on ${c.name}${what ? ' — ' + what : ''}. Its schedule does not change.`, 'Water now'))) { off(go, false); return; }
-    busy(go, true, 'Sending…');
-    try {
-      const res = await runCommand('irrigation_program_start', { id: c.id, proId: p.ID }, { ctx });
-      toast(`"${name}" started — FarmNet: ${res?.msg || 'OK'}`, 'ok');
-      setTimeout(after, 1200);
-    } catch (e) { toast(e.message, 'bad'); busy(go, false, '▶'); off(go, false); }
+    let res = null;
+    const ok = await confirmPop(`Water "${name}" now?`, `One run at once on ${c.name}${what ? ' — ' + what : ''}. Its schedule does not change.`, 'Water now', false,
+      { work: async () => { res = await runCommand('irrigation_program_start', { id: c.id, proId: p.ID }, { ctx }); return res; },
+        waiting: 'Starting on FarmNet… this can take up to a minute' });
+    if (!ok) { off(go, false); return; }
+    toast(`"${name}" started — FarmNet: ${res?.msg || 'OK'}`, 'ok');
+    setTimeout(after, 1200);
   };
 
   box.append(sw, go);

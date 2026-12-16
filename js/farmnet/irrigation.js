@@ -421,7 +421,10 @@ const valveIdsOf = par => [...new Set((Array.isArray(par?.SRC) ? par.SRC : []).f
 // by a run record of any program belongs to the program(s) whose record covers it; one no record covers (FarmNet lists a
 // cycle program's record once it closes) is this program's unless it is off and another program on the valve is on
 // (rivalsOn: those programs' names; thisOn: is this one on).
-export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = [], thisOn = true } = {}) {
+// sharers: the names of the programs FarmNet lists now that use one of these valves (this one too). A record under any
+// other name is not counted: FarmNet keeps a run's name when the program is renamed (16 Dec 2026: "Pepper new"'s runs are
+// "Pepper sun cycle"), so only a program listed now on the valve can take an opening away.
+export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = [], thisOn = true, sharers = null } = {}) {
   const ids = valveIdsOf(par);
   if (!ids.length || ids.some(d => !valveRecs?.[d] || valveRecs[d].e)) return null;
   const nowM = tod(nowLocal());
@@ -433,7 +436,8 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
   const todays = records.filter(r => String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today) || !r.ET);
   const others = todays.filter(r => r.NM !== name && String(r.MD || '') !== 'Cycle').map(spanOf).filter(Boolean);
   // every program's run spans (cycle ones too), to tell two programs on one valve apart
-  const spans = todays.map(r => ({ nm: String(r.NM ?? '').trim(), s: spanOf(r) })).filter(x => x.s);
+  const spans = todays.map(r => ({ nm: String(r.NM ?? '').trim(), s: spanOf(r) }))
+    .filter(x => x.s && (!sharers || sharers.includes(x.nm)));
   const me = String(name ?? '').trim();
   const mine = x => {
     const by = spans.filter(({ s: [a, b] }) => x.a >= a && x.a <= b).map(y => y.nm);
@@ -623,8 +627,10 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     // (NFT cycle's came during the day)
     // only FarmNet's own log (owner, 16 Dec 2026: the platform's 2-min watch, 0304, depended on FarmNet's connection and
     // missed short shots; removed in 0305): exact to the second, late for a program that is on
-    const rivalsOn = programs.filter((q, j) => j !== i && ons[j] && vids[j].some(d => vids[i].includes(d))).map(q => String(q.NM ?? '').trim());
-    const shots = shot !== null ? cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled }) : null;
+    const shares = (q, j) => vids[j].some(d => vids[i].includes(d));
+    const rivalsOn = programs.filter((q, j) => j !== i && ons[j] && shares(q, j)).map(q => String(q.NM ?? '').trim());
+    const sharers = programs.filter((q, j) => j === i || shares(q, j)).map(q => String(q.NM ?? '').trim());
+    const shots = shot !== null ? cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }) : null;
     (shots || []).forEach(x => {
       const d = el('div', 'ir-done');
       d.style.left = pct(x.a); d.style.width = `max(3px, calc(${pct(x.a + x.secs / 60)} - ${pct(x.a)}))`;
@@ -642,7 +648,9 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
       // (15 Dec 2026: Pepper sun cycle on 17:03–17:43, one 3-min shot of 0.15 m³): that span is not water. Its shots
       // come from the valves above; without them, one shot from the record's start. The time it was on is not drawn
       // (owner, 16 Dec 2026: the thin line was not understandable).
-      if (shots) return;
+      // a run with a shot from the valve log in it is drawn by that shot; one without (a Water now of a cycle program,
+      // 16 Dec 2026: EBB New 13:48–13:58, its valve not listed yet) by its record
+      if (shots && shots.some(x => x.a >= a - 0.1 && x.a <= end)) return;
       const d = el('div', 'ir-done');
       const w = shot !== null ? Math.min(end, a + shot) : end;
       d.style.left = pct(a); d.style.width = `max(3px, calc(${pct(w)} - ${pct(a)}))`;

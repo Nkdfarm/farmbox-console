@@ -1,5 +1,5 @@
 {
-  "version": "0.39.08",
+  "version": "0.39.09",
   "released": "2026-12-16",
-  "note": "Irrigation clock: shared valves and sun-cycle timing"
+  "note": "Irrigation clock: renamed programs and Water now"
 }

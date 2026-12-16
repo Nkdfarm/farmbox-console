@@ -18,16 +18,15 @@
 //              the page, folded (0288)
 // The commands (start a program, pause, resume, stop) stay in the card's head, as before.
 // Each program's row also has its On / Off switch and ▶ Water now (owner, 15 Dec 2026; irrigation-actions.js).
-import { el, drawer, field, pref, toast, farmLocal } from '../ui.js';
+import { el, drawer, field, pref, toast } from '../ui.js';
 import { centreButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, EC_SCALE, PH_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
-import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, linked, enNowOf } from './windows-plan.js';
+import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, dayOf, linked, enNowOf } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { valvesSection, rangesSection } from './valves.js';
 import { tagCmd } from '../registry.js';
-import { rpc } from '../api.js';
 import { DAY_SPANS, ask, bad, card, centres, colour, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -43,12 +42,8 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
   const go = () => renderFnIrrigation(mount, farm, null, true);
   await page(mount, farm, null, async (ctx, body) => {
     const { at, seg } = spanPicker('fbc_fn_irr_span', DAY_SPANS, go);
-    // the shots the platform saw on FarmNet's running list (0304, every 2 min), the last 26 hours; a failed read: none
-    const seenP = soft(rpc('farmnet_shots', { p_farm: farm.id, p_from: new Date(Date.now() - 26 * 3600e3).toISOString(),
-      p_to: new Date(Date.now() + 3600e3).toISOString() }, { quiet: true }));
     const cl = await centres(farm);
     if (!cl.length) { body.append(el('div', 'note', 'FarmNet lists no fertigation centre.')); return; }
-    const seenAll = await seenP;
     const per = await Promise.all(cl.map(async c => {
       const [programs, manual, formulas, records] = await Promise.all([
         soft(ask(farm, 'irrigation_programs', { id: c.id })),
@@ -131,8 +126,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       k.append(th);
       if (programs.e) k.append(bad(programs.e));
       else {
-        const seen = seenAll.e ? null : (Array.isArray(seenAll.v) ? seenAll.v : []).filter(x => Number(x?.centre) === Number(c.id));
-        const box = clock(programs.v || [], params, suns, valveRecs, seen, (records.v?.record || []), colourOf, recipeOfProgram, valvesOf,
+        const box = clock(programs.v || [], params, suns, valveRecs, (records.v?.record || []), colourOf, recipeOfProgram, valvesOf,
           (p, at) => (isSunCycle(parOf(p.ID))
             ? openSunCycle(ctx, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
             : openProgram(ctx, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })));
@@ -450,32 +444,7 @@ export function cycleShots(par, valveRecs, records, name, today) {
   return shots;
 }
 
-// The shots the platform saw (0304) of one program today → [{ a, secs, valves, seen, guess, open, startKnown }] or null
-// when they could not be read. A shot whose end was not seen, or one made between two readings, is drawn the program's
-// own shot length (shotMin).
-export function seenShots(seen, name, today, shotMin) {
-  if (!Array.isArray(seen)) return null;
-  const local = t => (t ? farmLocal(t).replace('T', ' ') : '');
-  return seen.filter(x => String(x?.program ?? '').trim() === String(name ?? '').trim()).map(x => {
-    const st = local(x.start);
-    if (!st.startsWith(today)) return null;
-    const a = tod(st);
-    if (a === null) return null;
-    const en = local(x.end);
-    const b = en.startsWith(today) && (x.end_known || x.open) ? tod(en) : null;
-    const secs = b !== null && b > a ? (b - a) * 60 : (shotMin ?? 1) * 60;
-    return { a, secs, valves: [x.valve ?? ''], seen: true, guess: x.source === 'inferred', open: !!x.open, startKnown: !!x.start_known };
-  }).filter(Boolean);
-}
-// FarmNet's valve records win: a seen shot within 3 min of one of them is that one. null only when neither was read.
-export function mergeShots(fromValves, fromSeen) {
-  if (!fromValves && !fromSeen) return null;
-  const v = fromValves || [];
-  const s = (fromSeen || []).filter(x => !v.some(y => Math.abs(y.a - x.a) < 3));
-  return [...v, ...s].sort((x, y) => x.a - y.a);
-}
-
-function clock(programs, params, suns, valveRecs, seen, records, colourOf, recipeOfProgram, valvesOf, open) {
+function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfProgram, valvesOf, open) {
   const today = nowLocal().slice(0, 10), now = tod(nowLocal());
   const box = el('div', 'ir-clock');
   const pct = m => `${(Math.max(0, Math.min(1440, m)) / 1440) * 100}%`;
@@ -485,6 +454,22 @@ function clock(programs, params, suns, valveRecs, seen, records, colourOf, recip
   const ax = el('div', 'ir-track');
   for (let h = 0; h <= 24; h += 3) { const t = el('span', 'ir-hour' + (h === 24 ? ' is-end' : ''), String(h).padStart(2, '0')); t.style.left = pct(h * 60); ax.append(t); }
   axis.append(ax);
+  // the farm's sunrise and sunset today, as FarmNet holds them (a sun-cycle program's DIY carries them), one line each
+  // across every row (owner, 16 Dec 2026)
+  const farmSun = (suns || []).map(x => (x && !x.e ? sunOf(x.cst, x.en) : null)).find(Boolean) || null;
+  const sunLines = tr => {
+    if (!farmSun) return;
+    [['rise', farmSun.rise], ['set', farmSun.set]].forEach(([k, t]) => {
+      const m = t / 60, l = el('div', `ir-sunline is-${k}`);
+      l.style.left = pct(m); l.title = `${k === 'rise' ? 'sunrise' : 'sunset'} ${fmt(m)} (FarmNet)`;
+      tr.append(l);
+    });
+  };
+  if (farmSun) [['rise', '☀', farmSun.rise], ['set', '☾', farmSun.set]].forEach(([k, g, t]) => {
+    const h = el('span', `ir-hour ir-sunhour is-${k}`, `${g} ${fmt(t / 60)}`);
+    h.style.left = pct(t / 60); h.title = `${k === 'rise' ? 'sunrise' : 'sunset'} today, as FarmNet holds it`;
+    ax.append(h);
+  });
   box.append(axis);
   if (!programs.length) box.append(el('div', 'hint', 'FarmNet lists no irrigation program.'));
 
@@ -532,6 +517,24 @@ function clock(programs, params, suns, valveRecs, seen, records, colourOf, recip
     const scSun = sc && !sc.e ? sunOf(sc.cst, sc.en) : null;
     const scDay = scSun ? simulate(planFromFarmnet(p, par, { cst: sc.cst, en: sc.en, isDrain: () => false, isWeather: () => false }), scSun) : null;
     if (scDay) {
+      // its three periods behind the shots: P1 sunrise ± its shift → 12:00, P2 → sunset ± its shift, P3 → the next P1;
+      // a period set to no irrigation is marked off (owner, 16 Dec 2026)
+      const scPlan = planFromFarmnet(p, par, { cst: sc.cst, en: sc.en, isDrain: () => false, isWeather: () => false });
+      const scPer = dayOf(scPlan, scSun);
+      (scPer?.periods || []).forEach((q, k) => {
+        const from = q.start / 60, to = q.end / 60, off = scPlan.periods[k].off === null;
+        const band = (x, y, label) => {
+          if (y <= x) return;
+          const b = el('div', `ir-period is-p${k + 1}${off ? ' is-off' : ''}`);
+          b.style.left = pct(x); b.style.width = `calc(${pct(y)} - ${pct(x)})`;
+          b.title = `P${k + 1} ${['morning', 'afternoon', 'night'][k]} ${fmt(from)}–${fmt(to)}${off ? ' · no irrigation' : scPlan.periods[k].off !== null ? ` · ${scPlan.periods[k].off} min off between shots` : ''}`;
+          if (label) b.append(el('span', 'ir-period-tag', `P${k + 1}`));
+          tr.append(b);
+        };
+        if (to > from) band(from, to, true);
+        else if (k === 2) { band(from, 1440, true); band(0, to, false); }   // P3 runs over midnight: tonight's piece is tagged
+        // (P1 or P2 ending before it starts: shifts that cross 12:00 — not drawn rather than drawn round the clock)
+      });
       const on = (scDay.on || 60) / 60;
       shot = on;
       scDay.starts.forEach(x => {
@@ -603,17 +606,13 @@ function clock(programs, params, suns, valveRecs, seen, records, colourOf, recip
     // FarmNet lists those openings only once the program's run record is closed (16 Dec 2026: Pepper sun cycle's 07:03
     // and 09:31 shots appeared after it went off at 10:22), so the shots of a program that is on now come later
     // (NFT cycle's came during the day)
-    // and, until FarmNet lists them, the shots the platform saw on its running list every 2 min (0304): planned above,
-    // what was watered here, from two sources (owner, 16 Dec 2026)
-    const shots = shot !== null ? mergeShots(cycleShots(par, valveRecs, records, p.NM, today), seenShots(seen, p.NM, today, shot)) : null;
+    // only FarmNet's own log (owner, 16 Dec 2026: the platform's 2-min watch, 0304, depended on FarmNet's connection and
+    // missed short shots; removed in 0305): exact to the second, late for a program that is on
+    const shots = shot !== null ? cycleShots(par, valveRecs, records, p.NM, today) : null;
     (shots || []).forEach(x => {
-      const d = el('div', 'ir-done' + (x.seen ? ' is-seen' : '') + (x.guess ? ' is-guess' : ''));
+      const d = el('div', 'ir-done');
       d.style.left = pct(x.a); d.style.width = `max(3px, calc(${pct(x.a + x.secs / 60)} - ${pct(x.a)}))`;
-      d.title = x.seen
-        ? `shot ${fmt(x.a)}${x.open ? ' · watering now' : ` · ${Math.round(x.secs)} s`}${x.valves.filter(Boolean).length ? ' · ' + x.valves.filter(Boolean).join(', ') : ''} — ` +
-          (x.guess ? 'made between two readings of FarmNet (every 2 min); its length is the program\'s'
-                   : `seen by the platform's 2-minute watch${x.startKnown ? '' : ', start up to 2 min early'}`) + '; FarmNet lists it later'
-        : `shot ${fmt(x.a)} · ${Math.round(x.secs)} s · ${x.valves.filter(Boolean).join(', ') || 'valve'} — FarmNet's valve record`;
+      d.title = `shot ${fmt(x.a)} · ${Math.round(x.secs)} s · ${x.valves.filter(Boolean).join(', ') || 'valve'} — FarmNet's valve record`;
       tr.append(d);
     });
     // (matched by name: the run records carry the program's name, not its number); a run across midnight is cut at it
@@ -636,6 +635,7 @@ function clock(programs, params, suns, valveRecs, seen, records, colourOf, recip
         : `ran ${fmt(a)}${b !== null ? '–' + fmt(b) : ''}${vol}`;
       tr.append(d);
     });
+    sunLines(tr);
     if (now !== null) { const n = el('div', 'ir-now'); n.style.left = pct(now); tr.append(n); }
     if (params[i]?.e) tr.title = `FarmNet did not give this program's start times: ${params[i].e}`;
     row.append(lab, tr);
@@ -643,7 +643,7 @@ function clock(programs, params, suns, valveRecs, seen, records, colourOf, recip
   });
   const key = el('div', 'ir-key hint');
   const sw = (cls, t) => { const s = el('span'); s.append(el('i', cls), document.createTextNode(t)); return s; };
-  key.append(sw('ir-plan', 'planned'), sw('ir-done', 'watered (FarmNet)'), sw('ir-done is-seen', 'watered (platform watch, every 2 min)'), sw('ir-now', 'now'));
+  key.append(sw('ir-plan', 'planned'), sw('ir-done', 'watered (FarmNet\'s valve log: a cycle program\'s shots come when its window ends)'), sw('ir-period', 'P1 · P2 · P3 (sun cycle)'), sw('ir-sunline', 'sunrise · sunset'), sw('ir-now', 'now'));
   box.append(key);
   return box;
 }

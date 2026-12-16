@@ -1,5 +1,5 @@
 {
-  "version": "0.39.05",
+  "version": "0.39.06",
   "released": "2026-12-16",
-  "note": "Delete a switched-off sun-cycle program"
+  "note": "Irrigation clock: FarmNet's valve log, sun periods, sunrise and sunset"
 }

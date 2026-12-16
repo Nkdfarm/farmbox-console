@@ -1736,14 +1736,23 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-plan-next { opacity: .9; }
 .ir-window { top: 7px; bottom: 7px; background: repeating-linear-gradient(90deg, var(--rc, var(--text-faint)) 0 3px, transparent 3px 7px); opacity: .55; }
 .ir-done { top: 50%; height: 10px; margin-top: -5px; min-width: 5px; border-radius: 5px; background: var(--rc-done, var(--rc, var(--text))); box-shadow: 0 0 0 1px var(--surface); }
-/* a shot the platform's 2-min watch saw (0304), before FarmNet lists it; one made between two readings is fainter */
-.ir-done.is-seen { background: transparent; box-shadow: inset 0 0 0 2px var(--rc-done, var(--rc, var(--text))); }
-.ir-done.is-seen.is-guess { box-shadow: inset 0 0 0 1px var(--rc-done, var(--rc, var(--text))); opacity: .6; }
+/* a sun-cycle program's periods behind its shots, and the farm's sunrise and sunset across every row (owner, 16 Dec 2026) */
+.ir-period { position: absolute; top: 0; bottom: 0; border-left: 1px solid color-mix(in srgb, var(--rc, var(--text-faint)) 45%, transparent); }
+.ir-period.is-p1, .ir-period.is-p3 { background: color-mix(in srgb, var(--rc, var(--text-faint)) 7%, transparent); }
+.ir-period.is-off { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--text-faint) 18%, transparent) 5px 6px); }
+.ir-period-tag { position: absolute; top: 1px; left: 3px; font-size: 9px; line-height: 1; color: var(--text-faint); pointer-events: none; }
+.ir-sunline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--warning); opacity: .55; pointer-events: none; }
+.ir-sunline.is-set { border-left-color: var(--text-muted); }
+.ir-sunhour { top: 13px; color: var(--warning); white-space: nowrap; }
+.ir-axis .ir-track:has(.ir-sunhour) { height: 28px; }
+.ir-sunhour.is-set { color: var(--text-muted); }
 .ir-now { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--error); }
 .ir-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; --rc: var(--text-muted); --rc-done: var(--accent); }
 .ir-key span { display: inline-flex; align-items: center; gap: 6px; }
 .ir-key i { position: relative; display: inline-block; width: 18px; height: 10px; top: auto; bottom: auto; margin: 0; }
 .ir-key i.ir-now { width: 2px; height: 12px; }
+.ir-key i.ir-sunline { width: 0; height: 12px; }
+.ir-key i.ir-period { height: 12px; background: color-mix(in srgb, var(--text-faint) 25%, transparent); border-left-color: var(--text-faint); }
 /* the recipes */
 .ir-recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-3); }
 .ir-recipe { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--radius-md); text-align: left; font: inherit; color: var(--text);

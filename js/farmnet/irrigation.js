@@ -102,7 +102,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       }).map(p => p.NM);
       const mixUsersOf = r => mixProgs.flatMap(m => (Array.isArray(m.v) ? m.v : []).filter(x => String(x?.FNM ?? '').trim() === String(r.NM).trim()).map(x => `${x.NM} (mixing)`));
       const mixUnknown = mixProgs.some(m => m.e);
-      const running = new Set((s.valve?.runList || []).map(x => String(x?.PN ?? '').trim()));
+      // running: a valve of it open now. A cycle program is on this list all the time it is on, between shots as
+      // "Circ. Interval" with no valve (VID -1): that is not running (16 Dec 2026, Water now and the ✕ read this)
+      const running = new Set((s.valve?.runList || []).filter(x => Number(x?.VID) !== -1).map(x => String(x?.PN ?? '').trim()));
 
       // ── the card of the centre ──
       const k = card(`${c.name} — irrigation`, ...(ctx.may ? centreButtons(ctx, c) : []));

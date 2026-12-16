@@ -274,7 +274,7 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
     if (!ms) return;
     const tick = () => {
       if (!mount.isConnected || my !== token) return;
-      if (document.visibilityState !== 'visible' || document.querySelector('aside.drawer')) { setTimeout(tick, 15000); return; }
+      if (document.visibilityState !== 'visible' || document.querySelector('aside.drawer, dialog.pop[open]')) { setTimeout(tick, 15000); return; }
       again(true, true);
     };
     setTimeout(tick, ms);

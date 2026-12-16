@@ -125,6 +125,32 @@ export function confirmDrawer(title, message, okLabel, danger, opts = {}) {
   });
 }
 
+// A small question in the middle of the screen, for a one-click action that still asks first (owner, 16 Dec 2026: FarmNet's
+// Water now "just a pop up alert", not the side window). A <dialog>: Escape or a click outside = no. Resolves true or false.
+export function confirmPop(title, message, okLabel, danger) {
+  return new Promise(resolve => {
+    const d = el('dialog', 'pop');
+    d.setAttribute('aria-label', title);
+    const no = el('button', 'btn', 'Cancel'); no.type = 'button';
+    const yes = el('button', 'btn ' + (danger ? 'btn-danger' : 'btn-primary'), okLabel); yes.type = 'button';
+    const acts = el('div', 'pop-acts'); acts.append(no, yes);
+    d.append(el('h3', null, title), el('p', null, message), acts);
+    let answered = false;
+    const done = v => { if (answered) return; answered = true; resolve(v); d.close(); d.remove(); };
+    no.onclick = () => done(false);
+    yes.onclick = () => done(true);
+    d.addEventListener('cancel', e => { e.preventDefault(); done(false); });
+    d.addEventListener('click', e => {                 // the backdrop: outside the box (its padding is the dialog too)
+      if (e.target !== d) return;
+      const r = d.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) done(false);
+    });
+    document.body.append(d);
+    d.showModal();
+    yes.focus();
+  });
+}
+
 export const initials = name =>
   (name || '?').split(/\s+/).filter(Boolean).slice(0, 2)
     .map(w => w[0].toUpperCase()).join('') || '?';

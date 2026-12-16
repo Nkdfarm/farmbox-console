@@ -12,7 +12,7 @@
 //   deletedList   the programs and recipes deleted here, with Restore — made again, a program switched off
 // The function decides: every block here is said first in the console, and checked again on FarmNet.
 import { rpc } from '../api.js';
-import { el, drawer, toast, busy, confirmDrawer, farmLocal } from '../ui.js';
+import { el, drawer, toast, busy, confirmDrawer, confirmPop, farmLocal } from '../ui.js';
 import { askNow, bad, num, soft, sourcesOf } from './shell.js';
 import * as W from './windows-plan.js';
 import { runCommand, tagCmd } from '../registry.js';
@@ -213,13 +213,15 @@ export function deletedList(ctx, c, presentPrograms, presentRecipes) {
 
 // ── On / Off and Water now, on each program's row (owner, 15 Dec 2026: "on each programme a easy switch button with
 // ON/OFF + ONE forced shot") ────────────────────────────────────────────────────────────────────────────────────
-//   the switch    program_set { on } — what the drawer's "Program on" tick sends, one click; switching off asks first,
-//                 switching on does not. Greyed, with the reason on hover, when FarmNet does not let the on/off be
+//   the switch    program_set { on } — what the drawer's "Program on" tick sends, one click, on or off, nothing asked
+//                 (owner, 16 Dec 2026: "direct use … without the side window"; until then switching off asked). Greyed, with the reason on hover, when FarmNet does not let the on/off be
 //                 changed (EEN false), when it follows DIY periods (a sun-cycle program: its panel sets them), when
 //                 FarmNet's program in full could not be read, and on for a program with no valve (FarmNet refuses it)
-//   Water now     irrigation_program_start — one run now, its schedule untouched; only for a program FarmNet lists as
-//                 one to start by hand, never while it is running. FN_LINK says nothing of a program switched off:
-//                 the button follows FarmNet's own list.
+//   Water now     irrigation_program_start — one run now, its schedule untouched, asked in a small popup (confirmPop,
+//                 16 Dec 2026); only for a program FarmNet lists as one to start by hand, never while a valve of it is
+//                 open. A cycle program stays on FarmNet's running list all the time it is on, "Circ. Interval" with no
+//                 valve (VID -1) between its shots: that is not running (16 Dec 2026: Water now was greyed for every
+//                 cycle program). FN_LINK says nothing of a program switched off: the button follows FarmNet's own list.
 const valOf = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
 const minsOf = s => { const n = Number(s) || 0; return n >= 60 ? `${Math.round(n / 6) / 10} min` : `${n} s`; };
 
@@ -230,7 +232,7 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
   const name = String(p.NM ?? '').trim();
   const en = par && typeof par.EN === 'object' ? par.EN : null;
   const nValves = par && Array.isArray(par.SRC) ? par.SRC.reduce((a, s) => a + (Array.isArray(s?.VAL) ? s.VAL.length : 0), 0) : 0;
-  const isRunning = running.has(name);
+  const isRunning = running.has(name);             // a valve of it open now (not a cycle program between shots)
   const sun = !!par && W.isSunCycle(par);           // its on/off is per period (DIY): switched as its panel's Save does
   // on: a sun-cycle program when any of its periods is on (its on/off periods as the page read them), else its one value
   const on = !par ? null : sun ? (W.linked(sunEn) ? W.enNowOf(par, sunEn).some(Boolean) : null) : num(valOf(par.EN)) !== 0;
@@ -254,16 +256,13 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
   sw.onclick = async () => {
     if (isOff(sw)) return;
     const to = !on;
-    off(sw, true);                                 // one confirm at a time
-    if (!to && !(await confirmDrawer(`Switch "${name}" off?`,
-      `FarmNet starts it no more until it is switched on again.${isRunning ? ' It is running now: to end that run at once, use Stop the run.' : ''}`,
-      'Switch it off'))) { off(sw, false); return; }
+    off(sw, true);                                 // one click at a time
     try {
       const res = sun ? await switchSun(ctx, c, p, name, to)
                       : await runCommand('program_set', { id: c.id, proId: p.ID, changes: { on: to } }, { ctx });
       if (res === null) { off(sw, false); return; }   // not sent: said already, or the person said no
       sw.setAttribute('aria-checked', String(to));
-      toast(`"${name}" ${to ? 'on' : 'off'} — FarmNet: ${res?.msg || 'OK'}`, 'ok');
+      toast(`"${name}" ${to ? 'on' : 'off'} — FarmNet: ${res?.msg || 'OK'}${!to && isRunning ? '. A shot under way goes on: Stop the run ends it' : ''}`, 'ok');
       setTimeout(after, 1200);                     // FarmNet takes a moment to show the new state
     } catch (e) { toast(e.message, 'bad'); off(sw, false); }
   };
@@ -279,7 +278,7 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
   go.onclick = async () => {
     if (isOff(go)) return;
     off(go, true);
-    if (!(await confirmDrawer(`Water "${name}" now?`, `One run at once on ${c.name}${what ? ' — ' + what : ''}. Its schedule does not change.`, 'Water now'))) { off(go, false); return; }
+    if (!(await confirmPop(`Water "${name}" now?`, `One run at once on ${c.name}${what ? ' — ' + what : ''}. Its schedule does not change.`, 'Water now'))) { off(go, false); return; }
     busy(go, true, 'Sending…');
     try {
       const res = await runCommand('irrigation_program_start', { id: c.id, proId: p.ID }, { ctx });
@@ -321,13 +320,6 @@ async function switchSun(ctx, c, p, name, to) {
   const problems = W.checkDiy('en', en, body, new Set((srcs.v || []).map(x => x.id)),
     { switchOn: to, offNow: !W.enNowOf(par, en).some(Boolean), lim: par.EN });
   if (problems.length) { toast(`Not sent: on/off — ${problems[0]}`, 'bad'); return null; }
-  if (to) {
-    const sun = W.sunOf(st, cst, en);
-    const day = sun ? W.simulate(plan, sun) : null;
-    const which = ['P1 (from sunrise)', 'P2 (from noon)', 'P3 (from sunset)'].filter((_, i) => plan.periods[i]?.off !== null).join(', ');
-    if (!(await confirmDrawer(`Switch "${name}" on?`,
-      `FarmNet starts watering with it as soon as it is on${day ? `: ${day.starts.length} irrigations a day` : ''}. On: ${which}.`, 'Switch it on'))) return null;
-  }
   return runCommand('diy_edit', { id: c.id, type: 0, proId: p.ID, SR: W.srsOf(par).en, diy: body, ...(to ? { switch_on: true } : {}) },
     { ctx, summary: `Sun cycle · ${name}: switched ${to ? 'on' : 'off'} from its row` });
 }

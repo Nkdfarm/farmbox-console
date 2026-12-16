@@ -1,5 +1,5 @@
 {
-  "version": "0.39.04",
+  "version": "0.39.05",
   "released": "2026-12-16",
-  "note": "Irrigation clock: sun icon, even rows"
+  "note": "Delete a switched-off sun-cycle program"
 }

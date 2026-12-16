@@ -152,8 +152,10 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
           tagCmd(row, 'program_set', p.ID);   // the row opens the program (Save… there), and takes a dropped recipe
           const x = tagCmd(el('button', 'ir-x', '✕'), 'program_remove', p.ID); x.type = 'button'; x.title = `Delete "${p.NM}"`; x.setAttribute('aria-label', `Delete ${p.NM}`);
           // on as its switch says: a sun-cycle program by its periods (its EN is 0 all evening when P3 is off)
-          const sunEn = suns[(programs.v || []).indexOf(p)]?.en;
-          const on = !par ? true : isSunCycle(par) ? (linked(sunEn) ? enNowOf(par, sunEn).some(Boolean) : true) : Number(par.EN?.V) !== 0;
+          // a sun-cycle program with no on/off periods set (its DIY list empty, as "test" on 16 Dec 2026) is on or off by its
+          // one EN, as its switch and its row show; only a period list that could not be read counts as "on" (unknown)
+          const sun = suns[(programs.v || []).indexOf(p)];
+          const on = !par ? true : isSunCycle(par) ? (!sun || sun.e ? true : enNowOf(par, sun.en).some(Boolean)) : Number(par.EN?.V) !== 0;
           x.onclick = e => { e.stopPropagation(); quickDelete(ctx, c, 'program', p, { on, running: running.has(String(p.NM).trim()) }); };
           x.onkeydown = e => e.stopPropagation();
           row.querySelector('.ir-label')?.append(x);

@@ -91,7 +91,7 @@ export async function renderFnOverview(mount, farm) {
 
     // the last commands
     body.append(logCard(ctx, log, 'Last commands', link('#/farmnet/commands', 'All…')));
-  }, { every: 60000, commands: true });
+  }, { commands: true });
 }
 
 // live values of any number of sources: the function takes 2000 characters of ids a call, so several calls when needed

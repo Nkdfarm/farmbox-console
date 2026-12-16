@@ -1,5 +1,5 @@
 {
-  "version": "0.38.09",
-  "released": "2026-12-15",
-  "note": "Moisture sensors placed in Bays 6 and 7"
+  "version": "0.38.10",
+  "released": "2026-12-16",
+  "note": "FarmNet pages refresh every 30 s and show their age"
 }

@@ -65,8 +65,23 @@ export function cached(k, load) {
     return c.v;
   });
 }
-export const ask = (farm, action, args = {}) =>
-  cached(`${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`, () => fn(FN, { farm: farm.id, action, args }, { quiet: true }).then(r => r?.data));
+// The automatic re-read of an open page (every 30 s, owner 16 Dec 2026) asks FarmNet again only for what changes by the
+// minute (status, live values, alarms now, what is running); the lists below are taken from their kept answer while it is
+// younger than five minutes. A read by hand, the first one and the one after a command ask everything.
+// Not among them (verifier, 16 Dec 2026): a program's on/off (program_param), the runs (irrigation_records, fert_records)
+// and the lists of what can be started by hand — they change from FarmNet's own panel or another computer within minutes.
+const SLOW = new Set(['zones', 'centres', 'sources', 'irrigation_programs', 'fert_programs', 'formulas', 'formula_param',
+  'valve_groups', 'source_history', 'alarms_past', 'diy_get', 'climate_params', 'climate_devices', 'climate_functions']);
+const SLOW_MAX = 5 * 60000;
+let autoRead = false;
+export const ask = (farm, action, args = {}) => {
+  const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
+  if (autoRead && !replaying && SLOW.has(action)) {
+    const c = keepGet(k);
+    if (c && Date.now() - c.at < SLOW_MAX) return Promise.resolve(c.v);
+  }
+  return cached(k, () => fn(FN, { farm: farm.id, action, args }, { quiet: true }).then(r => r?.data));
+};
 // FarmNet now, never the kept copy: what an editor builds a change on (the answer is still kept for the pages)
 export const askNow = (farm, action, args = {}) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
@@ -167,14 +182,19 @@ const refreshButton = (onclick, tip) => {
   return b;
 };
 // "Not connected to FarmNet · last update 20 Nov 12:11", over a page drawn from what was kept (null: nothing kept)
-const RETRY = 60000;
+// Owner, 16 Dec 2026: every FarmNet page reads FarmNet again by itself every 30 s while it is on screen (Overview did once a
+// minute, the others only when FarmNet had not answered), one read at a time — the next is planned when the last one has
+// ended, answered or not — and says in the tool bar how old what it shows is: "FarmNet 20:32", and past 45 s a yellow chip
+// ("not updated · 2 min old", "kept copy · 13 h old"), red while FarmNet does not answer.
+const EVERY = 30000, AGE_WARN = 45000;
+const RETRY = EVERY;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = at => { const s = farmLocal(new Date(at).toISOString()); return `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(11, 16)}`; };
 function offlineBadge(at) {
   const b = el('div', 'fn-offline'); b.setAttribute('role', 'status');
   const x = el('span', 'fn-offline-x', '✕'); x.setAttribute('aria-hidden', 'true');
   b.append(x, el('span', null, at ? `Not connected to FarmNet · last update ${when(at)}` : 'Not connected to FarmNet · nothing kept on this computer yet'));
-  b.title = 'FarmNet did not answer. It is asked again every minute.';
+  b.title = 'FarmNet did not answer. It is asked again every 30 seconds.';
   return b;
 }
 // a head with nothing to say is not drawn (its buttons are in the tool bar)
@@ -183,14 +203,47 @@ const headOf = (note, refresh) => {
   if (!note) h.style.display = 'none';
   return h;
 };
+const ageText = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+// the age of what a page shows, from its mount: fnAt (when FarmNet gave it), fnKept (drawn from the answers kept on this
+// computer), fnDown (the last read found FarmNet not answering). One clock a mount repaints it every 5 s.
+function paintAge(mount) {
+  const box = mount._age;
+  if (!box?.isConnected) return;
+  const at = Number(mount.dataset.fnAt) || 0, down = mount.dataset.fnDown === '1', keptCopy = mount.dataset.fnKept === '1';
+  const [readAt, chip] = box._parts;
+  if (!at) { readAt.textContent = 'FarmNet'; chip.hidden = true; return; }
+  readAt.textContent = 'FarmNet ' + farmLocal(new Date(at).toISOString()).slice(11, 16);
+  const age = Date.now() - at;
+  chip.hidden = !(down || age > AGE_WARN);
+  chip.classList.toggle('is-down', down);
+  chip.textContent = `${down ? 'FarmNet not answering' : keptCopy ? 'kept copy' : 'not updated'} · ${ageText(age)} old`;
+  chip.title = `What is on screen was read from FarmNet on ${when(at)}${keptCopy ? ' (the copy kept on this computer)' : ''}. ` +
+    (down ? 'FarmNet does not answer: it is asked again every 30 seconds.' : 'It is read again every 30 seconds while the page is open.');
+}
+function ageBox(mount, refresh) {
+  const box = el('span', 'tb-refresh fn-tb');
+  const readAt = el('span', 'hint fn-read-at'), chip = el('span', 'fv-stale fn-age');
+  chip.setAttribute('role', 'status'); chip.hidden = true;
+  box._parts = [readAt, chip];
+  box.append(readAt, refresh, chip);
+  mount._age = box;
+  if (!mount._ageClock) {
+    mount._ageClock = setInterval(() => {
+      if (!mount.isConnected) { clearInterval(mount._ageClock); mount._ageClock = null; return; }
+      paintAge(mount);
+    }, 5000);
+  }
+  return box;
+}
 
 export async function page(mount, farm, blurb, draw, opts = {}) {
   const my = ++token;
-  const again = q => page(mount, farm, blurb, draw, { ...opts, quiet: q });
+  const every = opts.every ?? EVERY;
+  const again = (q, auto = false) => page(mount, farm, blurb, draw, { ...opts, quiet: q, auto });
   const hello = helloOf(farm);              // FarmNet is asked at once, while the kept copy is drawn
   hello.catch(() => {});
   let staleBtn = null;                      // the Refresh of the kept copy on screen, to say when FarmNet did not answer
-  const refreshBtn = tip => refreshButton(() => page(mount, farm, blurb, draw, { ...opts, quiet: false, noStale: true }), tip);
+  const refreshBtn = tip => refreshButton(() => page(mount, farm, blurb, draw, { ...opts, quiet: false, noStale: true, auto: false }), tip);
 
   // 1. the kept copy, if there is one and it holds everything the page asks
   let shownStale = false;
@@ -205,8 +258,9 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
     if (ok && !missed && my === token && mount.isConnected) {
       const at = Number.isFinite(oldest) ? oldest : kh.at;
       staleBtn = refreshBtn(`Refresh · last reading ${farmLocal(new Date(at).toISOString()).slice(5, 16).replace('T', ' ')} · updating…`);
-      mount.replaceChildren(headOf(null, staleBtn), body0);
-      mount.dataset.fnAt = String(at);
+      mount.dataset.fnAt = String(at); mount.dataset.fnKept = '1'; mount.dataset.fnDown = '0';
+      mount.replaceChildren(headOf(null, ageBox(mount, staleBtn)), body0);
+      paintAge(mount);
       shownStale = true;
     }
   }
@@ -217,10 +271,11 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
   const onScreen = shownStale || (opts.quiet && mount.querySelector('.fn-page'));
   // read again later, while the page is on screen (not while the window is hidden, not while a drawer is open)
   const later = ms => {
+    if (!ms) return;
     const tick = () => {
       if (!mount.isConnected || my !== token) return;
       if (document.visibilityState !== 'visible' || document.querySelector('aside.drawer')) { setTimeout(tick, 15000); return; }
-      again(true);
+      again(true, true);
     };
     setTimeout(tick, ms);
   };
@@ -232,12 +287,15 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
       const pg = mount.querySelector('.fn-page');
       if (pg && !pg.querySelector(':scope > .fn-offline')) pg.prepend(offlineBadge(at));
       if (staleBtn) staleBtn.title = `Refresh · FarmNet did not answer: last update ${when(at)}`;
-      later(opts.every || RETRY);
+      mount.dataset.fnDown = '1'; paintAge(mount);
+      later(every || RETRY);
       return;
     }
-    toast(`FarmNet: ${e.message}`, 'bad');
+    // an automatic re-read that went wrong otherwise says nothing (the chip turns yellow); one asked for says it
+    if (!opts.auto) toast(`FarmNet: ${e.message}`, 'bad');
     if (shownStale && staleBtn) staleBtn.title = 'Refresh · FarmNet did not answer: this is the last reading';
-    if (opts.quiet && opts.every) later(opts.every);
+    paintAge(mount);
+    later(every);
   };
   // nothing on screen and nothing kept: say so, and when FarmNet is only out of reach, try again by itself
   const nothing = e => {
@@ -263,13 +321,14 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
   const ctx = {
     farm, may: !!h.may_control, actions: h.actions || {}, fresh: !opts.quiet,
     live: () => mount.isConnected && my === token,
-    // after a command: in place, no "Asking…"; even if a minute's re-read started meanwhile (it may have read FarmNet before the command)
-    redraw: () => { if (mount.isConnected) again(true); },
+    // after a command: in place, no "Asking…"; everything asked again (not an automatic re-read)
+    redraw: () => { if (mount.isConnected) again(true, false); },
   };
   const body = el('div', 'fn-page');
   let failed = null;
   fellBack = Infinity;                        // the reads below that FarmNet did not answer, drawn from what was kept
-  try { await draw(ctx, body); } catch (e) { failed = e; }
+  autoRead = !!opts.auto;                     // an automatic re-read takes the slow lists from their kept answer (SLOW)
+  try { await draw(ctx, body); } catch (e) { failed = e; } finally { autoRead = false; }
   // an older page that ended meanwhile returns first: it must not take or wipe what the newer one's reads recorded
   if (!ctx.live()) return;
   const fb = fellBack; fellBack = Infinity;
@@ -281,12 +340,14 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
   const offline = Number.isFinite(fb);
   if (offline) body.prepend(offlineBadge(fb));
   mount.dataset.fnAt = String(offline ? fb : Date.now());
+  mount.dataset.fnKept = offline ? '1' : '0';
+  mount.dataset.fnDown = offline ? '1' : '0';
   const refresh = refreshButton(() => again(false), offline
     ? `Refresh · FarmNet did not answer: last update ${when(fb)} · asked again by itself`
-    : `Refresh · read ${farmLocal(new Date().toISOString()).slice(11)}${opts.every ? ' · again every minute' : ''}`);
-  mount.replaceChildren(headOf(opts.commands && !ctx.may ? READ_ONLY : null, refresh), body);
-  // the Overview reads again by itself while it is on screen; any page does while FarmNet is out of reach
-  if (opts.every || offline) later(opts.every || RETRY);
+    : `Refresh · read ${farmLocal(new Date().toISOString()).slice(11)}${every ? ' · again every 30 s' : ''}`);
+  mount.replaceChildren(headOf(opts.commands && !ctx.may ? READ_ONLY : null, ageBox(mount, refresh)), body);
+  paintAge(mount);
+  later(every || (offline ? RETRY : 0));
 }
 
 // ── small pieces ────────────────────────────────────────────────────────────

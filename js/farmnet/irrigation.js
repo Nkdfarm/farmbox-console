@@ -488,6 +488,8 @@ function clock(programs, params, suns, valveRecs, seen, records, colourOf, recip
     const row = el('div', 'ir-row is-open');
     row.dataset.pid = String(p.ID);
     row.style.setProperty('--rc', colourOf(rec));
+    // what was watered stands out: its recipe's colour, or the accent for a program with no recipe (owner, 16 Dec 2026)
+    row.style.setProperty('--rc-done', colourOf(rec) === 'var(--text-faint)' ? 'var(--accent)' : colourOf(rec));
     // a press opens the program; on the clock, the time pressed is offered for a new start
     row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-label', `${p.NM}: see it in full`);
     row.onclick = e => {
@@ -541,6 +543,24 @@ function clock(programs, params, suns, valveRecs, seen, records, colourOf, recip
       starts.forEach(x => {
         const a = tod(diyV(x.ST)), b = tod(diyV(x.ET));
         if (a === null) return;
+        // each planned shot of the window, as the sun-cycle rows draw theirs (owner, 16 Dec 2026: the stripes looked like
+        // shots): FarmNet waters at the window's start, then again each "interval" after a shot ends (NFT cycle's day
+        // window 06:30, shot 7 min, interval 30 min → 11:26:30 the 9th; seen at 11:26:36). A forecast: its shots drift
+        // when a run is longer or shorter than the program's time.
+        if (every && every > 0 && b !== null) {
+          const end = b > a ? b : b + 1440;               // a window that crosses midnight ends tomorrow
+          const step = runLen + every;
+          for (const from of [a - 1440, a]) {              // yesterday's window reaches into this morning
+            for (let t = from; t < from + (end - a) && t < 1440; t += step) {
+              if (t < 0) continue;
+              const s = el('div', 'ir-plan');
+              s.style.left = pct(t); s.style.width = `max(3px, calc(${pct(t + runLen)} - ${pct(t)}))`;
+              s.title = `planned ${fmt(t)} · ${Math.round(runLen)} min, then ${Math.round(every)} min interval (window ${fmt(a)}–${fmt(b)})`;
+              tr.append(s); drawn++;
+            }
+          }
+          return;
+        }
         const piece = (from, to) => {
           const w = el('div', 'ir-window');
           w.style.left = pct(from); w.style.width = `calc(${pct(to)} - ${pct(from)})`;
@@ -612,7 +632,7 @@ function clock(programs, params, suns, valveRecs, seen, records, colourOf, recip
   });
   const key = el('div', 'ir-key hint');
   const sw = (cls, t) => { const s = el('span'); s.append(el('i', cls), document.createTextNode(t)); return s; };
-  key.append(sw('ir-plan', 'planned start'), sw('ir-window', 'cycling window'), sw('ir-done', 'ran today'), sw('ir-done is-seen', 'seen by the 2-min watch'), sw('ir-now', 'now'));
+  key.append(sw('ir-plan', 'planned'), sw('ir-done', 'watered (FarmNet)'), sw('ir-done is-seen', 'watered (platform watch, every 2 min)'), sw('ir-now', 'now'));
   box.append(key);
   return box;
 }

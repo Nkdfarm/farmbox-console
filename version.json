@@ -1,5 +1,5 @@
 {
-  "version": "0.39.00",
+  "version": "0.39.01",
   "released": "2026-12-16",
-  "note": "The irrigation clock compares planned and realized shots"
+  "note": "Planned and watered shots easier to read on the irrigation clock"
 }

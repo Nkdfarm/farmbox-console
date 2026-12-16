@@ -73,8 +73,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       // (type 1, one row a valve opening; owner, 16 Dec 2026: "why we do not see the shoot realized on naked heart as for
       // fix time cycles")
       const cycleValves = [...new Set((programs.v || []).flatMap((p, j) => (isCycle(params[j]?.v) ? valveIdsOf(params[j].v) : [])))];
-      const valveRecs = Object.fromEntries(await Promise.all(cycleValves.map(async d =>
-        [d, await soft(ask(farm, 'irrigation_records', { id: c.id, type: 1, devId: d, ...range(0) }))])));
+      // one valve after another: asked together, FarmNet once answered Bay 5's question with NFT Group's list (16 Dec 2026)
+      const valveRecs = {};
+      for (const d of cycleValves) valveRecs[d] = await soft(ask(farm, 'irrigation_records', { id: c.id, type: 1, devId: d, ...range(0) }));
       return { programs, manual, formulas, records, params, mixProgs, suns, valveRecs };
     }));
     if (!ctx.live()) return;
@@ -139,7 +140,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         box.querySelectorAll('.ir-row[data-pid]').forEach(row => {
           if (!isSunCycle(parOf(row.dataset.pid))) return;
           const b = el('span', 'sc-badge', '☀ Sun cycle'); b.title = 'Set in the sun-cycle panel: FarmNet runs it with the sun';
-          row.querySelector('.ir-label')?.append(b);
+          row.querySelector('.ir-label b')?.append(b);   // on the name's line: one line less
         });
         if (ctx.may) box.querySelectorAll('.ir-row.is-open[data-pid]').forEach(row => {
           const p = (programs.v || []).find(x => String(x.ID) === row.dataset.pid);
@@ -430,7 +431,8 @@ export function cycleShots(par, valveRecs, records, name, today) {
       const b = !r.ET ? nowM : String(r.ET).startsWith(today) ? tod(r.ET) : 1440;
       return a === null || b === null ? null : [a - 0.1, b];
     }).filter(Boolean);
-  const opens = ids.flatMap(d => (valveRecs[d].v?.record || []))
+  // only the rows of the valve asked for (each row carries its valve's ID)
+  const opens = ids.flatMap(d => (valveRecs[d].v?.record || []).filter(r => r?.ID === undefined || r?.ID === null || Number(r.ID) === d))
     .filter(r => String(r.ST || '').startsWith(today))
     .map(r => ({ a: tod(r.ST), secs: num(r.RRT) ?? num(r.SRT) ?? 0, valve: String(r.NM ?? '') }))
     .filter(x => x.a !== null && !others.some(([a, b]) => x.a >= a && x.a <= b))

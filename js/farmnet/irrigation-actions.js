@@ -269,7 +269,9 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
 
   // Water now
   const m = (manual || []).find(x => Number(x.ID) === Number(p.ID));
-  const go = tagCmd(el('button', 'btn btn-sm ir-go-now', '▶ Water now'), 'irrigation_program_start', p.ID); go.type = 'button';
+  // a small ▶ in the block's corner (owner, 16 Dec 2026: "try to shrink everything"); its name for a screen reader
+  const go = tagCmd(el('button', 'btn btn-sm ir-go-now', '▶'), 'irrigation_program_start', p.ID); go.type = 'button';
+  go.setAttribute('aria-label', `Water ${name} now`);
   off(go, !m || isRunning);
   go.title = !m ? 'FarmNet does not list this program as one to start by hand'
     : isRunning ? 'It is running now' : 'One run now; its schedule does not change';
@@ -284,7 +286,7 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
       const res = await runCommand('irrigation_program_start', { id: c.id, proId: p.ID }, { ctx });
       toast(`"${name}" started — FarmNet: ${res?.msg || 'OK'}`, 'ok');
       setTimeout(after, 1200);
-    } catch (e) { toast(e.message, 'bad'); busy(go, false, '▶ Water now'); off(go, false); }
+    } catch (e) { toast(e.message, 'bad'); busy(go, false, '▶'); off(go, false); }
   };
 
   box.append(sw, go);

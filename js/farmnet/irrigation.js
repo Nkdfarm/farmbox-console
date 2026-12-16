@@ -416,24 +416,35 @@ const valveIdsOf = par => [...new Set((Array.isArray(par?.SRC) ? par.SRC : []).f
 // The shots of a program in cycle mode today, from its valves' records → [{ a: minutes, secs, valves }] or null when a
 // valve's records could not be read. A valve record names no program: an opening during another program's timer or manual
 // run (its run record, from 6 s before its start to its end; still open: to now) is that program's — a timer program
-// may open its valves one after another; one shot that opens several valves is one shot. Two cycle programs on one valve
-// would both claim its shots: nothing in FarmNet's records tells them apart.
-export function cycleShots(par, valveRecs, records, name, today) {
+// may open its valves one after another; one shot that opens several valves is one shot.
+// Two programs on one valve (16 Dec 2026: "NFT new", off, showed NFT cycle's night shots on NFT Group): an opening covered
+// by a run record of any program belongs to the program(s) whose record covers it; one no record covers (FarmNet lists a
+// cycle program's record once it closes) is this program's unless it is off and another program on the valve is on
+// (rivalsOn: those programs' names; thisOn: is this one on).
+export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = [], thisOn = true } = {}) {
   const ids = valveIdsOf(par);
   if (!ids.length || ids.some(d => !valveRecs?.[d] || valveRecs[d].e)) return null;
   const nowM = tod(nowLocal());
-  const others = records.filter(r => r.NM !== name && String(r.MD || '') !== 'Cycle'
-      && (String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today) || !r.ET))
-    .map(r => {
-      const a = String(r.ST || '').startsWith(today) ? tod(r.ST) : 0;
-      const b = !r.ET ? nowM : String(r.ET).startsWith(today) ? tod(r.ET) : 1440;
-      return a === null || b === null ? null : [a - 0.1, b];
-    }).filter(Boolean);
+  const spanOf = r => {
+    const a = String(r.ST || '').startsWith(today) ? tod(r.ST) : 0;
+    const b = !r.ET ? nowM : String(r.ET).startsWith(today) ? tod(r.ET) : 1440;
+    return a === null || b === null ? null : [a - 0.1, b];
+  };
+  const todays = records.filter(r => String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today) || !r.ET);
+  const others = todays.filter(r => r.NM !== name && String(r.MD || '') !== 'Cycle').map(spanOf).filter(Boolean);
+  // every program's run spans (cycle ones too), to tell two programs on one valve apart
+  const spans = todays.map(r => ({ nm: String(r.NM ?? '').trim(), s: spanOf(r) })).filter(x => x.s);
+  const me = String(name ?? '').trim();
+  const mine = x => {
+    const by = spans.filter(({ s: [a, b] }) => x.a >= a && x.a <= b).map(y => y.nm);
+    if (by.length) return by.includes(me);
+    return thisOn || !rivalsOn.length;
+  };
   // only the rows of the valve asked for (each row carries its valve's ID)
   const opens = ids.flatMap(d => (valveRecs[d].v?.record || []).filter(r => r?.ID === undefined || r?.ID === null || Number(r.ID) === d))
     .filter(r => String(r.ST || '').startsWith(today))
     .map(r => ({ a: tod(r.ST), secs: num(r.RRT) ?? num(r.SRT) ?? 0, valve: String(r.NM ?? '') }))
-    .filter(x => x.a !== null && !others.some(([a, b]) => x.a >= a && x.a <= b))
+    .filter(x => x.a !== null && !others.some(([a, b]) => x.a >= a && x.a <= b) && mine(x))
     .sort((x, y) => x.a - y.a);
   const shots = [];
   opens.forEach(x => {
@@ -473,6 +484,13 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
   box.append(axis);
   if (!programs.length) box.append(el('div', 'hint', 'FarmNet lists no irrigation program.'));
 
+  // on or off, as each row's switch says (below), and each program's valves: two programs on one valve share its records
+  const onOf = j => {
+    const pj = params[j]?.v || null, enj = suns?.[j]?.en;
+    return !pj ? true : isSunCycle(pj) && linked(enj) ? enNowOf(pj, enj).some(Boolean) : Number(diyV(pj.EN)) !== 0;
+  };
+  const ons = programs.map((_, j) => onOf(j));
+  const vids = programs.map((_, j) => valveIdsOf(params[j]?.v || null));
   programs.forEach((p, i) => {
     const par = params[i]?.v || null;
     const rec = recipeOfProgram(p.ID);
@@ -499,10 +517,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     // a sun-cycle program is on when any of its periods is on, as its switch says (programControls): FarmNet's EN is
     // the value of the period it is in now, 0 all evening when P3 is off (owner, 15 Dec 2026: the row was grey, its
     // switch on)
-    const sunEn = suns?.[i]?.en;
-    const enabled = !par ? true
-      : isSunCycle(par) && linked(sunEn) ? enNowOf(par, sunEn).some(Boolean)
-      : Number(diyV(par.EN)) !== 0;
+    const enabled = ons[i];
     if (!enabled) row.classList.add('is-off');
 
     // what was planned
@@ -608,7 +623,8 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     // (NFT cycle's came during the day)
     // only FarmNet's own log (owner, 16 Dec 2026: the platform's 2-min watch, 0304, depended on FarmNet's connection and
     // missed short shots; removed in 0305): exact to the second, late for a program that is on
-    const shots = shot !== null ? cycleShots(par, valveRecs, records, p.NM, today) : null;
+    const rivalsOn = programs.filter((q, j) => j !== i && ons[j] && vids[j].some(d => vids[i].includes(d))).map(q => String(q.NM ?? '').trim());
+    const shots = shot !== null ? cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled }) : null;
     (shots || []).forEach(x => {
       const d = el('div', 'ir-done');
       d.style.left = pct(x.a); d.style.width = `max(3px, calc(${pct(x.a + x.secs / 60)} - ${pct(x.a)}))`;

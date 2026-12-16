@@ -235,15 +235,35 @@ export function simulate(plan, sun) {
   // a day like today, the program running since midnight (owner, 21 Nov 2026: the cycle starts when it is switched on;
   // no anchor): from 00:00, or from the start of the first period that irrigates after it
   const a0 = 0, stop = DAY, starts = [], perPeriod = [0, 0, 0];
+  // FarmNet counts the pause from a shot's end with the interval of the period it is in NOW: at a period change the
+  // countdown is the new period's interval from that same end (16 Dec 2026, EBB New: a 06:33 shot, P1 359 min, P2 999 min;
+  // no 12:42 shot — at 13:40 FarmNet's countdown said 23:22, the 06:43 end + 999 min). So the next shot is the first
+  // moment, period by period from the end, at which the period's interval has passed since the end (at a period's start
+  // when it passed already); a period set to no irrigation is skipped.
+  const nextBound = s => {   // the next period start after s (absolute seconds)
+    let best = null;
+    for (const q of d.periods) { let x = q.start; while (x <= s) x += DAY; if (best === null || x < best) best = x; }
+    return best;
+  };
+  const nextAfter = end => {
+    let from = end;
+    for (let g = 0; g < 8; g++) {
+      const k = kOf(from), bound = nextBound(from), off = plan.periods[k]?.off;
+      if (off !== null && off !== undefined) {
+        const c = Math.max(from, end + Math.max(60, off * 60));
+        if (c < bound) return c;
+      }
+      from = bound;
+    }
+    return null;
+  };
   let t = a0;
   if (plan.periods[kOf(t)]?.off === null) t = nextOnStart(t);
   let guard = 0;
   while (t !== null && t < stop && guard++ < 2000) {
     const k = kOf(t);
     starts.push({ at: t % DAY, k }); perPeriod[k]++;
-    const end = t + on, ke = kOf(end), off = plan.periods[ke]?.off;
-    t = off === null || off === undefined ? nextOnStart(end) : end + Math.max(60, off * 60);
-    if (t !== null && plan.periods[kOf(t)]?.off === null) t = nextOnStart(t);   // on/off is 0 there: nothing starts
+    t = nextAfter(t + on);
   }
   return { starts, perPeriod, on };
 }

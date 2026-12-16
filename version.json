@@ -1,5 +1,5 @@
 {
-  "version": "0.38.13",
+  "version": "0.39.00",
   "released": "2026-12-16",
-  "note": "Program on/off at once, Water now in a popup"
+  "note": "The irrigation clock compares planned and realized shots"
 }

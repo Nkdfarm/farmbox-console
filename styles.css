@@ -1724,6 +1724,9 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-plan-next { opacity: .9; }
 .ir-window { top: 7px; bottom: 7px; background: repeating-linear-gradient(90deg, var(--rc, var(--text-faint)) 0 3px, transparent 3px 7px); opacity: .55; }
 .ir-done { top: 9px; bottom: 9px; background: var(--rc, var(--text)); box-shadow: 0 0 0 1px var(--surface); }
+/* a shot the platform's 2-min watch saw (0304), before FarmNet lists it; one made between two readings is fainter */
+.ir-done.is-seen { background: transparent; box-shadow: inset 0 0 0 2px var(--rc, var(--text)); }
+.ir-done.is-seen.is-guess { box-shadow: inset 0 0 0 1px var(--rc, var(--text)); opacity: .6; }
 .ir-now { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--error); }
 .ir-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; --rc: var(--text-muted); }
 .ir-key span { display: inline-flex; align-items: center; gap: 6px; }

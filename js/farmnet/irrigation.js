@@ -64,12 +64,18 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         const get = s => soft(ask(farm, 'diy_get', { id: c.id, type: 0, proId: p.ID, SR: s }).then(diyOf));
         return Promise.all([get(sr.cst), get(sr.en)]).then(([cst, en]) => ({ cst: cst.v, en: en.v, e: cst.e || en.e }));
       }));
-      return { programs, manual, formulas, records, params, mixProgs, suns };
+      // a program in cycle mode keeps one run record open while it is on, so its shots are read from its valves' records
+      // (type 1, one row a valve opening; owner, 16 Dec 2026: "why we do not see the shoot realized on naked heart as for
+      // fix time cycles")
+      const cycleValves = [...new Set((programs.v || []).flatMap((p, j) => (isCycle(params[j]?.v) ? valveIdsOf(params[j].v) : [])))];
+      const valveRecs = Object.fromEntries(await Promise.all(cycleValves.map(async d =>
+        [d, await soft(ask(farm, 'irrigation_records', { id: c.id, type: 1, devId: d, ...range(0) }))])));
+      return { programs, manual, formulas, records, params, mixProgs, suns, valveRecs };
     }));
     if (!ctx.live()) return;
 
     cl.forEach((c, i) => {
-      const { programs, manual, formulas, records, params, mixProgs, suns } = per[i];
+      const { programs, manual, formulas, records, params, mixProgs, suns, valveRecs } = per[i];
       const s = c.status.v || {};
       const recipes = formulas.v || [];
       // a recipe's colour is its place in FarmNet's list; a program's recipe is the one its water source mixes
@@ -117,7 +123,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       k.append(th);
       if (programs.e) k.append(bad(programs.e));
       else {
-        const box = clock(programs.v || [], params, suns, (records.v?.record || []), colourOf, recipeOfProgram, valvesOf,
+        const box = clock(programs.v || [], params, suns, valveRecs, (records.v?.record || []), colourOf, recipeOfProgram, valvesOf,
           (p, at) => (isSunCycle(parOf(p.ID))
             ? openSunCycle(ctx, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
             : openProgram(ctx, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })));
@@ -395,7 +401,42 @@ export function tod(v) {
 }
 const diyV = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
 
-function clock(programs, params, suns, records, colourOf, recipeOfProgram, valvesOf, open) {
+// a program in cycle mode (a sun cycle, a cycling window), and its valves' numbers
+const isCycle = par => !!par && (isSunCycle(par) || Number(par.SMD) === 1);
+const valveIdsOf = par => [...new Set((Array.isArray(par?.SRC) ? par.SRC : []).flatMap(s => (Array.isArray(s?.VAL) ? s.VAL : []).map(v => num(v?.ID)))
+  .filter(n => n !== null && n >= 0))];
+
+// The shots of a program in cycle mode today, from its valves' records → [{ a: minutes, secs, valves }] or null when a
+// valve's records could not be read. A valve record names no program: an opening during another program's timer or manual
+// run (its run record, from 6 s before its start to its end; still open: to now) is that program's — a timer program
+// may open its valves one after another; one shot that opens several valves is one shot. Two cycle programs on one valve
+// would both claim its shots: nothing in FarmNet's records tells them apart.
+export function cycleShots(par, valveRecs, records, name, today) {
+  const ids = valveIdsOf(par);
+  if (!ids.length || ids.some(d => !valveRecs?.[d] || valveRecs[d].e)) return null;
+  const nowM = tod(nowLocal());
+  const others = records.filter(r => r.NM !== name && String(r.MD || '') !== 'Cycle'
+      && (String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today) || !r.ET))
+    .map(r => {
+      const a = String(r.ST || '').startsWith(today) ? tod(r.ST) : 0;
+      const b = !r.ET ? nowM : String(r.ET).startsWith(today) ? tod(r.ET) : 1440;
+      return a === null || b === null ? null : [a - 0.1, b];
+    }).filter(Boolean);
+  const opens = ids.flatMap(d => (valveRecs[d].v?.record || []))
+    .filter(r => String(r.ST || '').startsWith(today))
+    .map(r => ({ a: tod(r.ST), secs: num(r.RRT) ?? num(r.SRT) ?? 0, valve: String(r.NM ?? '') }))
+    .filter(x => x.a !== null && !others.some(([a, b]) => x.a >= a && x.a <= b))
+    .sort((x, y) => x.a - y.a);
+  const shots = [];
+  opens.forEach(x => {
+    const last = shots[shots.length - 1];
+    if (last && x.a - last.a < 10 / 60) { last.secs = Math.max(last.secs, x.secs); if (!last.valves.includes(x.valve)) last.valves.push(x.valve); }
+    else shots.push({ a: x.a, secs: x.secs, valves: [x.valve] });
+  });
+  return shots;
+}
+
+function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfProgram, valvesOf, open) {
   const today = nowLocal().slice(0, 10), now = tod(nowLocal());
   const box = el('div', 'ir-clock');
   const pct = m => `${(Math.max(0, Math.min(1440, m)) / 1440) * 100}%`;
@@ -494,6 +535,17 @@ function clock(programs, params, suns, records, colourOf, recipeOfProgram, valve
       if (a !== null) { const s = el('div', 'ir-plan ir-plan-next'); s.style.left = pct(a); s.style.width = '4px'; s.title = `next start ${fmt(a)}`; tr.append(s); }
     }
     // what ran today
+    // a program in cycle mode: each shot from its valves' records, when they were read (its run record is then a span only).
+    // FarmNet lists those openings only once the program's run record is closed (16 Dec 2026: Pepper sun cycle's 07:03
+    // and 09:31 shots appeared after it went off at 10:22), so the shots of a program that is on now come later
+    // (NFT cycle's came during the day)
+    const shots = shot !== null ? cycleShots(par, valveRecs, records, p.NM, today) : null;
+    (shots || []).forEach(x => {
+      const d = el('div', 'ir-done');
+      d.style.left = pct(x.a); d.style.width = `max(3px, calc(${pct(x.a + x.secs / 60)} - ${pct(x.a)}))`;
+      d.title = `shot ${fmt(x.a)} · ${Math.round(x.secs)} s · ${x.valves.filter(Boolean).join(', ') || 'valve'}`;
+      tr.append(d);
+    });
     // (matched by name: the run records carry the program's name, not its number); a run across midnight is cut at it
     records.filter(r => r.NM === p.NM && (String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today))).forEach(r => {
       const a = String(r.ST || '').startsWith(today) ? tod(r.ST) : 0;
@@ -510,6 +562,7 @@ function clock(programs, params, suns, records, colourOf, recipeOfProgram, valve
         sp.title = `program on ${fmt(a)}${b !== null ? '–' + fmt(b) : ''}${vol} (FarmNet's record spans the time the program was on, not the time it watered)`;
         tr.append(sp);
       }
+      if (shots) return;                            // its shots are drawn from the valves above
       const d = el('div', 'ir-done');
       const w = shot !== null ? Math.min(end, a + shot) : end;
       d.style.left = pct(a); d.style.width = `max(3px, calc(${pct(w)} - ${pct(a)}))`;

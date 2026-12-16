@@ -539,23 +539,28 @@ function clock(programs, params, suns, valveRecs, seen, records, colourOf, recip
       drawn = Math.max(drawn, 1);   // a sun cycle with no irrigation today draws no "next start" guess either
     } else if (par && Number(par.SMD) === 1) {    // cycling: a window from start to end, every CST
       const every = tod(diyV(par.CST));
-      shot = runLen;
+      // a shot is the valve's run time (the longest of its valves), times the window's own adjustment: NFT cycle's
+      // NFT Group 420 s, its day window 100 % (7 min), its night window 80 % (5 min 36 s, as FarmNet's valve records)
+      const valveSecs = Math.max(0, ...(Array.isArray(par.SRC) ? par.SRC : []).flatMap(s2 => (Array.isArray(s2?.VAL) ? s2.VAL : []).map(v => num(diyV(v?.STM)) ?? 0)));
+      shot = valveSecs > 0 ? valveSecs / 60 : runLen;
       starts.forEach(x => {
         const a = tod(diyV(x.ST)), b = tod(diyV(x.ET));
         if (a === null) return;
+        const adj = num(diyV(x.AD));
+        const run = shot * (adj !== null && adj > 0 ? adj / 100 : 1);
         // each planned shot of the window, as the sun-cycle rows draw theirs (owner, 16 Dec 2026: the stripes looked like
         // shots): FarmNet waters at the window's start, then again each "interval" after a shot ends (NFT cycle's day
-        // window 06:30, shot 7 min, interval 30 min → 11:26:30 the 9th; seen at 11:26:36). A forecast: its shots drift
-        // when a run is longer or shorter than the program's time.
+        // window 06:30, shot 7 min, interval 30 min → 11:26:30 the 9th; seen at 11:26:36; its night window 19:30, shot
+        // 5 min 36 s → 00:14:48 the 9th, FarmNet's record 00:16:38). A forecast: a run longer or shorter shifts the rest.
         if (every && every > 0 && b !== null) {
           const end = b > a ? b : b + 1440;               // a window that crosses midnight ends tomorrow
-          const step = runLen + every;
+          const step = run + every;
           for (const from of [a - 1440, a]) {              // yesterday's window reaches into this morning
             for (let t = from; t < from + (end - a) && t < 1440; t += step) {
               if (t < 0) continue;
               const s = el('div', 'ir-plan');
-              s.style.left = pct(t); s.style.width = `max(3px, calc(${pct(t + runLen)} - ${pct(t)}))`;
-              s.title = `planned ${fmt(t)} · ${Math.round(runLen)} min, then ${Math.round(every)} min interval (window ${fmt(a)}–${fmt(b)})`;
+              s.style.left = pct(t); s.style.width = `max(3px, calc(${pct(t + run)} - ${pct(t)}))`;
+              s.title = `planned ${fmt(t)} · ${Math.round(run * 60)} s${adj !== null && adj !== 100 ? ` (${adj} % of the valve's ${Math.round(shot * 60)} s)` : ''}, then ${Math.round(every)} min interval (window ${fmt(a)}–${fmt(b)})`;
               tr.append(s); drawn++;
             }
           }

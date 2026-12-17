@@ -1,5 +1,5 @@
 {
-  "version": "0.39.17",
+  "version": "0.39.18",
   "released": "2026-12-17",
-  "note": "Irrigation: programs off and unused recipes folded; pH push up"
+  "note": "FarmNet pages open at once; irrigation clock past shots fixed"
 }

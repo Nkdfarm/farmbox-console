@@ -20,11 +20,17 @@ const unreached = e => {
 };
 export const isReplay = () => replaying;                 // a memo must not keep an answer drawn from the copy
 const stable = a => JSON.stringify(a, Object.keys(a || {}).sort());
-// a history asks "the last 24 h" with the clock in its arguments: kept by its length, not by the minute it was asked
+// a history asks "the last 24 h" with the clock in its arguments: kept by its length, not by the minute it was asked.
+// One asked "from midnight to now" (Irrigation's valve signals) grew a minute longer every minute, so it was never found
+// kept, the replay missed, and Irrigation opened on "Asking FarmNet…" for ~15 s instead of its kept copy (owner,
+// 17 Dec 2026: "when I open a FarmNet page, start updating at once"): it is kept by its day.
 const keyArgs = a => {
   const s = fnTime(a?.startTime), e = fnTime(a?.endTime);
   if (s === null || e === null) return a;
   const { startTime, endTime, ...rest } = a;
+  const now = fnTime(nowLocal());
+  if (/ 00:00(:00)?$/.test(String(startTime)) && now !== null && Math.abs(e - now) < 5 * 60000)
+    return { ...rest, day: String(startTime).slice(0, 10), to: 'now' };
   return { ...rest, span: Math.round((e - s) / 60000) };
 };
 const keepGet = k => {

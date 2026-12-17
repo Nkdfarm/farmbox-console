@@ -270,24 +270,34 @@ export function simulate(plan, sun, opts = {}) {
     starts.push({ at: t % DAY, k }); perPeriod[k]++;
     t = nextAfter(t + on);
   }
-  // from now on, FarmNet's own state: the last shot's end, from its countdown (the period's interval taken back off the next
-  // shot; a period with no irrigation has none to take back) or else the last shot seen; the shots before now stay planned
+  // FarmNet's own state: the last shot's end, from its countdown (the period's interval taken back off the next shot; a
+  // period with no irrigation has none to take back) or else the last shot seen
   const now = num(opts.now), cd = opts.countdown;
+  const real = (Array.isArray(opts.shots) ? opts.shots : []).filter(x => num(x?.a) !== null && num(x?.end) !== null && x.a < (now ?? DAY))
+    .sort((x, y) => x.a - y.a);
   let last = null;
   if (now !== null && cd && num(cd.next) !== null) {
     if (cd.running) last = cd.next;
     else { const off = plan.periods[kOf(now)]?.off; if (off !== null && off !== undefined) last = cd.next - Math.max(60, off * 60); }
   }
+  // a shot seen ending after the countdown's last end (the reading is up to 10 min old) is the later one
+  if (now !== null && real.length) last = Math.max(last ?? -Infinity, ...real.map(x => x.end));
   if (last === null && now !== null && num(opts.lastEnd) !== null) last = num(opts.lastEnd);
   if (last === null) return { starts, perPeriod, on };
-  const kept = starts.filter(x => x.at < now);
+  // each planned shot is counted from the real shot before it (owner, 17 Dec 2026, 18:27: EBB New's 18:19, planned from
+  // midnight, stayed on the clock once it was past — FarmNet, counting from its 13:10:09 shot, made none). Before the day's
+  // first real shot: the day from midnight; between two real shots: from the first one's end, up to the second (a planned
+  // shot within 3 min after a real start is that one); from the last shot's end: the rest of the day.
+  const SAME = 180, kept = [];
+  const chain = (from, until, next) => {   // next: the rest of the day, no shot before now (one overdue is drawn at now)
+    let u = next ? nextAfter(from, Math.max(from, now)) : nextAfter(from), g = 0;
+    while (u !== null && u < until && g++ < 2000) { kept.push({ at: u % DAY, k: kOf(u), ...(next && u >= now ? { next: true } : {}) }); u = nextAfter(u + on); }
+  };
+  const first = real.length ? real[0].a : null;
+  starts.filter(x => x.at < Math.min(first !== null ? first + SAME : Infinity, now)).forEach(x => kept.push(x));
+  real.forEach((x, j) => { if (j < real.length - 1 && x.end < last) chain(x.end, real[j + 1].a + SAME, false); });
+  chain(last, stop, true);
   const per = [0, 0, 0]; kept.forEach(x => per[x.k]++);
-  let u = nextAfter(last, Math.max(last, now));
-  guard = 0;
-  while (u !== null && u < stop && guard++ < 2000) {
-    kept.push({ at: u % DAY, k: kOf(u), next: true }); per[kOf(u)]++;
-    u = nextAfter(u + on);
-  }
   return { starts: kept, perPeriod: per, on, from: last };
 }
 // cycles ⇄ off time in a period: n cycles in today's length of the period (FarmNet holds the off time only, so the count
@@ -301,6 +311,12 @@ export function offForCycles(plan, sun, k, n) {
   if (count(1) < n) return 1;
   let lo = 1, hi = OFF_MAX_MIN - 1;   // (1000 min is "no irrigation")
   while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (count(mid) >= n) lo = mid; else hi = mid - 1; }
+  // the period's last shot ends before a period with no irrigation starts (owner, 17 Dec 2026: 2 afternoon cycles gave
+  // EBB New 328 min and an 18:19 shot of 10 min, P3 from 18:20): the longest off time with n cycles and no shot cut, if any
+  const cut = off => { const p = structuredClone(plan); p.periods[k].off = off; return cutShots(p, sun).some(x => x.k === k); };
+  // (exactly n first: below the old answer the count can jump past n)
+  for (let off = lo; off >= 1; off--) if (count(off) === n && !cut(off)) return off;
+  for (let off = lo; off >= 1; off--) if (count(off) >= n && !cut(off)) return off;
   return lo;
 }
 
@@ -315,8 +331,24 @@ export function medianVolume(records, name) {
 // what the person should know but may still send: the first cycle at the anchor falls in a period that is OFF
 export function warningsOf(plan, sun) {
   const d = dayOf(plan, sun); if (!d) return [];
-  const a = d.anchor, k = d.periods.findIndex(p => (p.start <= p.end ? a >= p.start && a < p.end : a >= p.start || a < p.end));
-  void k; void a; return [];   // (no anchor since 21 Nov 2026: the cycle starts when the program is switched on)
+  // (no anchor since 21 Nov 2026: the cycle starts when the program is switched on)
+  // a shot that starts before a period with no irrigation and runs into it (owner, 17 Dec 2026: EBB New's 2 afternoon
+  // cycles gave 328 min off and an 18:19–18:29 shot, P3 from 18:20; FarmNet closed the program's run at 18:20 that day)
+  return cutShots(plan, sun).map(x => `The ${clock(x.at)} irrigation runs ${Math.ceil(x.over / 60)} min into the ${PERIOD_NAME[x.into]} (no irrigation): FarmNet stops the program there, so it may be cut short. Fewer cycles or a shorter off time end it in time.`);
+}
+const PERIOD_NAME = ['morning', 'afternoon', 'night'];
+// the shots of a day like today that start before a period with no irrigation and end in it → [{ at, k, into, over: s }]
+export function cutShots(plan, sun, sim = simulate(plan, sun)) {
+  const d = dayOf(plan, sun); if (!d || !sim) return [];
+  const on = num(sim.on) ?? 0, out = [];
+  (sim.starts || []).forEach(x => {
+    const into = (x.k + 1) % 3;
+    if (plan.periods[into]?.off !== null) return;
+    let end = d.periods[x.k].end; while (end <= x.at) end += DAY;   // the period's end (the next one's start) after the shot
+    const over = x.at + on - end;
+    if (over > 0) out.push({ at: x.at, k: x.k, into, over });
+  });
+  return out;
 }
 
 // ── the plan checked before anything is sent (the function checks again, against FarmNet's own limits) ──────────────

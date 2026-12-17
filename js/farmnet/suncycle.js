@@ -3,7 +3,7 @@
 // change only the anchors of + or − 120 minutes. Inside each period 2 simple options, cycle off time or number of cycles …
 // initial data is the cycle on time. The setting has to be done in less than 1 min from a user without experience"; then
 // "same window for nft or vines, easy change in the setting … all programs will convert with the new format").
-// One side panel, top to bottom: name and on/off · water (valves by name, the recipe) · the on time · the day bar (the three periods, every irrigation of today as a tick) with the sunrise and sunset
+// One side panel, top to bottom: name and on/off · water (valves by name, the recipe) · the on time · the day bar (the three periods, every irrigation of a day like today as a tick) with the sunrise and sunset
 // shifts · per period the off time ⇄ the number of cycles, or no irrigation · one line saying what the day will be · copy
 // from another program · More (gaps, pump sharing, days). Save writes FarmNet's own settings (windows-plan.js prepareSave):
 // FarmNet runs the cycle itself, every day, moving the periods with the sun; Naked Heart has no loop.
@@ -190,18 +190,18 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
     cyc.setAttribute('aria-label', `${PN[k]} number of cycles`);
     cyc.onchange = () => { const n = Math.round(Number(cyc.value)); const o = W.offForCycles(plan, sun, k, n); if (o !== null) x.off = o; redraw(); };
     const r1 = el('div', 'sc-pair'); r1.append(el('span', 'hint', 'Off'), off, el('span', 'hint', 'min'));
-    const r2 = el('div', 'sc-pair'); r2.append(el('span', 'hint', 'or'), cyc, el('span', 'hint', 'cycles today'));
+    const r2 = el('div', 'sc-pair'); r2.append(el('span', 'hint', 'or'), cyc, el('span', 'hint', 'cycles a day'));
     box.append(r1, r2, nl);
     return box;
   }
 
-  // the 24 hours: the three periods, every irrigation of today as a tick, sunrise and sunset
+  // the 24 hours: the three periods, every irrigation of a day like today as a tick, sunrise and sunset
   function dayBar() {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 1440 170'); svg.setAttribute('class', 'sc-bar'); svg.setAttribute('role', 'img');
     const dd = W.dayOf(plan, sun), sim = W.simulate(plan, sun);
-    svg.setAttribute('aria-label', `Today: ${sim?.starts.length ?? 0} irrigations`);
+    svg.setAttribute('aria-label', `A day like today: ${sim?.starts.length ?? 0} irrigations`);
     const add = (tag, attrs) => { const n = document.createElementNS(ns, tag); Object.entries(attrs).forEach(([a, v]) => n.setAttribute(a, String(v))); svg.append(n); return n; };
     const m = s => (((s % DAY) + DAY) % DAY) / 60;
     // the day's colours stay on the sun (owner, 26 Nov 2026: "fixed with sunrise and sunset, not moving with the irrigation
@@ -238,7 +238,7 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
     const litres = vol.litres && oldOn ? ` · about ${Math.round(vol.litres * (num(plan.on) ?? 0) / oldOn * n)} L a day` : '';
     const first = ' · starts as soon as it is switched on';
     const on = plan.switchOn ? ' · switched ON by Save' : W.isOnNow(plan) ? '' : ' · the program is off: nothing runs until it is switched on';
-    return el('div', 'sc-summary', `${valves.length ? valves.join(', ') : 'No valve yet'} · ${n} irrigation${n === 1 ? '' : 's'} today · ${mmss(plan.on)} each${litres}${first}${on}`);
+    return el('div', 'sc-summary', `${valves.length ? valves.join(', ') : 'No valve yet'} · ${n} irrigation${n === 1 ? '' : 's'} a day · ${mmss(plan.on)} each${litres}${first}${on}`);
   }
 
   // the water: every valve of every source FarmNet lists, as a chip (on = in the program); the recipe per source

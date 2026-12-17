@@ -32,12 +32,13 @@ export function readInf(inf) {
   };
 }
 
-// The acid channel and its tank hold the pH push-up solution since 17 Dec 2026 (owner: "change in all recipes the acid
+// The acid channel and its tank hold the pH Up solution since 17 Dec 2026 (owner: "change in all recipes the acid
 // tank is now PH push up tank"). FarmNet still names it Acid (the mixer's "Acid Ch.", 酸 in a Chinese summary) and has
-// no command to rename a mixer channel, so the name is changed where Naked Heart shows it.
+// no command to rename a mixer channel, so the name is changed where Naked Heart shows it. Shown as "pH Up", the name on
+// the bottles, since 17 Dec 2026 (was "pH push up").
 export const chanLabel = n => {
   const s = String(n ?? '');
-  return /^\s*(acid(\s*ch\.?)?|酸)\s*$/i.test(s) ? 'pH push up' : s.replace(/\bacid\b|酸/gi, 'pH push up');
+  return /^\s*(acid(\s*ch\.?)?|酸)\s*$/i.test(s) ? 'pH Up' : s.replace(/\bacid\b|酸/gi, 'pH Up');
 };
 
 // a value on its scale: the usual band shaded, the target as a marker, and (optional) what is measured now
@@ -55,7 +56,7 @@ export function gauge(scale, target, now) {
   return w;
 }
 
-const chanClass = n => `ir-ch ir-ch-${/^(acid|ph push up)$/i.test(n) ? 'acid' : String(n).toLowerCase().replace(/[^a-z0-9]/g, '') || 'x'}`;
+const chanClass = n => `ir-ch ir-ch-${/^(acid|ph up)$/i.test(n) ? 'acid' : String(n).toLowerCase().replace(/[^a-z0-9]/g, '') || 'x'}`;
 
 // the card of one recipe in the grid
 export function recipeCard(r, colourOf, usedBy, inMixer, onOpen) {

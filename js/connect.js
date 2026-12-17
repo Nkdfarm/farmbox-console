@@ -413,6 +413,10 @@ function paintCounting(mount, farm, d, back) {
 const KIND_LABEL = { controller: 'Controller', sensor: 'Sensor', gateway: 'Gateway', camera: 'Camera', robot: 'Robot' };
 const VENDORS = [['farmnet', 'FarmNet'], ['ridder', 'Ridder HortiMaX'], ['priva', 'Priva'], ['edge', 'Camera edge computer'], ['generic', 'Other']];
 const STATE = { online: ['online', 'ok'], quiet: ['quiet', 'warn'], never: ['not connected yet', ''], off: ['switched off', ''] };
+// the farm box (offline Naked Heart on the FarmNet PC, 0306–0307): not a kind the form offers — made by a setup code
+const KIND_NAME = { ...KIND_LABEL, box: 'Farm box' };
+const newerThan = (a, b) => { const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
 export async function renderDevices(mount, farm) {
   await loader(mount, [['connections', { p_farm: farm.id }]], ([d]) => paintDevices(mount, farm, d), 'Reading the devices…');
@@ -421,7 +425,11 @@ function paintDevices(mount, farm, d) {
   mount.textContent = '';
   const add = d.may_edit ? el('button', 'btn btn-primary', 'Add a device') : null;
   if (add) add.onclick = () => editDevice(mount, farm, d, null);
-  mount.append(pageHead(null, 'Everything that sends data, each with its own key. Nothing here sends a command to a device.', add));
+  const setup = d.may_box ? el('button', 'btn', 'Set up a farm box') : null;
+  if (setup) setup.onclick = () => boxSetup(mount, farm);
+  const acts = add && setup ? el('div', 'row') : null;
+  if (acts) acts.append(setup, add);
+  mount.append(pageHead(null, 'Everything that sends data, each with its own key. Nothing here sends a command to a device.', acts || add || setup));
 
   const card = el('div', 'card');
   const devs = d.devices || [];
@@ -435,14 +443,22 @@ function paintDevices(mount, farm, d) {
       const name = el('td'); name.append(el('b', null, v.name), el('div', 'hint', [VENDORS.find(x => x[0] === v.vendor)?.[1] || v.vendor, v.code].filter(Boolean).join(' · ')));
       const st = STATE[v.state] || [v.state, ''];
       const state = el('td'); state.append(el('span', 'pill ' + st[1], st[0]));
+      if (v.kind === 'box') {
+        const b = v.box || {};
+        name.lastChild.textContent = ['offline Naked Heart', b.version ? `heart-box ${b.version}` : 'not reported yet'].join(' · ');
+        if (b.latest && b.version && newerThan(b.latest, b.version)) state.append(el('div', 'hint', `updates itself to ${b.latest}`));
+        if (b.outbox?.waiting) state.append(el('div', 'hint', `${b.outbox.waiting} to send to Naked Heart`));
+        if (b.farmnet?.last_no_answer && (!b.farmnet.last_answer || b.farmnet.last_no_answer > b.farmnet.last_answer)) state.append(el('div', 'hint warn', 'FarmNet did not answer it last time'));
+      }
       const key = el('td', 'hint', v.key_set ? `•••• ${v.key_last4 || ''}` : 'no key');
       const act = el('td', 'row');
       if (d.may_edit) {
         const ed = el('button', 'btn btn-sm btn-ghost', 'Edit'); ed.onclick = () => editDevice(mount, farm, d, v);
         const nk = el('button', 'btn btn-sm', v.key_set ? 'New key' : 'Make a key'); nk.onclick = () => newKey(mount, farm, v);
-        act.append(ed, nk);
+        // a box gets its key from a setup code, typed in its installer (a key shown here would have to be copied by hand)
+        if (v.kind === 'box') act.append(ed); else act.append(ed, nk);
       }
-      tr.append(name, el('td', null, KIND_LABEL[v.kind] || v.kind), el('td', null, [v.zone, v.system, v.area].filter(Boolean).join(' · ') || 'the farm'),
+      tr.append(name, el('td', null, KIND_NAME[v.kind] || v.kind), el('td', null, [v.zone, v.system, v.area].filter(Boolean).join(' · ') || 'the farm'),
                 state, el('td', 'hint', ago(v.last_seen_at)), el('td', 'num', String(v.readings_24h || 0)), key, act);
       tb.append(tr);
     });
@@ -502,7 +518,8 @@ GET ${URL_BASE}/functions/v1/ingest     → the metric codes`;
 
 function editDevice(mount, farm, d, v) {
   const dr = drawer(v ? `Edit ${v.name}` : 'Add a device', 'What sends data, and where it is');
-  const kind = selectBox(Object.entries(KIND_LABEL), v?.kind || 'controller');
+  // a farm box stays one (the database keeps it so whatever is sent, 0306)
+  const kind = selectBox(v?.kind === 'box' ? [['box', KIND_NAME.box]] : Object.entries(KIND_LABEL), v?.kind || 'controller');
   const vendor = selectBox(VENDORS, v?.vendor || 'farmnet');
   const name = el('input', 'input'); name.value = v?.name || ''; name.placeholder = 'FarmNet — Zone 2 climate';
   const code = el('input', 'input'); code.value = v?.code || ''; code.placeholder = 'FN-Z2';
@@ -539,6 +556,34 @@ function editDevice(mount, farm, d, v) {
     } catch (e) { busy(go, false, 'Save'); toast(e.message, 'bad'); }
   };
   dr.footer.append(cancel, el('div', 'spacer'), go);
+}
+
+// A setup code for the farm box (0307): the farm admin's, valid 1 h, one use; the installer on the FarmNet PC asks for it
+// (local-server/install-guide.md). Using it switches the farm's earlier box off.
+function boxSetup(mount, farm) {
+  const dr = drawer('Set up a farm box', 'Offline Naked Heart on the FarmNet PC: Farm view and Irrigation when the internet is down');
+  const name = el('input', 'input'); name.value = 'Farm box'; name.maxLength = 80;
+  dr.body.append(field('Name', name),
+    el('p', 'hint', 'This makes a setup code, valid one hour and once. On the FarmNet PC, in an Administrator PowerShell, run install-heart-box.ps1 and type the code: it installs the box, which reads as you (what you may read, never more). A box set up earlier on this farm is switched off when the code is used.'));
+  const go = el('button', 'btn btn-primary', 'Make a setup code');
+  go.onclick = async () => {
+    busy(go, true, 'Making…');
+    try {
+      const r = await rpc('box_setup_new', { p_farm: farm.id, p_name: name.value });
+      dr.body.textContent = '';
+      const until = new Date(r.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      dr.body.append(el('pre', 'cx-code cx-key', r.code),
+        el('p', 'hint', `Valid until ${until}, once. On the FarmNet PC: copy the heart-box\\windows folder, open PowerShell as Administrator there, run`),
+        el('pre', 'cx-code', 'powershell -ExecutionPolicy Bypass -File install-heart-box.ps1'),
+        el('p', 'hint', 'and type the code. When it says INSTALLED, open the address it prints on a phone on the farm Wi-Fi. The box appears in this list.'));
+      go.remove();
+      const copy = el('button', 'btn btn-primary', 'Copy the code');
+      copy.onclick = async () => { try { await navigator.clipboard.writeText(r.code); toast('Copied', 'ok'); } catch { toast('Select the code and copy it', ''); } };
+      dr.footer.prepend(copy);
+    } catch (e) { busy(go, false, 'Make a setup code'); toast(e.message, 'bad'); }
+  };
+  const done = el('button', 'btn', 'Close'); done.onclick = () => { dr.close(); renderDevices(mount, farm); };
+  dr.footer.append(go, el('div', 'spacer'), done);
 }
 
 async function newKey(mount, farm, v) {

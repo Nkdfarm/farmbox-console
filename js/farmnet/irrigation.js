@@ -306,7 +306,7 @@ function waterPath(farm, s, colourOf, redraw) {
 const uvOf = list => { const u = (list || []).find(d => Number(d.T) === 33028 || Number(d.T) === 33029 || /UV/i.test(d.N)); return !u ? '—' : Number(u.V) === -100 ? 'off' : 'on'; };
 
 function tankView(farm, t0, redraw) {
-  const t = { ...t0, name: chanLabel(t0.name) };   // the acid tank holds the pH push-up solution (17 Dec 2026)
+  const t = { ...t0, name: chanLabel(t0.name) };   // the acid tank holds the pH Up solution (17 Dec 2026)
   const lv = valT(t.dataList, 52) || val(t.dataList, 'Level'), vol = valT(t.dataList, 33030) || val(t.dataList, 'Water Vol.');
   const tap = (t.dataList || []).find(d => Number(d.T) === -1);
   const level = num(lv?.V), full = fullOf(farm, t);
@@ -601,7 +601,8 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     const scSun = sc && !sc.e ? sunOf(sc.cst, sc.en) : null;
     // the shots still to come follow what FarmNet did (owner, 17 Dec 2026: "visually is not drawn correctly"): its countdown
     // in the centre's running list (Circ. Interval: the time to the next shot; a valve open: the time left), read at most
-    // 10 min ago; else the end of the last shot seen today. The shots before now stay as the program plans them.
+    // 10 min ago; else the end of the last shot seen today. A planned shot before now is counted from the real shot before
+    // it (same day, 18:27: EBB New's 18:19, planned from midnight, stayed once past; FarmNet made none).
     const scOpts = () => {
       if (now === null) return {};
       const nowS = now * 60;
@@ -609,8 +610,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
       const tm = row ? tod(row.TM) : null, age = live?.at ? (Date.now() - live.at) / 1000 : Infinity;
       const countdown = tm !== null && age >= 0 && age < 600 ? { next: nowS - age + tm * 60, running: Number(row.VID) >= 0 } : null;
       const seen = cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }) || [];
-      const lastSeen = seen.length ? Math.max(...seen.map(x => x.a * 60 + x.secs)) : null;
-      return { now: nowS, countdown, lastEnd: lastSeen };
+      return { now: nowS, countdown, shots: seen.map(x => ({ a: x.a * 60, end: x.a * 60 + x.secs })) };
     };
     const scDay = scSun ? simulate(planFromFarmnet(p, par, { cst: sc.cst, en: sc.en, isDrain: () => false, isWeather: () => false }), scSun, scOpts()) : null;
     if (scDay) {

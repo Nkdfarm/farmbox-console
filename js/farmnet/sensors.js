@@ -9,7 +9,7 @@ let sensorFind = '';   // the search survives the redraw a tick causes
 const sensorOpen = new Set(['general']);   // so do the groups left open
 export async function renderFnSensors(mount, farm, _app, quiet) {
   const go = () => renderFnSensors(mount, farm, null, true);
-  await page(mount, farm, 'Every signal source FarmNet has. Tick up to 8: they are read live here and shown on the Overview (this computer remembers the choice).', async (ctx, body) => {
+  await page(mount, farm, 'Every signal source FarmNet has. Tick up to 8: they are read live here (this computer remembers the choice).', async (ctx, body) => {
     const all = await sourcesOf(farm);
     const pins = pinsOf(farm, all);
     const cur = Number(pref.get('fbc_fn_sensor_span') ?? 1440);

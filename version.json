@@ -1,5 +1,5 @@
 {
-  "version": "0.39.13",
+  "version": "0.39.14",
   "released": "2026-12-17",
-  "note": "FarmNet through the farm, with the cloud as backup"
+  "note": "FarmNet pages faster; Overview folded into Irrigation"
 }

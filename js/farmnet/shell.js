@@ -89,6 +89,43 @@ export const farmnetPaused = () => misses >= PAUSE_AFTER;
 // by hand: every read of the page goes to FarmNet again (if it is still quiet, that one wait, then the pause again)
 export const resumeFarmnet = () => { misses = 0; pausedUntil = 0; probing = false; };
 const heldBack = () => Object.assign(new Error('FarmNet did not answer in time (not asked again yet: it has not answered several times in a row)'), { status: 504 });
+// Reads asked together go together (owner, 17 Dec 2026): the reads a page asks in the same moment (a Promise.all) are sent
+// as one request, the function's `batch` (at most BATCH reads a request; more go as several requests at once), instead of one
+// request each. Each read still gets its own answer or its own error, as if it had gone alone. A function that does not
+// know `batch` yet (400 "unknown action batch") is asked one by one from then on.
+const BATCH = 10;
+let waiting = null, batchOff = false;
+const oneByOne = body => fn(FN, body, { quiet: true });
+function fnAsk(body) {
+  if (batchOff) return oneByOne(body);
+  return new Promise((resolve, reject) => {
+    if (!waiting) { waiting = []; setTimeout(sendWaiting, 0); }
+    waiting.push({ body, resolve, reject });
+  });
+}
+function sendWaiting() {
+  const all = waiting; waiting = null;
+  const byFarm = new Map();
+  all.forEach(w => { const f = w.body.farm; if (!byFarm.has(f)) byFarm.set(f, []); byFarm.get(f).push(w); });
+  for (const [farm, ws] of byFarm) for (let i = 0; i < ws.length; i += BATCH) {
+    const part = ws.slice(i, i + BATCH);
+    if (part.length === 1 || batchOff) { part.forEach(w => oneByOne(w.body).then(w.resolve, w.reject)); continue; }
+    fn(FN, { farm, action: 'batch', reads: part.map(w => ({ action: w.body.action, args: w.body.args })) }, { quiet: true }).then(r => {
+      const res = Array.isArray(r?.results) ? r.results : [];
+      part.forEach((w, j) => {
+        const one = res[j];
+        if (!one) w.reject(Object.assign(new Error('FarmNet: no answer for this read'), { status: 500 }));
+        else if (one.error) w.reject(Object.assign(new Error(one.error), { status: one.status }));
+        else w.resolve(one);
+      });
+    }, e => {
+      if (Number(e?.status) === 400 && /unknown action batch/.test(e?.message || '')) {
+        batchOff = true;
+        part.forEach(w => oneByOne(w.body).then(w.resolve, w.reject));
+      } else part.forEach(w => w.reject(e));
+    });
+  }
+}
 function fnRead(body) {
   let probe = false;
   if (misses >= PAUSE_AFTER) {
@@ -96,7 +133,7 @@ function fnRead(body) {
     probing = probe = true;
   }
   const done = () => { if (probe) probing = false; };
-  return fn(FN, body, { quiet: true }).then(r => { done(); misses = 0; pausedUntil = 0; lastVia = r?.via ?? null; return r; }, e => {
+  return fnAsk(body).then(r => { done(); misses = 0; pausedUntil = 0; lastVia = r?.via ?? null; return r; }, e => {
     done();
     if (unreached(e)) lastVia = null;
     if (unreached(e) && ++misses >= PAUSE_AFTER) pausedUntil = Date.now() + PAUSE_MS;

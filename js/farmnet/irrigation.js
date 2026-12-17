@@ -26,8 +26,9 @@ import { openSunCycle, newSunCycle } from './suncycle.js';
 import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, dayOf, linked, enNowOf } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { valvesSection, rangesSection } from './valves.js';
+import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
-import { DAY_SPANS, ask, bad, card, centres, colour, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
+import { DAY_SPANS, ask, bad, card, centres, colour, commandLog, link, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
 const T = { RAW: 4, DAY: 5, DISINFECTED: 6, NOT_DISINFECTED: 7, ACID: 8 };
@@ -42,7 +43,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
   const go = () => renderFnIrrigation(mount, farm, null, true);
   await page(mount, farm, null, async (ctx, body) => {
     const { at, seg } = spanPicker('fbc_fn_irr_span', DAY_SPANS, go);
-    const cl = await centres(farm);
+    const [cl, log] = await Promise.all([centres(farm), soft(commandLog(farm, 10))]);
     if (!cl.length) { body.append(el('div', 'note', 'FarmNet lists no fertigation centre.')); return; }
     const per = await Promise.all(cl.map(async c => {
       const [programs, manual, formulas, records] = await Promise.all([
@@ -246,6 +247,14 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       body.append(k);
     });
     body.append(rangesSection(ctx));    // once for the page (0288)
+    // the last commands, folded (owner, 17 Dec 2026: they were on FarmNet's Overview, which went)
+    const lc = el('details', 'card card-pad fc-card fn-last-cmds');
+    const ls = el('summary', 'fc-head');
+    ls.append(el('h3', null, 'Last commands'), el('span', 'hint', log.e ? 'not read' : `${(log.v || []).length} most recent`), el('div', 'spacer'), link('#/farmnet/commands', 'All…'));
+    const inner = logCard(ctx, log, '');
+    inner.querySelector('.fc-head')?.remove();
+    lc.append(ls, ...inner.childNodes);
+    body.append(lc);
   }, { commands: true, quiet });
 }
 

@@ -1778,6 +1778,12 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-runs { margin-top: var(--space-2); }
 .ir-runs > summary { cursor: pointer; list-style: none; }
 .ir-runs > summary::-webkit-details-marker { display: none; }
+/* FarmNet › Irrigation: the last commands, folded (17 Dec 2026) */
+.fn-last-cmds > summary { cursor: pointer; list-style: none; gap: 8px; }
+.fn-last-cmds > summary::-webkit-details-marker { display: none; }
+.fn-last-cmds > summary h3::before { content: "▸ "; color: var(--text-muted); }
+.fn-last-cmds[open] > summary h3::before { content: '▾ '; }
+.fn-last-cmds:not([open]) > summary { margin-bottom: 0; }
 .ir-runs > summary .fc-sub::before { content: "▸ "; }
 .ir-runs[open] > summary .fc-sub::before { content: "▾ "; }
 /* the program drawer (programs.js) */

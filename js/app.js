@@ -41,7 +41,7 @@ import { renderValidation } from './validation.js';
 import { renderBaskets, basketArgs } from './baskets.js';
 import { renderFarmnet, renderHeatmap, renderGrowth, renderCounting, renderDevices } from './connect.js';
 import { drop3d } from './farmnet3d.js';
-import { renderFnOverview, renderFnIrrigation, renderFnMixing, renderFnClimate, renderFnSensors, renderFnAlarms, renderFnCommands, forgetFarmnet } from './farmnet.js';
+import { renderFnIrrigation, renderFnMixing, renderFnClimate, renderFnSensors, renderFnAlarms, renderFnCommands, forgetFarmnet } from './farmnet.js';
 import { initAssistant, assistantFarmChanged, forgetAssistant, assistantReady, assistantRouteChanged } from './assistant.js';
 import { initStrip, stripRouteChanged, forgetStrip } from './op-strip.js';
 import { liveOpen } from './live.js';
@@ -126,7 +126,8 @@ const SECTIONS = {
     ['counting', 'Counting', renderCounting], ['devices', 'Devices & API', renderDevices]] },
   // FarmNet (0272, 5 Nov 2026): the controller itself, live, through the edge function farmnet; its admin and farm manager send commands
   farmnet: { title: 'FarmNet', tabs: [
-    ['overview', 'Overview', renderFnOverview], ['irrigation', 'Irrigation', renderFnIrrigation], ['mixing', 'Mixing', renderFnMixing],
+    // no Overview since 17 Dec 2026 (owner): it said again what Irrigation says; its last commands are on Irrigation, folded
+    ['irrigation', 'Irrigation', renderFnIrrigation], ['mixing', 'Mixing', renderFnMixing],
     ['climate', 'Climate', renderFnClimate], ['sensors', 'Sensors', renderFnSensors], ['alarms', 'Alarms', renderFnAlarms], ['cameras', 'Cameras', renderCameraPage], ['commands', 'Commands', renderFnCommands]] },
   farm: { title: 'Farm setup', tabs: [['zones', 'Zones & positions', renderFarm]] },
   units: { title: 'All FarmBoxes', tabs: [['all', 'All FarmBoxes', renderNetwork]] },
@@ -169,7 +170,7 @@ const PAGE_KIND = {
   'connect/farmnet': 'overview', 'connect/heatmap': 'overview', 'connect/growth': 'overview', 'connect/counting': 'overview',
   'grow/planner': 'work', 'maintenance/equipment': 'work', 'dashboard/timeline': 'work', 'connect/devices': 'work', 'farm/zones': 'work',
   // FarmNet: one controller per unit (the farm's code names its secrets), so one unit at a time
-  'farmnet/overview': 'work', 'farmnet/irrigation': 'work', 'farmnet/mixing': 'work', 'farmnet/climate': 'work',
+  'farmnet/irrigation': 'work', 'farmnet/mixing': 'work', 'farmnet/climate': 'work',
   'farmnet/sensors': 'work', 'farmnet/alarms': 'work', 'farmnet/commands': 'work',
   // FarmNet › Cameras is not a unit's page: it gets the site and shows every unit's cameras (Farm view links FarmBox1's)
 };
@@ -647,6 +648,7 @@ function currentRoute() {
   if (MOVED[sec]) { [sec, tab] = MOVED[sec].split('/'); }
   if (sec === 'grow' && tab === 'routines') tab = 'procedures';   // Routines became Procedures (0.7.109)
   if (sec === 'dashboard' && tab === 'farm') tab = 'overview';    // Farm view became the Overview (9 Dec 2026)
+  if (sec === 'farmnet' && tab === 'overview') tab = 'irrigation'; // FarmNet's Overview went (17 Dec 2026)
   // People and Hours are one page, Tasks › Team (0.7.222)
   if (sec === 'farm' && tab === 'people') { sec = 'week'; tab = 'team'; }
   if (sec === 'week' && tab === 'hours') tab = 'team';

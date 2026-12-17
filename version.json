@@ -1,5 +1,5 @@
 {
-  "version": "0.39.11",
-  "released": "2026-12-16",
-  "note": "Irrigation clock: shots within minutes from the valves' signal"
+  "version": "0.39.12",
+  "released": "2026-12-17",
+  "note": "FarmNet pages no longer hang when FarmNet is down"
 }

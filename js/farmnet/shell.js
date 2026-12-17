@@ -74,18 +74,43 @@ const SLOW = new Set(['zones', 'centres', 'sources', 'irrigation_programs', 'fer
   'valve_groups', 'source_history', 'alarms_past', 'diy_get', 'climate_params', 'climate_devices', 'climate_functions']);
 const SLOW_MAX = 5 * 60000;
 let autoRead = false;
+// Fail fast (owner, 17 Dec 2026). When FarmNet's server goes quiet, every read waits ~20 s (10 s, asked once more by the
+// function) before the page falls back on its kept copy; on 17 Dec it was quiet for hours and every page hung. After
+// PAUSE_AFTER reads in a row that FarmNet did not answer, this tab stops asking it for PAUSE_MS: a read fails at once (the
+// page draws its kept copy, red chip "FarmNet not answering"). Then one read alone tries FarmNet (the others still fail at
+// once until it ends): answered, everything is asked again; not answered, another pause. A Refresh by hand ends the pause
+// (resumeFarmnet). Commands (send) and the platform's own hello are never held back.
+const PAUSE_AFTER = 3, PAUSE_MS = 60000;
+let misses = 0, pausedUntil = 0, probing = false;
+export const farmnetPaused = () => misses >= PAUSE_AFTER;
+// by hand: every read of the page goes to FarmNet again (if it is still quiet, that one wait, then the pause again)
+export const resumeFarmnet = () => { misses = 0; pausedUntil = 0; probing = false; };
+const heldBack = () => Object.assign(new Error('FarmNet did not answer in time (not asked again yet: it has not answered several times in a row)'), { status: 504 });
+function fnRead(body) {
+  let probe = false;
+  if (misses >= PAUSE_AFTER) {
+    if (Date.now() < pausedUntil || probing) return Promise.reject(heldBack());
+    probing = probe = true;
+  }
+  const done = () => { if (probe) probing = false; };
+  return fn(FN, body, { quiet: true }).then(r => { done(); misses = 0; pausedUntil = 0; return r; }, e => {
+    done();
+    if (unreached(e) && ++misses >= PAUSE_AFTER) pausedUntil = Date.now() + PAUSE_MS;
+    throw e;
+  });
+}
 export const ask = (farm, action, args = {}) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
   if (autoRead && !replaying && SLOW.has(action)) {
     const c = keepGet(k);
     if (c && Date.now() - c.at < SLOW_MAX) return Promise.resolve(c.v);
   }
-  return cached(k, () => fn(FN, { farm: farm.id, action, args }, { quiet: true }).then(r => r?.data));
+  return cached(k, () => fnRead({ farm: farm.id, action, args }).then(r => r?.data));
 };
 // FarmNet now, never the kept copy: what an editor builds a change on (the answer is still kept for the pages)
 export const askNow = (farm, action, args = {}) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
-  return fn(FN, { farm: farm.id, action, args }, { quiet: true }).then(r => { keepPut(k, r?.data); return r?.data; });
+  return fnRead({ farm: farm.id, action, args }).then(r => { keepPut(k, r?.data); return r?.data; });
 };
 // For a board that is not a page() (Farm view, 12 Dec 2026). replay(run): run() reads only what is kept, nothing is asked of
 // FarmNet → { v, at: the oldest answer it used } or null when something it asks was never kept. takeFellBack(): the age of the
@@ -178,7 +203,8 @@ const READ_ONLY = 'Read only: the farm admin and the farm manager may send comma
 // the reading, "again every minute", "updating…" — is its tooltip.
 const refreshButton = (onclick, tip) => {
   const b = el('button', 'btn btn-sm btn-icon tb-refresh'); b.type = 'button';
-  b.append(icon('refresh')); b.setAttribute('aria-label', 'Refresh'); b.title = tip; b.onclick = onclick;
+  b.append(icon('refresh')); b.setAttribute('aria-label', 'Refresh'); b.title = tip;
+  b.onclick = () => { resumeFarmnet(); onclick(); };   // asked by hand: FarmNet is tried now, even during a pause
   return b;
 };
 // "Not connected to FarmNet · last update 20 Nov 12:11", over a page drawn from what was kept (null: nothing kept)
@@ -194,7 +220,8 @@ function offlineBadge(at) {
   const b = el('div', 'fn-offline'); b.setAttribute('role', 'status');
   const x = el('span', 'fn-offline-x', '✕'); x.setAttribute('aria-hidden', 'true');
   b.append(x, el('span', null, at ? `Not connected to FarmNet · last update ${when(at)}` : 'Not connected to FarmNet · nothing kept on this computer yet'));
-  b.title = 'FarmNet did not answer. It is asked again every 30 seconds.';
+  b.title = farmnetPaused() ? 'FarmNet has not answered several times in a row. It is tried again once a minute; Refresh tries now.'
+    : 'FarmNet did not answer. It is asked again every 30 seconds.';
   return b;
 }
 // a head with nothing to say is not drawn (its buttons are in the tool bar)
@@ -218,7 +245,7 @@ function paintAge(mount) {
   chip.classList.toggle('is-down', down);
   chip.textContent = `${down ? 'FarmNet not answering' : keptCopy ? 'kept copy' : 'not updated'} · ${ageText(age)} old`;
   chip.title = `What is on screen was read from FarmNet on ${when(at)}${keptCopy ? ' (the copy kept on this computer)' : ''}. ` +
-    (down ? 'FarmNet does not answer: it is asked again every 30 seconds.' : 'It is read again every 30 seconds while the page is open.');
+    (down ? (farmnetPaused() ? 'FarmNet has not answered several times in a row: it is tried again once a minute; Refresh tries now.' : 'FarmNet does not answer: it is asked again every 30 seconds.') : 'It is read again every 30 seconds while the page is open.');
 }
 function ageBox(mount, refresh) {
   const box = el('span', 'tb-refresh fn-tb');

@@ -1,5 +1,5 @@
 {
-  "version": "0.39.18",
+  "version": "0.39.19",
   "released": "2026-12-17",
-  "note": "FarmNet pages open at once; irrigation clock past shots fixed"
+  "note": "Recipes: add channels C and D, choose the raw-water tank"
 }

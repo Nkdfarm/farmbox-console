@@ -183,8 +183,13 @@ export async function openRecipe(ctx, c, r, usedBy, after) {
   });
   d.body.append(targets);
 
-  // the channels: each one's share of the mix, drawn as a bar
-  const fcl = Array.isArray(full.FCL) ? full.FCL : [];
+  // the channels: each one's share of the mix, drawn as a bar. The channels of its mixer it does not use yet are listed
+  // after them, empty, for the farm admin and farm manager: a ratio given adds the channel (owner, 17 Dec 2026: the
+  // 4-tank recipes need C and D, which the 2-tank ones lack)
+  const own = Array.isArray(full.FCL) ? full.FCL : [];
+  const mixerOf = (full.FISMART || []).find(f => Number(f.ID) === Number(full.LST));
+  const missing = ctx.may && Array.isArray(mixerOf?.CHAN) ? mixerOf.CHAN.map((_, fc) => fc).filter(fc => !own.some(x => Number(x.FC) === fc)) : [];
+  const fcl = [...own, ...missing.map(fc => ({ FC: fc, FR: 0, missing: true }))];
   const sec = el('div', 'ir-section');
   sec.append(el('div', 'cx-kind-label', 'Fertiliser channels'));
   if (!fcl.length) sec.append(el('div', 'hint', 'FarmNet lists no channel for this recipe.'));
@@ -206,13 +211,14 @@ export async function openRecipe(ctx, c, r, usedBy, after) {
   fcl.forEach((x, i) => {
     const n = chanName(full, info, x.FC, i);
     const row = el('div', 'fc-param');
-    const lab = el('span'); lab.append(el('span', chanClass(n), n), el('span', 'hint', ` ${chanNo(x.FC)}${x.TC !== undefined ? ' · stock tank ' + (Number(x.TC) + 1) : ''}`));
+    const lab = el('span'); lab.append(el('span', chanClass(n), n), el('span', 'hint', ` ${chanNo(x.FC)}${x.missing ? ' · not in this recipe' : x.TC !== undefined ? ' · stock tank ' + (Number(x.TC) + 1) : ''}`));
     row.append(lab);
     if (ctx.may) {
       const from = num(x.FR) ?? 0;
-      const inp = numInput(from, 0, 100, 2);
+      const inp = numInput(x.missing ? null : from, 0, 100, 2);
+      if (x.missing) inp.placeholder = 'not used';
       inp.oninput = paintBars;
-      inputs.push({ label: `${n} (${chanNo(x.FC)}) ratio`, kind: 'ratio', fc: x.FC, from, unit: '', lo: 0, hi: 100, read: () => (inp.value.trim() === '' ? from : Number(inp.value)) });
+      inputs.push({ label: `${n} (${chanNo(x.FC)}) ratio${x.missing ? ', added' : ''}`, kind: 'ratio', fc: x.FC, from, unit: '', lo: 0, hi: 100, read: () => (inp.value.trim() === '' ? from : Number(inp.value)) });
       row.append(inp, el('span', 'hint', 'ratio'));
     } else row.append(el('b', null, show2(x.FR)), el('span'));
     list.append(row);
@@ -227,7 +233,16 @@ export async function openRecipe(ctx, c, r, usedBy, after) {
   const fact = (k, v) => { const r2 = el('div', 'fc-param'); r2.append(el('span', null, k), el('b', null, v ?? '—'), el('span')); facts.append(r2); };
   fact('Control', MODES[full.FMD] ?? info.ctrl ?? '—');
   fact('Mixer', tankName(full.FISMART, full.LST));
-  fact('Raw water from', tankName(full.SRC, full.LWT ?? full.LWF));
+  // the raw-water tank: one of FarmNet's own list, for the farm admin and farm manager (owner, 17 Dec 2026)
+  const waterFrom = num(full.LWT ?? full.LWF);
+  if (ctx.may && Array.isArray(full.SRC) && full.SRC.length && waterFrom !== null) {
+    const sel = el('select', 'input');
+    full.SRC.forEach(t => { const o = el('option', null, t.N || `#${t.ID}`); o.value = String(t.ID); sel.append(o); });
+    if (!full.SRC.some(t => Number(t.ID) === waterFrom)) { const o = el('option', null, tankName(full.SRC, waterFrom)); o.value = String(waterFrom); sel.prepend(o); }
+    sel.value = String(waterFrom);
+    const r2 = el('div', 'fc-param'); r2.append(el('span', null, 'Raw water from'), sel, el('span')); facts.append(r2);
+    inputs.push({ label: 'Raw water from', kind: 'water', from: waterFrom, unit: '', lo: null, hi: null, read: () => Number(sel.value), show: v => tankName(full.SRC, v) });
+  } else fact('Raw water from', tankName(full.SRC, full.LWT ?? full.LWF));
   fact('Drain water back to', tankName(full.BACK, full.LBT));
   if (num(full.FPT) !== null || num(full.FST) !== null) fact('Clear water before · after fertiliser', `${num(full.FPT) ?? 0} s · ${num(full.FST) ?? 0} s`);
   if (num(full.SMRT) !== null) fact('Stirring before mixing', `${num(full.SMRT)} s`);
@@ -260,12 +275,12 @@ export async function openRecipe(ctx, c, r, usedBy, after) {
     const out = ch.find(x => (x.lo !== null && x.read() < x.lo) || (x.hi !== null && x.read() > x.hi));
     if (out) { toast(`${out.label} must be between ${out.lo ?? '…'} and ${out.hi ?? '…'}`, 'bad'); return; }
     const said = [...(nameChanged() ? [`Name: ${full.NM || r.NM} → ${nameNow()}`] : []),
-      ...ch.map(x => `${x.label}: ${x.from} → ${x.read()}${x.unit ? ' ' + x.unit : ''}`)].join(' · ');
+      ...ch.map(x => `${x.label}: ${x.show ? x.show(x.from) : x.from} → ${x.show ? x.show(x.read()) : x.read()}${x.unit ? ' ' + x.unit : ''}`)].join(' · ');
     save.disabled = true;
     const who = usedBy.length ? ` ${usedBy.join(', ')} mix${usedBy.length === 1 ? 'es' : ''} with the new values from the next run.` : '';
     if (!(await confirmDrawer(`Change "${r.NM}" on FarmNet?`, `${said}.${who}`, 'Change it'))) { save.disabled = false; return; }
     const body = nameChanged() ? { name: nameNow() } : {};
-    ch.forEach(x => { if (x.kind === 'ec') body.ec = x.read(); else if (x.kind === 'ph') body.ph = x.read(); else (body.ratios ||= []).push({ FC: x.fc, FR: x.read() }); });
+    ch.forEach(x => { if (x.kind === 'ec') body.ec = x.read(); else if (x.kind === 'ph') body.ph = x.read(); else if (x.kind === 'water') body.water = x.read(); else (body.ratios ||= []).push({ FC: x.fc, FR: x.read() }); });
     busy(save, true, 'Sending…');
     try {
       const res = await runCommand('formula_set', { id: c.id, proId: r.ID, changes: body }, { ctx });

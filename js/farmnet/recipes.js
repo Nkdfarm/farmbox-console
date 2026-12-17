@@ -28,9 +28,17 @@ export function readInf(inf) {
     ctrl: (m(/(?:Ctrl|控制)\s*[:：]\s*([^,，]+)/i) || '').trim().replace('比例', 'Ratio'),
     ec: num(m(/EC\s*[:：]\s*([\d.]+)/i)),
     ph: num(m(/pH\s*[:：]\s*([\d.]+)/i)),
-    channels: ch ? ch.trim().split(' ').filter(Boolean).map(x => (x === '酸' ? 'Acid' : x)) : [],
+    channels: ch ? ch.trim().split(' ').filter(Boolean).map(chanLabel) : [],
   };
 }
+
+// The acid channel and its tank hold the pH push-up solution since 17 Dec 2026 (owner: "change in all recipes the acid
+// tank is now PH push up tank"). FarmNet still names it Acid (the mixer's "Acid Ch.", 酸 in a Chinese summary) and has
+// no command to rename a mixer channel, so the name is changed where Naked Heart shows it.
+export const chanLabel = n => {
+  const s = String(n ?? '');
+  return /^\s*(acid(\s*ch\.?)?|酸)\s*$/i.test(s) ? 'pH push up' : s.replace(/\bacid\b|酸/gi, 'pH push up');
+};
 
 // a value on its scale: the usual band shaded, the target as a marker, and (optional) what is measured now
 export function gauge(scale, target, now) {
@@ -47,7 +55,7 @@ export function gauge(scale, target, now) {
   return w;
 }
 
-const chanClass = n => `ir-ch ir-ch-${/^acid$/i.test(n) ? 'acid' : String(n).toLowerCase().replace(/[^a-z0-9]/g, '') || 'x'}`;
+const chanClass = n => `ir-ch ir-ch-${/^(acid|ph push up)$/i.test(n) ? 'acid' : String(n).toLowerCase().replace(/[^a-z0-9]/g, '') || 'x'}`;
 
 // the card of one recipe in the grid
 export function recipeCard(r, colourOf, usedBy, inMixer, onOpen) {
@@ -78,7 +86,7 @@ function chanName(full, info, fc, i) {
   const c = mixer?.CHAN?.[fc];
   const n = typeof c === 'string' ? c : c?.N;
   const fcl = Array.isArray(full.FCL) ? full.FCL : [];
-  return n || (info.channels.length === fcl.length ? info.channels[i] : null) || `Ch ${Number(fc) + 1}`;
+  return chanLabel(n || (info.channels.length === fcl.length ? info.channels[i] : null) || `Ch ${Number(fc) + 1}`);
 }
 const chanNo = fc => `channel ${Number(fc) + 1}`;
 const tankName = (list, id) => (list || []).find(t => Number(t.ID) === Number(id))?.N || (Number(id) === -1 ? 'none' : id === undefined ? '—' : `#${id}`);

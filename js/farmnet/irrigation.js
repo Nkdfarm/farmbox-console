@@ -20,7 +20,7 @@
 // Each program's row also has its On / Off switch and ▶ Water now (owner, 15 Dec 2026; irrigation-actions.js).
 import { el, drawer, field, pref, toast } from '../ui.js';
 import { centreButtons } from './overview.js';
-import { openRecipe, newRecipe, recipeCard, gauge, EC_SCALE, PH_SCALE } from './recipes.js';
+import { openRecipe, newRecipe, recipeCard, gauge, chanLabel, EC_SCALE, PH_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
 import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, dayOf, linked, enNowOf } from './windows-plan.js';
@@ -177,6 +177,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
           };
         });
         sortable(box, `fbc_fn_irr_order_${farm.id}_${c.id}`);
+        foldOff(box, 'fbc_fn_irr_off');
         k.append(box);
       }
 
@@ -225,7 +226,16 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         if (!recipes.length) k.append(el('div', 'hint', 'FarmNet holds no recipe.'));
         else {
           group('In use', inUse, 'No program uses a recipe.');
-          group('Library', library, 'Every recipe is in use.');
+          // the recipes no program uses, under those in use, folded (owner, 17 Dec 2026: "the same for the recipes")
+          if (library.length) {
+            const lib = el('details', 'ir-gfold');
+            lib.append(el('summary', 'cx-kind-label ir-group', `Not in use · ${library.length}`));
+            const grid = el('div', 'ir-recipes'); grid.append(...library);
+            lib.append(grid);
+            lib.open = pref.get('fbc_fn_irr_library') === '1';
+            lib.ontoggle = () => pref.set('fbc_fn_irr_library', lib.open ? '1' : '0');
+            k.append(lib);
+          }
           if (ctx.may) k.append(el('div', 'hint ir-drag-hint', 'Drag a recipe onto a program on the clock to make it mix that recipe.'));
         }
       }
@@ -295,7 +305,8 @@ function waterPath(farm, s, colourOf, redraw) {
 
 const uvOf = list => { const u = (list || []).find(d => Number(d.T) === 33028 || Number(d.T) === 33029 || /UV/i.test(d.N)); return !u ? '—' : Number(u.V) === -100 ? 'off' : 'on'; };
 
-function tankView(farm, t, redraw) {
+function tankView(farm, t0, redraw) {
+  const t = { ...t0, name: chanLabel(t0.name) };   // the acid tank holds the pH push-up solution (17 Dec 2026)
   const lv = valT(t.dataList, 52) || val(t.dataList, 'Level'), vol = valT(t.dataList, 33030) || val(t.dataList, 'Water Vol.');
   const tap = (t.dataList || []).find(d => Number(d.T) === -1);
   const level = num(lv?.V), full = fullOf(farm, t);
@@ -761,6 +772,8 @@ function sortable(box, key) {
     row.addEventListener('dragend', () => { row.classList.remove('is-dragging'); unmark(); });
     row.addEventListener('dragover', e => {
       if (!e.dataTransfer?.types?.includes(TYPE)) return;   // a recipe dropped on the row is the row's own handler
+      const moving = rows().find(r => r.classList.contains('is-dragging'));
+      if (moving && moving.parentNode !== row.parentNode) return;   // not across the Off fold (the drop refuses it too)
       e.preventDefault(); e.dataTransfer.dropEffect = 'move';
       const r = row.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
       unmark(); row.classList.add(after ? 'is-after' : 'is-before');
@@ -772,19 +785,33 @@ function sortable(box, key) {
       e.preventDefault();
       const src = rows().find(r => r.dataset.pid === pid), after = row.classList.contains('is-after');
       unmark();
-      if (!src || src === row) return;
+      if (!src || src === row || src.parentNode !== row.parentNode) return;   // an on program stays among the on ones (foldOff)
       if (after) row.after(src); else row.before(src);
       save();
     });
     row.addEventListener('keydown', e => {
       if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
       e.preventDefault();
-      const list = rows(), k = list.indexOf(row), to = list[k + (e.key === 'ArrowUp' ? -1 : 1)];
+      const list = rows().filter(r => r.parentNode === row.parentNode), k = list.indexOf(row), to = list[k + (e.key === 'ArrowUp' ? -1 : 1)];
       if (!to) return;
       if (e.key === 'ArrowUp') to.before(row); else to.after(row);
       save(); row.focus();
     });
   });
+}
+// The programs switched off, under the ones on, folded (owner, 17 Dec 2026: "put all program off under the programs on
+// with collapsible window"). Off as the row's switch says (is-off, from clock); each group keeps the order kept above;
+// open or folded as this computer last left it.
+function foldOff(box, key) {
+  const off = [...box.querySelectorAll(':scope > .ir-row.is-off[data-pid]')];
+  if (!off.length) return;
+  const d = el('details', 'ir-gfold ir-gfold-off');
+  d.append(el('summary', 'cx-kind-label ir-group', `Off · ${off.length}`));
+  const rows = el('div', 'ir-gfold-rows'); rows.append(...off);
+  d.append(rows);
+  d.open = pref.get(key) === '1';
+  d.ontoggle = () => pref.set(key, d.open ? '1' : '0');
+  box.insertBefore(d, box.querySelector(':scope > .ir-key'));
 }
 const fmt = m => { const x = Math.round(m); return `${String(Math.floor(x / 60) % 24).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
 

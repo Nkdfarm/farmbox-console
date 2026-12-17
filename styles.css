@@ -1837,6 +1837,14 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-ctl .ir-go-now { padding: 0 6px; height: 16px; min-height: 0; font-size: 10px; line-height: 1; }
 .ir-row.is-drop .ir-track { box-shadow: 0 0 0 2px var(--accent); background-color: var(--accent-soft, var(--track-soft)); }
 .ir-group { margin: 10px 0 6px; }
+/* programs switched off and recipes no program uses, folded under the others (17 Dec 2026) */
+.ir-gfold > summary { cursor: pointer; list-style: none; width: max-content; }
+.ir-gfold > summary::-webkit-details-marker { display: none; }
+.ir-gfold > summary::before { content: "▸ "; }
+.ir-gfold[open] > summary::before { content: "▾ "; }
+.ir-gfold > summary:hover { color: var(--text); }
+.ir-gfold-rows { display: grid; gap: 3px; }
+.ir-gfold-off > summary { margin: 6px 0 4px; }
 .ir-drag-hint { margin-top: 6px; font-size: 11px; }
 @media (hover: none) { .ir-drag-hint { display: none; } }   /* no dragging on a touch screen: the drawer's recipe list stays */
 .ir-recipe[draggable="true"] { cursor: grab; }

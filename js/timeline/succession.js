@@ -9,6 +9,12 @@ import { tagCmd } from '../registry.js';
 export function succession() {
   const crops = S.data.crops || [];
   const d = drawer('Plant in succession', 'The same crop at a steady rhythm, for a harvest every week rather than all at once');
+  // a FarmBox with no approved crop yet: the window used to open half drawn and throw (fits / cropOf of nothing) (heart-test 17 Dec 2026)
+  if (!crops.length) {
+    d.body.append(el('div', 'note warn', 'No approved crop to plant yet. Approve crops for this FarmBox first (Grow › Crops), then come back.'));
+    const close = el('button', 'btn', 'Close'); close.onclick = d.close; d.footer.append(close);
+    return;
+  }
   const crop = selectBox(crops.map(c => [c.id, c.name]));
   const zone = selectBox([]);
   const first = input({ type: 'date' });

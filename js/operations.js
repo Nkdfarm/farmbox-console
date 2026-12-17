@@ -33,21 +33,22 @@ export async function renderOperations(container, currentFarm) {
   await load();
 }
 
+let loadSeq = 0;   // (heart-test 17 Dec 2026) only the newest read draws: a slower earlier one (another filter, Show older) must not land over it
 async function load(older = false) {
-  const at = mount;
+  const at = mount, mySeq = ++loadSeq;
   if (!older) { mount.textContent = ''; mount.append(loading('Reading the timeline…')); }
   try {
     const d = await rpc('operations', {
       p_farm: farm.id, p_day: filters.day || null, p_actor: filters.actor || null, p_family: filters.family || null,
       p_person: filters.person || null, p_before: older && rows.length ? rows[rows.length - 1].seq : null, p_limit: PAGE,
     }, { quiet: true });
-    if (at !== mount || !at.isConnected) return;
+    if (at !== mount || !at.isConnected || mySeq !== loadSeq) return;
     data = d;
     rows = older ? rows.concat(d.ops || []) : (d.ops || []);
     more = d.ops?.length === PAGE;
     paint();
   } catch (e) {
-    if (at !== mount) return;
+    if (at !== mount || mySeq !== loadSeq) return;
     mount.textContent = '';
     mount.append(missing(e) ? emptyState('The operation log is not set up on this platform yet.') : el('div', 'note bad', say(e)));
   }

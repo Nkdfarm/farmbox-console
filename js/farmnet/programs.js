@@ -19,7 +19,7 @@ const DAY = 86400, MAX_RUN_MIN = 240;
 const diyV = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
 const hhmm = s => { const n = num(s); if (n === null) return '—'; const m = Math.round(n / 60) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 const secsOf = t => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})$/); return m && Number(m[1]) < 24 && Number(m[2]) < 60 ? Number(m[1]) * 3600 + Number(m[2]) * 60 : null; };
-const dur = s => { const n = num(s); if (n === null) return '—'; return n >= 3600 ? `${Math.floor(n / 3600)} h ${Math.round((n % 3600) / 60)} min` : n % 60 ? `${Math.floor(n / 60)} min ${n % 60} s` : `${n / 60} min`; };
+const dur = s => { const n = num(s); if (n === null) return '—'; return n >= 3600 ? `${Math.floor(Math.round(n / 60) / 60)} h ${Math.round(n / 60) % 60} min` : n % 60 ? `${Math.floor(n / 60)} min ${n % 60} s` : `${n / 60} min`; };   // (heart-test 17 Dec 2026: 7199 s was "1 h 60 min")
 const START_MODE = { 0: 'Timer', 1: 'Cycle', 2: 'Light sum', 3: 'Custom', 4: 'Substrate weight', 5: 'AI' };
 const DAYS_MODE = [[0, 'Every day'], [1, 'Every few days'], [2, 'Chosen weekdays'], [3, 'Odd dates'], [4, 'Even dates']];
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -373,6 +373,7 @@ export async function openProgram(ctx, c, p, recipes, at, after, more = {}) {
     if (st.slots.some(s => !Number.isFinite(s.ad) || s.ad < 0 || s.ad > 200)) { toast('A run adjustment must be between 0 and 200 %', 'bad'); return; }
     if (st.on && !runs.length) { toast('A program with no valve cannot be on: add a valve, or switch it off', 'bad'); return; }
     if (st.days?.mode === 2 && !st.days.weekdays) { toast('Choose at least one weekday', 'bad'); return; }
+    if (st.days?.mode === 1 && !(Number.isInteger(st.days.every) && st.days.every >= 1)) { toast('Every how many days: a whole number, 1 or more', 'bad'); return; }   // (heart-test 17 Dec 2026: an emptied box went to FarmNet as null)
     if (st.days?.to && st.days.from && st.days.to < st.days.from) { toast('The last day is before the first', 'bad'); return; }
     save.disabled = true;
     const ok = await confirmDrawer(`Change "${was.name || p.NM}" on FarmNet?`,

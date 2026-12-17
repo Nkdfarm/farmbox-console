@@ -220,13 +220,16 @@ function open(r) {
   reply.placeholder = 'An answer for the person who sent it (they read it on the phone, on this task\'s feedback page).';
   if (data.may_decide) {
     const acts = el('div', 'fbk-acts');
+    const decideBtns = [];   // (heart-test 17 Dec 2026) every decision button is off while one call runs
     const act = (label, status, primary) => {
       const b = el('button', 'btn' + (primary ? ' btn-primary' : ''), label);
       b.onclick = async () => {
         busy(b, true, 'Saving…');
+        decideBtns.forEach(o => { if (o !== b) o.disabled = true; });
         try { await rpc('decide_feedback', { p_id: r.id, p_status: status, p_reply: reply.value }); d.close(); toast('Saved', 'ok'); await load(true); }
-        catch (e) { busy(b, false); toast(e.message, 'bad'); }
+        catch (e) { busy(b, false); decideBtns.forEach(o => { o.disabled = false; }); toast(e.message, 'bad'); }
       };
+      decideBtns.push(b);
       acts.append(b);
     };
     if (r.status !== 'accepted') act('Accept', 'accepted', r.status === 'new');

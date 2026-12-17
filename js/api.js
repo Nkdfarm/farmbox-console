@@ -59,7 +59,9 @@ addEventListener('storage', e => {
     if (s?.access_token && s.user?.id) { session = s; stored = true; dispatchEvent(new CustomEvent('fbc:session-started')); }
     return;
   }
-  if (s?.refresh_token && s.user?.id && s.user.id === session.user?.id) { session = s; stored = true; return; }
+  // the farm box's PIN session has no refresh token: the same person signing in again in another tab is theirs too
+  // (heart-test 17 Dec 2026: this tab used to sign itself out)
+  if ((s?.refresh_token || (s?.box && s.access_token)) && s.user?.id && s.user.id === session.user?.id) { session = s; stored = true; return; }
   endHere();
 });
 
@@ -139,7 +141,17 @@ function refresh() {
   return refreshing;
 }
 async function doRefresh() {
-  if (!session?.refresh_token) throw new ApiError('signed out', 401);
+  if (!session) throw new ApiError('signed out', 401);
+  // A session with nothing to renew it with — the farm box's PIN session (signInPin) — is over when the server answers
+  // 401: 12 h unused, or the box restarted. It ends here as a refused refresh does, so app.js shows the PIN form again;
+  // it used to throw a bare "signed out" that each page printed in red, with no way back but a reload (heart-test 17 Dec 2026).
+  if (!session.refresh_token) {
+    const kept = keptSession();   // the same person signed in again in another tab: their newer session is this tab's too
+    if (kept?.access_token && kept.access_token !== session.access_token && kept.user?.id === session.user?.id) { session = kept; return session; }
+    save(null);
+    dispatchEvent(new CustomEvent('fbc:session-ended'));
+    throw new ApiError('Your session has ended. Sign in again.', 401);
+  }
   // another tab of the same person may have refreshed already: a refresh token works once, so asking with the old
   // one is refused, and a refused refresh signs this tab out (review 13 Oct 2026). Take what that tab stored.
   const kept = keptSession();   // undefined: no storage, this tab's own token
@@ -402,12 +414,15 @@ async function api0(path, opts = {}) {
 async function api1(path, opts, read) {
   // the key and the person are fixed when the request leaves: an answer landing after a sign-out (or after the
   // next person signed in) must not be kept, nor kept under somebody else's name (review 3 Oct 2026)
-  const s0 = session, key = read ? keyOf(path, opts) : null, t0 = Date.now();
+  const s0 = session, key = read ? keyOf(path, opts) : null, t0 = Date.now(), k0 = kioskTicket;
   if (!read) readGen++;
   try {
     const body = await live(path, opts);
     setOnline(true);
-    if (read) { if (session && session.user?.id === s0.user?.id) remember(key, body, t0); }   // the same person: a token refreshed meanwhile is a new object, not a new person
+    // the same person: a token refreshed meanwhile is a new object, not a new person; and the same entrance-screen PIN — a
+    // read asked with a person's ticket that answers after it ended must not be kept once setKioskTicket has emptied the
+    // copies (heart-test 17 Dec 2026)
+    if (read) { if (session && session.user?.id === s0.user?.id && kioskTicket === k0) remember(key, body, t0); }
     // quiet (0.7.235): a call that changes nothing on the farm — the camera's pass — is not a change to tell the others
     // about, and must not make this tab distrust the copies it kept
     else if (!opts.quiet) { lastWrite = Date.now(); try { dispatchEvent(new Event('fbc:wrote')); } catch { /* no window */ } }   // live.js tells the others

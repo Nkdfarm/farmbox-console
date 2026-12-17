@@ -166,8 +166,9 @@ function eatClick() {
 
 // ── a bar under the pointer: click, Shift-click, or drag to move ─────────────
 export function pressable(box, b, sys, p, from, px) {
+  let saving = false;   // the bar's move is being saved: it cannot be grabbed again until that ends (heart-test 17 Dec 2026)
   box.addEventListener('pointerdown', e => {
-    if (e.button !== 0 || e.target.classList.contains('tl-handle')) return;
+    if (saving || e.button !== 0 || e.target.classList.contains('tl-handle')) return;
     const x0 = e.clientX, y0 = e.clientY;
     const grabDay = Math.floor((x0 - box.getBoundingClientRect().left) / px);   // where in the bar it was taken
     let moving = false, target = null, day = null;
@@ -206,7 +207,8 @@ export function pressable(box, b, sys, p, from, px) {
       if (!target) return;
       if (target.prob) { toast(target.prob, 'bad'); return; }
       if (target.pos === b.position_id && ds(day) === b.transplant_date) return;
-      await moveBatchTo(b, target, day);
+      saving = true;
+      try { await moveBatchTo(b, target, day); } finally { saving = false; }
     };
     document.addEventListener('pointermove', move);
     document.addEventListener('pointerup', up);

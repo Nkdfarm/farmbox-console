@@ -114,7 +114,10 @@ function paintFarmnet(mount, farm, d, hours) {
         v.type = 'button';
         v.append(el('span', 'cx-v', `${fmt(l.value, m.decimals ?? 1)}`), el('span', 'cx-u', m.unit || ''), el('span', 'cx-l', m.label || l.metric));
         const lim = l.limits || {};
-        v.title = `${m.label}: ${fmt(l.value, m.decimals ?? 1)} ${m.unit || ''} · ${ago(l.at)}` +
+        // a reading older than 6 h is dimmed and says so: a sensor that stopped must not look live (heart-test 17 Dec 2026)
+        const old = l.at && Date.now() - new Date(l.at).getTime() > 6 * 3600 * 1000;
+        if (old) v.style.opacity = '0.5';
+        v.title = `${m.label}: ${fmt(l.value, m.decimals ?? 1)} ${m.unit || ''} · ${ago(l.at)}${old ? ' (old reading, the sensor may have stopped)' : ''}` +
           `\nwatch ${lim.low_watch ?? '—'} – ${lim.high_watch ?? '—'} · alarm ${lim.low_alarm ?? '—'} – ${lim.high_alarm ?? '—'}`;
         v.onclick = () => { fnMetric = l.metric; paintChart(); chartBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
         row.append(v);
@@ -571,7 +574,7 @@ function boxSetup(mount, farm) {
     try {
       const r = await rpc('box_setup_new', { p_farm: farm.id, p_name: name.value });
       dr.body.textContent = '';
-      const until = new Date(r.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const until = farmWhen(r.expires_at);   // the farm's clock, not the browser's (heart-test 17 Dec 2026)
       dr.body.append(el('pre', 'cx-code cx-key', r.code),
         el('p', 'hint', `Valid until ${until}, once. On the FarmNet PC: copy the heart-box\\windows folder, open PowerShell as Administrator there, run`),
         el('pre', 'cx-code', 'powershell -ExecutionPolicy Bypass -File install-heart-box.ps1'),
@@ -618,6 +621,10 @@ function editLimit(mount, farm, m) {
   const go = el('button', 'btn btn-primary', 'Save');
   go.onclick = async () => {
     const p = {}; Object.entries(inputs).forEach(([k, i]) => { p[k] = i.value === '' ? null : Number(i.value); });
+    // low alarm <= low watch <= high watch <= high alarm, for the ones filled in (heart-test 17 Dec 2026)
+    const filled = ['low_alarm', 'low_watch', 'high_watch', 'high_alarm'].map(k => p[k]).filter(v => v != null);
+    if (filled.some(v => !Number.isFinite(v))) { toast('A limit must be a number', 'bad'); return; }
+    if (filled.some((v, i) => i && v < filled[i - 1])) { toast('The limits are crossed: alarm below ≤ watch below ≤ watch above ≤ alarm above', 'bad'); return; }
     busy(go, true, 'Saving…');
     try { await rpc('save_metric_limit', { p_farm: farm.id, p_metric: m.code, p_zone: null, p }); dr.close(); renderDevices(mount, farm); }
     catch (e) { busy(go, false, 'Save'); toast(e.message, 'bad'); }

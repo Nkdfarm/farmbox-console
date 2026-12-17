@@ -12,7 +12,7 @@
 // Kiosk mode (the entrance screen): opens Overview (Farm view) full screen, goes back to it after two minutes untouched,
 // no edit controls on Farm view. Kept on this device (Settings, or ?kiosk=1 / ?kiosk=0 in the address, for a browser
 // started in kiosk mode). The sign-in is the console's own, kept through restarts as on any device.
-import { pref } from './ui.js';
+import { pref, closeAllDrawers } from './ui.js';
 
 const SIZE_KEY = 'fbc_size', KIOSK_KEY = 'fbc_kiosk';
 export const WALL_W = 1920;
@@ -95,7 +95,9 @@ const home = () => {
   if (!kioskOn()) return;
   if (document.getElementById('shell')?.hidden !== false) { touched(); return; }   // signed out: the sign-in form is on screen
   const atHome = /^#\/dashboard\/?(overview)?$/.test(location.hash) || location.hash === '' || location.hash === '#/';
-  document.querySelectorAll('.drawer-scrim, .drawer').forEach(n => n.querySelector?.('.drawer-x, [aria-label="Close"]')?.click());
+  // every drawer, without its "unsaved changes?" question (heart-test 17 Dec 2026): pressing ✕ asked it, and a drawer with
+  // something typed in stayed on the screen for good, the question on top of it, as each idle answered it "no"
+  closeAllDrawers();
   dispatchEvent(new CustomEvent('fbc:kiosk-home'));
   if (!atHome) location.hash = '#/dashboard';
 };

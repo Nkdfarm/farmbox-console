@@ -1604,11 +1604,9 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .cx-val.alarm { border-color: var(--error); background: var(--error-bg); }
 /* FarmNet control (0272) */
 .fc-card { margin-bottom: var(--space-3); }
-.fc-card > h3, .fc-title { margin: 0 0 8px; font-size: var(--text-base); }
-.fc-title { margin-top: var(--space-4); }
+.fc-card > h3 { margin: 0 0 8px; font-size: var(--text-base); }
 .fc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
 .fc-head h3 { margin: 0; font-size: var(--text-base); }
-.fc-units { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
 .fc-unit { border: 1px solid var(--divider); border-radius: var(--radius-md, 10px); padding: 10px; }
 .fc-unit-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
 .fc-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -1620,8 +1618,6 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .fc-param .input, .fc-param select { width: 110px; }
 .cx-val.alarm .cx-v { color: var(--error); }
 /* FarmNet page (farmnet.js) */
-.fn-tiles .tile.ok .tile-value { color: var(--success); }
-.fn-tiles a.tile { cursor: pointer; }
 /* the kept copy, drawn while FarmNet is asked: dimmed, nothing to press until the live reading replaces it */
 .fn-page.fn-stale { opacity: .55; pointer-events: none; transition: opacity .2s; }
 /* FarmNet out of reach: the page is drawn from what was kept, with this small badge (shell.js offlineBadge, 20 Nov 2026) */
@@ -1630,9 +1626,6 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .fn-offline-x { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%;
   background: var(--error); color: #fff; font-size: 10px; font-weight: 800; line-height: 1; }
 .fn-offline-alone { margin: var(--space-3) 0; }
-.fn-tiles .tile-value { font-size: var(--text-xl, 1.25rem); overflow-wrap: anywhere; }
-.fn-zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-3); }
-.fn-zones .fc-unit > b { display: block; margin-bottom: 4px; }
 .fc-next { margin: -2px 0 6px; }
 .fc-subhead { margin: var(--space-4) 0 6px; }
 .fc-subhead .fc-sub { margin: 0; }
@@ -1643,14 +1636,6 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .fn-dev { padding: 4px 0 8px 12px; border-left: 2px solid var(--divider); margin: 4px 0 8px 4px; }
 .fn-src { display: inline-flex; align-items: center; gap: 6px; margin: 2px 14px 2px 0; font-size: var(--text-sm); cursor: pointer; }
 .fn-src .hint { font-size: 11px; }
-/* FarmNet › Overview: the bays seen from above (farmnet.js planView) */
-.bp-weather { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--text-sm); color: var(--text-muted); }
-.bp-grid { display: grid; gap: 6px; overflow-x: auto; }
-.bp-zone { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 8px; border-radius: 10px;
-  background: var(--surface-2, rgba(127,127,127,.08)); border: 1px dashed var(--border); font-size: var(--text-xs, 12px); min-width: 0; }
-.bp-zone > b { margin-right: 4px; }
-.bp-chip { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
-.bp-chip.on { border-color: var(--success); color: var(--success); background: var(--success-bg); font-weight: 600; }
 /* FarmNet › Irrigation (farmnet/irrigation.js, recipes.js; 20 Nov 2026): the water's way, today's clock, the recipes */
 .ir-flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px 22px; margin: 4px 0 6px; }
 .ir-stage { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -1677,13 +1662,7 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
   border: 1px solid var(--divider); background: var(--surface-2); font-size: var(--text-sm); }
 .ir-kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
 /* FarmNet › Windows (21 Nov 2026): one card a program, FarmNet now, the form, today's clock times */
-.win-periods { border-collapse: collapse; width: 100%; min-width: 560px; }
-.win-periods th, .win-periods td { padding: 4px 6px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); font-weight: normal; }
-.win-periods thead th { white-space: nowrap; }
-.win-num { padding: 2px 6px; }
-.win-signal { max-width: 14em; }
 .win-off { white-space: nowrap; margin-left: 6px; }
-.win-grey { opacity: .7; }
 .win-days { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .win-steps { margin: var(--space-2) 0; padding-left: 1.2em; }
 .win-steps li.is-done { color: var(--success); }
@@ -1870,35 +1849,6 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
   .ir-prog-times { flex-wrap: wrap; }
   .fc-param .ir-prog-times .input { width: 104px; }
 }
-.bp-bay { --h: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 84px; min-height: 250px;
-  padding: 8px 4px 10px; border-radius: 12px; cursor: pointer; text-align: center; font: inherit; color: var(--text);
-  border: 1px solid var(--border); background: var(--surface); transition: transform var(--transition), border-color var(--transition); }
-.bp-bay.has-t { background: linear-gradient(180deg, hsl(var(--h) 75% 50% / .30), hsl(var(--h) 75% 50% / .10));
-  border-color: hsl(var(--h) 70% 45% / .7); }
-.bp-bay:hover { transform: translateY(-1px); border-color: var(--border-strong); }
-.bp-bay:focus-visible { outline: 2px solid var(--accent, #1bbfa8); outline-offset: 2px; }
-.bp-vents { display: flex; justify-content: center; gap: 6px; min-height: 46px; margin-bottom: 4px; }
-.bp-vent { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.bp-vent i { --open: 0%; display: block; width: 16px; height: 30px; border-radius: 3px 3px 1px 1px; border: 1px solid var(--text-muted);
-  background: linear-gradient(to top, hsl(195 80% 55%) var(--open), transparent var(--open)); }
-.bp-vent.open i { border-color: hsl(195 80% 45%); }
-.bp-vent small { font-size: 10px; color: var(--text-muted); }
-.bp-name { font-weight: 750; }
-.bp-kind { font-size: 11px; color: var(--text-muted); margin-bottom: 6px; }
-.bp-t { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
-.bp-rh { font-size: var(--text-sm); font-weight: 600; }
-.bp-src { font-size: 10px; color: var(--text-muted); min-height: 14px; }
-.bp-water { margin-top: auto; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px;
-  font-size: 11px; color: var(--text-muted); border: 1px solid var(--border); }
-.bp-water svg { width: 14px; height: 14px; }
-.bp-water.on { color: #fff; background: hsl(205 80% 50%); border-color: hsl(205 80% 45%); font-weight: 700; animation: bp-pulse 1.6s ease-in-out infinite; }
-@keyframes bp-pulse { 50% { box-shadow: 0 0 0 5px hsl(205 80% 50% / .25); } }
-@media (prefers-reduced-motion: reduce) { .bp-water.on { animation: none; } }
-.bp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
-.bp-scale { display: inline-grid; grid-template-columns: repeat(3, auto); column-gap: 30px; position: relative; padding-top: 12px; }
-.bp-scale i { position: absolute; top: 0; left: 0; right: 0; height: 8px; border-radius: 4px;
-  background: linear-gradient(90deg, hsl(210 75% 50%), hsl(105 75% 50%), hsl(0 75% 50%)); }
-.bp-scale small { font-size: 10px; color: var(--text-muted); }
 /* FarmNet › Overview: the site in 3D (farmnet3d.js) */
 .f3-box { position: relative; }
 .f3-stage { position: relative; height: min(calc(var(--vh, 1vh) * 62), 560px); min-height: 320px; border-radius: 12px; overflow: hidden;
@@ -2046,8 +1996,6 @@ table.table tr.off td { opacity: .5; }
 .yd-cut-what { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .yd-cut-kg { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
 .yd-cut > .btn { grid-column: 2; justify-self: end; }
-.yd-val { position: absolute; bottom: 100%; left: -14px; right: -14px; padding-bottom: 2px; white-space: nowrap; text-align: center; font-size: var(--text-xs); color: var(--text-muted);
-  font-variant-numeric: tabular-nums; pointer-events: none; }
 
 /* ── Tasks › Hours (0.7.146) ── */
 .hr-tiles { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
@@ -2227,7 +2175,6 @@ table.table tr.off td { opacity: .5; }
 .tm-sw.orange, .tm-cell.orange { background: color-mix(in srgb, #f0a020 38%, var(--surface)); }
 .tm-sw.red, .tm-cell.red { background: color-mix(in srgb, var(--error) 42%, var(--surface)); }
 .tm-sw.none, .tm-cell.none { background: var(--surface-2, var(--surface-offset)); }
-@media (max-width: 700px) { .tm-maps { grid-template-columns: 1fr; } }
 .tm-unit .row { gap: 10px; align-items: center; margin-bottom: 8px; }
 .tm-body { display: grid; grid-template-columns: auto 1fr; gap: 6px; align-items: stretch; }
 .tm-side { display: flex; flex-direction: column; justify-content: space-around; font-size: 11px; color: var(--text-muted); font-family: ui-monospace, monospace; }
@@ -2336,14 +2283,7 @@ table.table tr.off td { opacity: .5; }
 .pd-curve .pd-pt { stroke: var(--surface); stroke-width: 1; fill: var(--accent); }
 .pd-curve .pd-pt.warn { fill: var(--warning); } .pd-curve .pd-pt.bad { fill: var(--error); } .pd-curve .pd-pt.ok { fill: var(--success); }
 .pd-curve .pd-th-t, .pd-curve .pd-ax-t { font-size: 9px; }
-.pd-hmap .tm-unit.tm-mini { border: 0; background: none; padding: 0; box-shadow: none; }
-.pd-growth > summary .dot { align-self: center; }
 
-.pd-hmap-facts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; font-size: var(--text-sm); }
-/* the line under Plant health (0.7.176): Growth under the photos, Traps under the map */
-.pd-hbottom { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }   /* Growth, then Traps, full width (0.7.177) */
-.pd-hbottom > .pd-sec > summary { flex-wrap: wrap; }
-.pd-trapsec .pd-traps { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
 /* the AI's opinion on a zone of the latest day, in one line that opens (0.7.176) */
 .pd-ai.compact { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--radius-md); background: var(--surface); margin: 0; }
 .pd-ai.compact > summary { list-style: none; cursor: pointer; padding: var(--space-2) var(--space-3); display: flex; align-items: center; gap: var(--space-2); flex-wrap: nowrap; }
@@ -2431,13 +2371,7 @@ table.table tr.off td { opacity: .5; }
 .sp-form input { width: 100%; }
 .sump-drawer > footer { align-items: flex-end; gap: var(--space-3); }
 
-.pd-growth { margin-top: var(--space-4); border-top: 1px solid var(--border); padding-top: var(--space-3); }
-.pd-growth-head { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
-.pd-growth-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-items: start; }
 .pd-gbox { max-width: 460px; }
-.pd-hright > .pd-gcurve:empty { display: none; }
-/* the insects a day in one line on top of the trap map (0.7.190) */
-.pd-hmap .pd-hcurve { margin: 0 0 var(--space-2); padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 .pd-ins { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 150px); gap: var(--space-3); align-items: center; cursor: pointer; border-radius: var(--radius-md); }
 .pd-ins:hover .pd-hlabel, .pd-ins:focus-visible .pd-hlabel { color: var(--accent); }
 .pd-ins:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -2520,12 +2454,6 @@ img.pd-wait { background: linear-gradient(100deg, var(--surface-2) 30%, var(--su
 /* the compact zone (0.7.264): one photo block on the left; the insects as a line that opens a window */
 .pd-photos-head { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); }
 .pd-health > .pd-hgrid { padding-top: var(--space-3); }
-.pd-fold-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; border-radius: var(--radius-sm); }
-.pd-fold-line .pd-hlabel { margin: 0; }
-.pd-fold-line:hover .pd-hlabel, .pd-fold-line:focus-visible .pd-hlabel { color: var(--accent); }
-.pd-fold-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.pd-fold-go { margin-left: auto; color: var(--text-faint); font-size: 1.1rem; line-height: 1; }
-.pd-fold-line:hover .pd-fold-go { color: var(--accent); }
 .pill.pd-sized { font-size: 10px; padding: 0 6px; margin-left: 4px; color: var(--accent); background: var(--accent-soft); }
 .pill.rb-badge { font-size: 10px; padding: 0 6px; margin-right: 4px; color: var(--text); background: var(--surface-offset); border: 1px solid var(--border); }
 .pd-ins-drawer .pd-traps { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
@@ -3345,7 +3273,6 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .sc-band.is-off { opacity: .15; }
 .sc-shift { stroke-width: 5; } .sc-shift.sc-p0 { stroke: #f2b84b; } .sc-shift.sc-p2 { stroke: #5b6fd6; }
 .sc-tick { fill: var(--text); opacity: .85; }
-.sc-first { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 .sc-sun { stroke: var(--text-muted); stroke-dasharray: 3 3; }
 .sc-txt { fill: var(--text-muted); font-size: 30px; }
 .sc-sun { stroke-width: 3; }
@@ -3588,7 +3515,6 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-card[data-state="watch"] { border-color: var(--warning); background: linear-gradient(var(--warning-bg), var(--warning-bg)), var(--surface); }
 .fvc-card[data-state="bad"] { border-color: var(--error); background: linear-gradient(var(--error-bg), var(--error-bg)), var(--surface); }
 .fvc-head h3 { margin: 0; font-size: var(--text-xl); }
-.fvc-body { display: flex; flex-direction: column; gap: 12px; }
 .fvc-empty { color: var(--text-muted); font-size: var(--text-lg); }
 .fvc-note { margin: 6px 5px 0; color: var(--warning); font-size: var(--text-base); grid-column: 1 / -1; }
 

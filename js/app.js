@@ -1,7 +1,7 @@
 // Boot, sign-in, farm switcher, router. Everything else is a page module.
 import { getSession, signIn, signInPin, BOX, signOut, me, select, rpc,
          connection, onConnection, newPage, reconnect, pruneData } from './api.js';
-import { el, toast, icon, avatar, pref, setPhotos, loading, setFarmTz, setMyRoles } from './ui.js';
+import { el, toast, icon, avatar, pref, setPhotos, loading, setFarmTz, setMyRoles, closeAllDrawers } from './ui.js';
 import { roleLabel } from './people.js';
 import { renderTeam } from './team.js';
 import { renderWeek, defaultWeek, nextWeek } from './week.js';
@@ -439,6 +439,8 @@ function endSession(message) {
   forgetPass();    // the camera's pass was the last person's
   signOut();
   resetState();
+  // after the sign-out: a drawer's own "on close" (a reload of its page) then finds nobody signed in and does nothing
+  closeAllDrawers();
   location.hash = '';
   showSignin(message);
 }
@@ -625,8 +627,9 @@ async function warm() {
   // a site: each unit's copies, the home unit first (0.7.158)
   const ids = unitsOf(farm).map(u => u.id).filter(i => !warmed.has(i));
   if (!ids.length) { finishUpdate(); return; }
+  const who = getSession()?.user?.id;
   await new Promise(r => setTimeout(r, 4000));      // well after the page itself (0.7.218; was 1.2 s)
-  for (const id of ids) await warmOne(id);
+  for (const id of ids) { if (getSession()?.user?.id !== who) break; await warmOne(id); }   // signed out meanwhile: not for the next person
   finishUpdate();
 }
 async function warmOne(id) {
@@ -652,8 +655,11 @@ async function warmOne(id) {
   // processor, and calls that take half a second alone were cancelled at eight. The pre-load is for offline; it can wait.
   let done = 0, lost = false;
   const idle = async () => { let quiet = 0; while (quiet < 2) { await new Promise(r => setTimeout(r, 200)); quiet = apiBusy() ? 0 : quiet + 1; } };
+  // the person who started it (heart-test 17 Dec 2026): after a sign-out it went on, failed every call, and left the unit
+  // marked as read ahead — the next person on this tab got no offline copies of it
+  const who = getSession()?.user?.id;
   for (const [name, args] of calls) {
-    if (!connection().online) { lost = true; break; }
+    if (!connection().online || getSession()?.user?.id !== who) { lost = true; break; }
     await idle();
     try { await rpc(name, args); } catch { /* the page will say so if it matters */ }
     updateProgress(++done, calls.length);

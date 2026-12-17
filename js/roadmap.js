@@ -18,7 +18,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
 import { el, loading, pageHead, drawer, confirmDrawer, field, input, selectBox,
-         toast, emptyState, isFranchisor } from './ui.js';
+         toast, emptyState, isFranchisor, farmToday } from './ui.js';
 
 const PERIODS = ['May–Sep 2026', 'Q4 2026', 'Q1 2027', 'Q2 2027', 'Q3 2027', 'Q4 2027'];
 const LANES = [
@@ -74,7 +74,8 @@ export async function renderRoadmapBoard(container) {
 }
 
 function nowCol() {
-  const d = new Date(), y = d.getFullYear(), m = d.getMonth();
+  // the farm's day, not this computer's (heart-test 17 Dec 2026): near a quarter's edge the "Now" mark sat a day off
+  const [y, mm] = farmToday().split('-').map(Number), m = mm - 1;
   if (y < 2026 || (y === 2026 && m < 9)) return 0;
   if (y === 2026) return 1;
   if (y === 2027) return 2 + Math.floor(m / 3);
@@ -211,6 +212,9 @@ function onMove(e) {
 function cleanupDrag() {
   const d = drag; if (!d) return;
   d.el.removeEventListener('pointermove', onMove);
+  // the once-listeners that did not fire (pointerup after a cancel, cancel after a pointerup) go too (heart-test 17 Dec 2026)
+  d.el.removeEventListener('pointerup', onUp);
+  d.el.removeEventListener('pointercancel', cleanupDrag);
   d.ghost?.remove(); d.el.classList.remove('dragging');
   document.querySelectorAll('.rm-cell.over').forEach(c => c.classList.remove('over'));
   document.querySelectorAll('.rm-marker').forEach(m => m.remove());

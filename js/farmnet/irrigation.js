@@ -241,10 +241,12 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       }
 
       const recs = records.v?.record || [];
-      const vol = recs.reduce((a, r) => a + (num(r.VLM) || 0), 0);
+      // the count and the volume leave out the starts FarmNet refused with no water, as the clock does; the table below still lists them (heart-test 17 Dec 2026)
+      const ran = recs.filter(r => !refused(r));
+      const vol = ran.reduce((a, r) => a + (num(r.VLM) || 0), 0);
       const runs = el('details', 'ir-runs');
       const sum = el('summary', 'fc-head fc-subhead');
-      sum.append(el('h4', 'fc-sub', `Runs · ${recs.length} · ${vol.toFixed(2)} m³`), el('div', 'spacer'), seg);
+      sum.append(el('h4', 'fc-sub', `Runs · ${ran.length} · ${vol.toFixed(2)} m³`), el('div', 'spacer'), seg);
       seg.onclick = e => e.stopPropagation();   // choosing the span does not fold the list
       runs.append(sum);
       runs.open = pref.get('fbc_fn_irr_runs') === '1';
@@ -292,7 +294,7 @@ function waterPath(farm, s, colourOf, redraw) {
   };
   stage('Water in', tanks.filter(t => t.type === T.RAW).map(t => tankView(farm, t, redraw)));
   stage('Cleaning', (s.disiList || []).map(d => machine(d.name, !!d.run, [
-    ['pH', show(val(d.dataList, 'pH')?.V)], ['EC', show(val(d.dataList, 'EC')?.V, 'mS')],
+    ['pH', show(val(d.dataList, 'pH')?.V)], ['EC', show(val(d.dataList, 'EC')?.V, 'mS/cm')],
     ['Water', show(val(d.dataList, 'Water Temp')?.V, '℃')], ['UV lamp', uvOf(d.dataList)]])));
   // the disinfected and non-disinfected tanks are not drawn (owner, 15 Dec 2026: "remove the disef and not disfect tanks
   // from this page" — FarmNet gives them no level reading); they stay out of "Other tanks" too
@@ -396,7 +398,7 @@ function mixerView(f, colourOf) {
     const w = el('div'); w.append(row, gauge(scale, t, v));
     return w;
   };
-  m.append(line('EC', 'EC', 'EC Target', EC_SCALE, 'mS'), line('pH', 'pH', 'pH Target', PH_SCALE, ''));
+  m.append(line('EC', 'EC', 'EC Target', EC_SCALE, 'mS/cm'), line('pH', 'pH', 'pH Target', PH_SCALE, ''));
   const fl = val(f.dataList, 'Flow');
   if (fl) { const r = el('div', 'ir-meas'); r.append(el('span', 'hint', 'Flow'), el('b', null, show(fl.V, (fl.U || '').replace('m3', 'm³')))); m.append(r); }
   if (f.next && f.next !== '----') m.append(el('div', 'hint', `next mixing ${short(f.next)}`));
@@ -824,4 +826,4 @@ export function tankReading(farm, t) {
   return { id: t.id, name: t.name, type: Number(t.type), level, full, frac: level === null ? null : Math.max(0, Math.min(1, level / full)),
     vol: vol ? num(vol.V) : null, volUnit: (vol?.U || 'm3').replace('m3', 'm³'), inlet: tap ? Number(tap.V) === 100 : null };
 }
-export { T as TANK_TYPES, uvOf };
+export { uvOf };

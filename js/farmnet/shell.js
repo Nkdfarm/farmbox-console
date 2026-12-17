@@ -187,7 +187,7 @@ export const show = (v, u) => {
   if (n !== null && NO_SENSOR(n)) return '—';
   return `${v ?? '—'}${u ? ' ' + u : ''}`;
 };
-export const secs = s => { const n = Number(s) || 0; return n >= 3600 ? `${Math.floor(n / 3600)} h ${Math.round((n % 3600) / 60)} min` : n >= 60 ? `${Math.round(n / 60)} min` : `${n} s`; };
+export const secs = s => { const n = Number(s) || 0; const m = Math.round(n / 60); return n >= 3600 ? `${Math.floor(m / 60)} h ${m % 60} min` : n >= 60 ? `${m} min` : `${n} s`; };   // (heart-test 17 Dec 2026: 7199 s was "1 h 60 min")
 export const nice = s => s ? farmLocal(s).replace('T', ' ').slice(5) : '—';   // the farm's clock, "11-05 17:26" like FarmNet's own times
 // FarmNet's own times are the farm's wall clock, "2026-11-05 08:00[:00]"
 export const fnTime = s => { const t = s ? new Date(String(s).replace(' ', 'T')).getTime() : NaN; return Number.isFinite(t) ? t : null; };

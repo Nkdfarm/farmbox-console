@@ -242,7 +242,8 @@ async function editOrder(o) {
   // the planner's answer for the first delivery
   const check = el('button', 'btn', 'Check');
   check.onclick = async () => {
-    if (!Number(qty.value)) { toast('How many kg?', 'bad'); return; }
+    if (!(Number(qty.value) > 0)) { toast('How many kg?', 'bad'); return; }   // a negative quantity passed (heart-test 17 Dec 2026)
+    if (!when.value) { toast('Which delivery day?', 'bad'); return; }
     busy(check, true, 'Checking…');
     try {
       const r = await rpc('order_check', { p_farm: farm.id, p_crop: crop.value, p_qty: Number(qty.value), p_delivery: when.value, p_system: zone.value || null }, { quiet: true });
@@ -254,7 +255,8 @@ async function editOrder(o) {
   const save = el('button', 'btn btn-primary', 'Save and plan');
   save.onclick = async () => {
     if (!o && !who.value && !customer.value.trim()) { toast('Who is it for?', 'bad'); return; }
-    if (!Number(qty.value)) { toast('How many kg?', 'bad'); return; }
+    if (!(Number(qty.value) > 0)) { toast('How many kg?', 'bad'); return; }   // a negative quantity passed (heart-test 17 Dec 2026)
+    if (!when.value) { toast('Which delivery day?', 'bad'); return; }
     busy(save, true, 'Planning…');
     try {
       const line = { crop_id: crop.value, qty_kg: Number(qty.value), delivery_date: when.value,

@@ -605,7 +605,7 @@ function versionLog() {
         const t = el('div', 'set-text');
         const head = el('b');
         head.append(el('span', 'rel-v' + (r.version === VERSION ? ' current' : ''), r.version), ' ' + r.title);
-        const when = new Date(r.released + 'T12:00:00').toLocaleDateString('en-ZA',
+        const when = new Date(String(r.released).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-ZA',
           { day: 'numeric', month: 'short', year: 'numeric' });
         t.append(head, el('small', null, r.summary ?? ''),
           el('small', 'rel-meta', when + (r.old_version ? ` · was ${r.old_version}` : '')));

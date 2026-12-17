@@ -181,17 +181,20 @@ async function open(row) {
   const copy = el('button', 'btn btn-sm btn-ghost', 'Copy as prompt'); copy.type = 'button';
   copy.title = 'The whole report as one text, to paste in Claude Code';
   copy.onclick = async () => { try { await navigator.clipboard.writeText(prompt(r)); toast('Report copied', 'ok'); } catch { toast('The clipboard refused', 'bad'); } };
+  const decideBtns = [];   // (heart-test 17 Dec 2026) every decision button is off while one call runs
   const decide = (status, label, cls, title) => {
     const b = el('button', 'btn btn-sm ' + cls, label); b.type = 'button'; b.title = title;
+    decideBtns.push(b);
     b.onclick = async () => {
       busy(b, true, 'Saving…');
+      decideBtns.forEach(o => { if (o !== b) o.disabled = true; });
       try {
         // approving names the plan on screen: the database refuses it when the plan changed meanwhile (0298)
         await rpc('decide_report', { p_id: r.id, p_status: status, p_reply: reply.value.trim() || null, p_plan_at: status === 'approved' ? r.plan_at : null });
         toast(`${label}: ${r.title}`, 'ok');
         d.close();
         await load();
-      } catch (e) { busy(b, false); toast(e.message, 'bad'); }
+      } catch (e) { busy(b, false); decideBtns.forEach(o => { o.disabled = false; }); toast(e.message, 'bad'); }
     };
     return b;
   };

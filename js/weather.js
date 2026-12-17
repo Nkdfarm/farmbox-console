@@ -110,6 +110,15 @@ export function weatherTile(farm) {
     tile.append(el('div', 'tile-sub', 'Reading the weather…'));
     load(tile, farm, false);
   }
+  // a tile left open (the Farm view on a wall screen) read its forecast once and kept it all day: read again every
+  // FRESH_MS while it is on screen, and stop when its page has gone (heart-test 17 Dec 2026)
+  let seen = false, idle = 0;
+  const timer = setInterval(() => {
+    if (tile.isConnected) { seen = true; idle = 0; }
+    else if (seen || ++idle > 3) { clearInterval(timer); return; }
+    if (!tile.isConnected || document.hidden || tile.querySelector('.wx-picker')) return;   // not while the town picker is open
+    load(tile, farm, true).catch(() => {});
+  }, FRESH_MS);
   return tile;
 }
 

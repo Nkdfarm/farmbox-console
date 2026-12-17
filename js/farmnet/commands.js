@@ -144,7 +144,10 @@ export async function setpoints(ctx, z, st) {
           row.append(el('b', null, opt ? opt.N : show(p.V, p.U)));
         } else if ((p.CLT || []).length) {
           const s = selectBox(p.CLT.map(o => [String(o.V), o.N]), String(num(p.V)));
-          inputs.push({ fun, dev, p, read: () => Number(s.value) });
+          // a list that did not hold FarmNet's value shows its first option: left alone it is unchanged, not that option; once the
+          // person picks in it, what they picked counts, the first option too (heart-test 17 Dec 2026)
+          let picked = false; s.addEventListener('change', () => { picked = true; });
+          inputs.push({ fun, dev, p, read: () => (picked ? Number(s.value) : num(p.V)) });
           row.append(s);
         } else {
           const i = el('input', 'input'); i.type = 'number';

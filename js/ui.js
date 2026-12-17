@@ -112,6 +112,12 @@ export function drawer(title, subtitle, opts = {}) {
   return { box, body, footer, close };
 }
 
+// every drawer still open, closed without asking its guard, the top one first (heart-test 17 Dec 2026): a session that ends
+// in the middle of the day (app.js endSession) left the last person's drawer — a cost, a person, a crop — over the sign-in form
+export function closeAllDrawers() {
+  [...drawerStack].reverse().forEach(c => { try { c(); } catch (e) { console.warn('drawer', e); } });
+}
+
 export function confirmDrawer(title, message, okLabel, danger, opts = {}) {
   return new Promise(resolve => {
     const d = drawer(title, undefined, { onClose: () => resolve(false), emergency: !!opts.emergency });   // Escape or the scrim = no

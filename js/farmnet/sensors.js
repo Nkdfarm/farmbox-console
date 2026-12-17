@@ -132,7 +132,13 @@ export function logCard(ctx, log, title, ...right) {
   const label = a => ctx.actions[a]?.label || a;
   const args = x => {
     const a = x.args || {};
-    if (Array.isArray(a.changes)) return a.changes.map(c => `${c.dev} ${c.param} ${c.from}→${c.to}`).join('; ');
+    // the log holds three shapes (heart-test 17 Dec 2026): a done climate change {dev, param, from, to}, a done recipe/program
+    // edit {what, from, to}, and the change as asked when refused {param, value} (no dev, from or to): none prints "undefined"
+    if (Array.isArray(a.changes)) return a.changes.map(c => {
+      if (c?.what != null) return `${c.what} ${c.from ?? '—'}→${c.to ?? '—'}`;
+      if (c?.param != null) return `${c.dev ? c.dev + ' ' : ''}${c.param} ${c.from != null ? c.from + '→' : '→'}${c.to ?? c.value ?? '—'}`;
+      return JSON.stringify(c);
+    }).join('; ');
     return Object.entries(a).filter(([k]) => k !== 'id').map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ');
   };
   k.append(table(['When', 'Who', 'What', 'Details', 'Answer'], rows.map(x => {

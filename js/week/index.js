@@ -18,7 +18,9 @@ export async function renderWeek(container, currentFarm) {
   S.farm = currentFarm;
   S.mount = container;
   // the first time, and again when the day on screen was "today" on an earlier day (a console left open overnight)
-  { const t = today(); if (!S.week || (setOn && setOn !== t && S.day === setOn)) { S.day = t; S.week = mondayOf(t); S.month = firstOfMonth(t); } setOn = t; }
+  // (heart-test 17 Dec 2026) the Week view keeps S.day on the week's Monday, so a board left on "this week" over a
+  // Monday midnight kept showing last week: it also moves on when the week on screen was the week of the earlier day
+  { const t = today(); if (!S.week || (setOn && setOn !== t && (S.day === setOn || (S.span === 'week' && S.week === mondayOf(setOn))))) { S.day = t; S.week = mondayOf(t); S.month = firstOfMonth(t); } setOn = t; }
   await load();
   // who is doing what stays current (0.7.182): the weeks on screen are read again every minute while the board is in
   // view and nobody is in the middle of something (a window open, Assign manually, a drag); openFast redraws only on a change

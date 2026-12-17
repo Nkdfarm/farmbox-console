@@ -383,7 +383,6 @@ function placeMarker(track, m) {
   root.querySelector('.tls-opts')?.replaceWith(options());
 }
 const focusMarker = () => root?.querySelector('.tls-marker')?.focus({ preventScroll: false });
-function scrollToEnd() { const t = root?.querySelector('.tls-track'); if (t) t.scrollLeft = t.scrollWidth; }
 
 // ── the selection, the keys ────────────────────────────────────────────────────────────────────────────────────────
 function markSel() {

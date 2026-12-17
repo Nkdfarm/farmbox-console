@@ -34,8 +34,6 @@ export const WINDOW = [0, 86340];                 // 00:00 → 23:59
 export const ANCHOR_GAP = 5 * 60;
 // the off before the switch-on is never shorter than one whole run (its valves together: the longest; one after another:
 // all of them) and a minute, so a run started before it ends before it (verifier, 21 Nov 2026), in whole minutes
-// the lowest sunset shift: the off before the first irrigation starts gapOf before it and must stay within ± 6 h
-export const sunsetMin = plan => -OFFSET_MAX / 60 + gapOf(plan) / 60;
 export function gapOf(plan) {
   const runs = (plan.valves || []).map(v => num(plan.on) ?? num(v.stm) ?? 0);
   const run = runs.length ? (plan.cmd === 1 ? Math.max(...runs) : runs.reduce((a, b) => a + b, 0)) : 0;
@@ -433,26 +431,7 @@ const cstSeconds = (offMin, on) => Math.round(offMin * 60 + (CST_START_TO_START 
 export const startDiy = () => ({ time: [period(0, 0, WINDOW[0])] });
 const isStartDiy = d => linked(d) && Array.isArray(d.time) && d.time.length === 1 && Number(d.time[0]?.tp) === 0
   && Number(d.time[0]?.st) === 0 && num(d.time[0]?.bv) === WINDOW[0];
-// the anchor as FarmNet's period: [tp, offset seconds]
-export const anchorRel = plan => (plan.anchorAt === 'p1' ? [1, plan.p1 * 60] : [2, plan.anchor * 60]);
-// what the card says for the first cycle
-export function anchorWords(plan, sun) {
-  const d = dayOf(plan, sun); if (!d) return '—';
-  const what = plan.anchorAt === 'p1' ? `sunrise ${signed(plan.p1)} min (the P1 start)` : `sunset ${signed(plan.anchor)} min`;
-  const k = periodAt(d, d.anchor);
-  if (k >= 0 && plan.periods[k].off === null) return `none at ${clock(d.anchor)} (${what}): that period is OFF`;
-  if (plan.enNow && !plan.switchOn && !(plan.enNow[k] ?? false)) return `none: the program is off ${W_PERIOD[k] ? 'in the ' + W_PERIOD[k] : ''} (it would be ${clock(d.anchor)}, ${what})`;
-  const how = anchorGap(plan, sun) ? `FarmNet switches the program off ${gapOf(plan) / 60} min before (one whole run) and on at it` : 'FarmNet switches the program on there';
-  return `${clock(d.anchor)} today, ${what}, moving with the sun: ${how} (a cycle at the switch-on is to be confirmed on the trial copy)`;
-}
-const W_PERIOD = ['morning', 'afternoon', 'night'];
 const periodAt = (d, a) => d.periods.findIndex(p => (p.start <= p.end ? a >= p.start && a < p.end : a >= p.start || a < p.end));
-// the switch-on needs a gap only where the program is on just before the anchor (vines after an OFF P3: none)
-export function anchorGap(plan, sun) {
-  const d = dayOf(plan, sun); if (!d) return false;
-  const k = periodAt(d, d.anchor), b = periodAt(d, (d.anchor - gapOf(plan) + DAY) % DAY);
-  return k >= 0 && b >= 0 && plan.periods[k].off !== null && plan.periods[b].off !== null;
-}
 
 // where irrigation stops each day, in words: the periods OFF (P1 and P3 follow the sun), in a window of the whole day
 export function endWords(plan, sun) {

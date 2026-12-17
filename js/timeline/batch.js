@@ -88,7 +88,8 @@ export function openBatch(b, sys, p) {
   }
   if (S.data.may_plan && b.status === 'proposed') {
     const rm = el('button', 'btn btn-danger', 'Remove');
-    rm.onclick = async () => { try { await rpc('cancel_crop_plan', { p_ids: [b.id] }); d.close(); toast('Removed', 'ok'); await reload(); } catch (e) { toast(e.message, 'bad'); } };
+    // once(): a double click sent the removal twice and the second answered with an error toast (heart-test 17 Dec 2026)
+    rm.onclick = () => once(rm, async () => { try { await rpc('cancel_crop_plan', { p_ids: [b.id] }); d.close(); toast('Removed', 'ok'); await reload(); } catch (e) { toast(e.message, 'bad'); } });
     const ok = el('button', 'btn btn-primary', 'Validate');
     ok.onclick = async () => { d.close(); await validate(ok, [b.id]); };
     d.footer.append(rm, ok);

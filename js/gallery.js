@@ -105,19 +105,21 @@ function makeGrid(farm, o = {}) {
 
   async function load(more = false) {
     const mine = ++seq;
-    if (!more) { busy(moreBtn, false); photos = []; hasMore = false; moreBtn.hidden = true; list.textContent = ''; list.append(loading('Reading the gallery…')); }
+    // 'More' is passed to busy(): the button was never busy yet, so without it busy() wrote its fallback 'Save' on the
+    // button, and "Show more" read "Save" from the first load on (heart-test 17 Dec 2026)
+    if (!more) { busy(moreBtn, false, 'More'); photos = []; hasMore = false; moreBtn.hidden = true; list.textContent = ''; list.append(loading('Reading the gallery…')); }
     else busy(moreBtn, true, 'Reading…');
     let r;
     try { r = await rpc('farm_photos', { p_farm: farm.id, p: args(more) }); }
     catch (e) {
       if (mine !== seq) return;
-      if (more) { busy(moreBtn, false); toast(errText(e), 'bad'); return; }
+      if (more) { busy(moreBtn, false, 'More'); toast(errText(e), 'bad'); return; }
       if (gone(e)) { root.textContent = ''; root.append(unavailable()); return; }
       list.textContent = ''; list.append(el('div', 'note bad', errText(e)));
       return;
     }
     if (mine !== seq) return;           // a newer choice of filters is on its way
-    if (more) busy(moreBtn, false);
+    if (more) busy(moreBtn, false, 'More');
     const seen = new Set(photos.map(p => p.id));
     photos = photos.concat((r.photos || []).filter(p => !seen.has(p.id)));
     hasMore = !!r.more;

@@ -226,10 +226,11 @@ export function site3d(farm, fresh = false) {
       if (tag) {
         const water = b.valves.some(x => (val(x.s) || 0) > 0);
         const openMax = Math.max(0, ...b.vents.map(x => val(x.s) || 0));
+        const ventsKnown = b.vents.some(x => val(x.s) !== null);   // no reading is not "0 %" (heart-test 17 Dec 2026)
         tag.className = 'f3-tag' + (water ? ' wet' : '');
         tag.textContent = '';
         tag.append(el('b', null, `Bay ${b.n}`), el('span', null, t === null ? 'no sensor' : `${Math.round(t)}° · ${rh === null ? '—' : Math.round(rh) + '%'}`),
-          el('small', null, `${water ? '💧 watering · ' : ''}vents ${Math.round(openMax)}%`));
+          el('small', null, `${water ? '💧 watering · ' : ''}vents ${ventsKnown ? Math.round(openMax) + '%' : '—'}`));
         tag.title = `Bay ${b.n}: its details and its last 24 h`;
       }
     });

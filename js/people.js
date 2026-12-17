@@ -255,9 +255,12 @@ function openPerson(p) {
     }
     if (newLogin) {
       body.email = body.email.toLowerCase();
-      if (!await confirmDrawer('Change the sign-in e-mail?',
+      save.disabled = true;   // a double click must not open a second confirmation (heart-test 17 Dec 2026)
+      const ok = await confirmDrawer('Change the sign-in e-mail?',
         `${body.name} will sign in with ${body.email} from now on${p.email ? `, no longer with ${p.email}` : ''}. ` +
-        'The password stays the same, and so does everything recorded under their name.', 'Change the e-mail')) return;
+        'The password stays the same, and so does everything recorded under their name.', 'Change the e-mail');
+      save.disabled = false;
+      if (!ok) return;
     }
 
     busy(save, true, isNew ? 'Adding…' : 'Saving…');

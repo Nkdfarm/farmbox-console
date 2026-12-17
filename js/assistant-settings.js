@@ -12,6 +12,7 @@ export function cardSettings(farmId) {
   (async () => {
     let s;
     try { s = await rpc('ai_settings', { p_farm: farmId }, { quiet: true }); } catch (e) { list.append(el('div', 'ai-msg error', e.message)); return; }
+    if (!s) { list.append(el('div', 'ai-card-state', 'No AI settings for this FarmBox.')); return; }   // an empty answer left the card blank (heart-test 17 Dec 2026)
     const f = { id: farmId };
     const form = el('div', 'ai-card open');
     const box = (label, on) => { const l = el('label', 'ai-set'); const i = el('input'); i.type = 'checkbox'; i.checked = !!on; i.disabled = !s.may_edit; l.append(i, ' ' + label); form.append(l); return i; };

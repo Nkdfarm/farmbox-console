@@ -339,7 +339,7 @@ export function drawClimate(slot, fv) {
     zc.ro?.disconnect();
     zc.ro = new ResizeObserver(([e]) => {
       const w = Math.round(e.contentRect.width);
-      if (w > 0 && w !== zc.roofW) { zc.roofW = w; r1.replaceChildren(roofSvg(bays, zone, v, w, openSpec)); }
+      if (w > 0 && w !== zc.roofW) { zc.roofW = w; r1.replaceChildren(roofSvg(bays, zone, (last || state).v, w, openSpec)); }   // the newest numbers, not those of the paint that made this observer (heart-test 17 Dec 2026)
     });
     zc.ro.observe(r1);
 

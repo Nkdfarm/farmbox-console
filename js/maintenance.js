@@ -8,7 +8,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast } from './api.js';
 import { loading, el, table, pageHead, card, drawer, field, input, selectBox,
-         toast, busy, shortDate, ymd, addDays, farmDate, emptyState } from './ui.js';
+         toast, busy, shortDate, ymd, addDays, farmDate, farmToday, emptyState } from './ui.js';
 import { tagCmd } from './registry.js';
 
 const TYPES = [['pump', 'Pump'], ['filter', 'Filter'], ['dosing_unit', 'Dosing unit'],
@@ -38,7 +38,8 @@ function paint() {
   const may = data.may_edit;
 
   const rules = data.assets.flatMap(a => (a.rules || []).map(r => ({ ...r, asset: a.name })));
-  const due = rules.filter(r => r.active && r.next_due &&
+  // an overdue routine is counted once, as overdue (heart-test 17 Dec 2026)
+  const due = rules.filter(r => r.active && r.next_due && !r.overdue &&
                                 r.next_due <= isoIn(14)).length;
   const overdue = rules.filter(r => r.overdue).length;
 
@@ -112,12 +113,12 @@ function assetRow(a, may) {
   }
   box.append(head);
 
-  if (!a.rules.length) {
+  if (!(a.rules || []).length) {
     box.append(emptyState('No routine on this one.'));
     return box;
   }
 
-  a.rules.forEach(r => {
+  (a.rules || []).forEach(r => {
     const row = el('div', 'rule' + (r.overdue ? ' overdue' : '') + (r.active ? '' : ' off'));
     row.append(el('span', 'rule-name', r.name));
     row.append(el('span', 'hint', r.every_days ? `every ${r.every_days} d` : 'on the meter'));
@@ -155,7 +156,9 @@ async function schedule(button) {
 async function logDone(button, rule) {
   busy(button, true, 'Saving…');
   try {
-    await rpc('log_maintenance', { p_rule: rule.id });
+    // the farm's day (heart-test 17 Dec 2026): without p_on the database uses its own current_date (UTC), the day before
+    // between midnight and 02:00 on the farm
+    await rpc('log_maintenance', { p_rule: rule.id, p_on: data?.today || farmToday() });
     toast(`${rule.name} signed off — the clock starts again today`, 'ok');
     await load();
   } catch (e) { busy(button, false); toast(e.message, 'bad'); }
@@ -172,7 +175,9 @@ function editAsset(a) {
 
   d.body.append(field('Name', name));
   d.body.append(field('What it is', type));
-  d.body.append(field('Code', code, 'Used in task titles and on the label.'));
+  // save_asset never updates the code of an existing asset: shown, not editable (heart-test 17 Dec 2026)
+  if (a) code.readOnly = true;
+  d.body.append(field('Code', code, a ? 'Fixed once made. Used in task titles and on the label.' : 'Used in task titles and on the label.'));
   d.body.append(field('Meter reads in', meter, 'Leave empty when nothing counts up.'));
   d.body.append(field('Meter now', value));
 
@@ -181,6 +186,9 @@ function editAsset(a) {
   const save = el('button', 'btn btn-primary', 'Save');
   save.onclick = async () => {
     if (!name.value.trim()) { toast('It needs a name', 'bad'); return; }
+    // the database keeps what it has when these are emptied (heart-test 17 Dec 2026): say so rather than "Saved" with nothing changed
+    if (a?.meter_unit && !meter.value.trim()) { toast('The meter unit cannot be emptied once set.', 'bad'); meter.value = a.meter_unit; return; }
+    if (a && a.meter_value != null && value.value === '') { toast('Meter now cannot be emptied: give the reading.', 'bad'); value.value = a.meter_value; return; }
     busy(save, true, 'Saving…');
     try {
       await rpc('save_asset', { p: {
@@ -220,13 +228,15 @@ async function editRule(asset, r) {
   const proc = selectBox(procOpts, r?.sop_id || maintProcs[0].id);
   const name = input({ value: r?.name || '', required: true });
   if (!r) { name.value = maintProcs[0].title; proc.onchange = () => { name.value = maintProcs.find(p => p.id === proc.value)?.title || name.value; }; }
-  const every = input({ type: 'number', min: '1', value: r?.every_days ?? 30 });
+  const every = input({ type: 'number', min: '1', value: r ? (r.every_days ?? '') : 30 });
+  // a routine on the meter (every_days null) stays on the meter while the field is left empty (heart-test 17 Dec 2026)
+  const onMeter = !!r && r.every_days == null;
   const last = input({ type: 'date', value: r?.last_done || '' });
   const active = selectBox([['true', 'On — makes tasks'], ['false', 'Switched off']], String(r?.active ?? true));
 
   d.body.append(field('Procedure', proc, 'The checklist the task runs.'));
   d.body.append(field('What it is called', name));
-  d.body.append(field('Every, in days', every));
+  d.body.append(field('Every, in days', every, onMeter ? 'On the meter: leave empty to keep it so, or give days to count by the calendar.' : undefined));
   d.body.append(field('Last done', last, 'The next one is counted from here.'));
   if (r) d.body.append(field('State', active));
   d.body.append(el('p', 'hint',
@@ -238,14 +248,15 @@ async function editRule(asset, r) {
   const save = el('button', 'btn btn-primary', 'Save');
   save.onclick = async () => {
     if (!name.value.trim()) { toast('It needs a name', 'bad'); return; }
-    if (!/^\d+$/.test(every.value) || Number(every.value) < 1) { toast('Every how many days? A whole number, 1 or more.', 'bad'); return; }
+    const keepMeter = onMeter && every.value.trim() === '';
+    if (!keepMeter && (!/^\d+$/.test(every.value) || Number(every.value) < 1)) { toast('Every how many days? A whole number, 1 or more.', 'bad'); return; }
     // the database keeps the date it has when the field is emptied: say so rather than "Saved" with nothing changed
     if (r?.last_done && !last.value) { toast('Last done cannot be emptied — give the date it was really done.', 'bad'); last.value = String(r.last_done).slice(0, 10); return; }
     busy(save, true, 'Saving…');
     try {
       await rpc('save_maintenance_rule', { p: {
         id: r?.id ?? null, farm_id: farm.id, asset_id: asset.id, sop_id: proc.value,
-        name: name.value.trim(), every_days: Number(every.value),
+        name: name.value.trim(), every_days: keepMeter ? null : Number(every.value),
         last_done: last.value || null, active: active.value === 'true' } });
       d.close();
       toast('Saved', 'ok');

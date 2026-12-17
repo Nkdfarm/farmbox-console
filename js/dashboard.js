@@ -494,7 +494,7 @@ function weekView(res, from) {
     // width; the rest are a count that opens the plan, because a column tall
     // enough for twelve pushes everything below the fold on every other day.
     const list = (events.get(key) || []).slice()
-      .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.crop.localeCompare(b.crop));
+      .sort((a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || String(a.crop ?? '').localeCompare(String(b.crop ?? '')));   // an unknown kind or a crop with no name no longer breaks the order (heart-test 17 Dec 2026)
     list.slice(0, 3).forEach(x => {
       const c = el('div', 'ev ' + x.kind);
       c.append(el('b', null, x.crop));

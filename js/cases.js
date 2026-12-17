@@ -276,8 +276,9 @@ function closeForm(det, done) {
 // the withholding as a band, today as a line.
 export function caseChart(det) {
   const W = 880, H = 240, L = 44, R = 44, T = 14, B = 30;
-  const t0 = new Date(det.from).getTime();
-  const tEnd = Math.max(new Date(det.to).getTime(),
+  // the first and last day as the farm's own days (local, like the noon dates below), not UTC midnight (heart-test 17 Dec 2026)
+  const t0 = new Date(String(det.from).slice(0, 10) + 'T00:00:00').getTime();
+  const tEnd = Math.max(new Date(String(det.to).slice(0, 10) + 'T23:59:59').getTime(),
     ...(det.programs || []).flatMap(p => [...(p.applications_list || []).map(a => new Date(a.date + 'T12:00:00').getTime()),
                                           p.harvest_after ? new Date(p.harvest_after + 'T12:00:00').getTime() : 0]));
   const span = Math.max(tEnd - t0, 864e5);

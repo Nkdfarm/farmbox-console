@@ -13,7 +13,7 @@ import { runCommand, tagCmd } from '../registry.js';
 import { copyThing, historyOf } from './irrigation-actions.js';
 
 // the scales the cards draw on; the band is where a hydroponic solution usually sits
-export const EC_SCALE = { lo: 0, hi: 4, band: [1, 2.6], unit: 'mS' };
+export const EC_SCALE = { lo: 0, hi: 4, band: [1, 2.6], unit: 'mS/cm' };
 export const PH_SCALE = { lo: 4, hi: 8, band: [5.5, 6.5], unit: '' };
 const MODES = { 0: 'Ratio dilution', 1: 'Fixed flow', 2: 'Manual', 3: 'PID + ratio (automatic)' };
 
@@ -69,7 +69,7 @@ export function recipeCard(r, colourOf, usedBy, inMixer, onOpen) {
   if (inMixer) head.append(el('span', 'pill ok', 'In the mixer now'));
   const nums = el('div', 'ir-recipe-nums');
   const big = (v, u, l) => { const b = el('div', 'ir-big'); b.append(el('span', 'ir-big-v', v === null ? '—' : v.toFixed(2)), el('span', 'ir-big-u', u), el('span', 'ir-big-l', l)); return b; };
-  nums.append(big(info.ec, 'mS', 'EC target'), big(info.ph, '', 'pH target'));
+  nums.append(big(info.ec, 'mS/cm', 'EC target'), big(info.ph, '', 'pH target'));
   const chans = el('div', 'ir-chans');
   info.channels.forEach(n => chans.append(el('span', chanClass(n), n)));
   if (!info.channels.length) chans.append(el('span', 'hint', 'no channel listed'));
@@ -98,7 +98,7 @@ export function newRecipe(ctx, c, recipes, redraw) {
   const name = el('input', 'input'); name.maxLength = 40; name.placeholder = 'e.g. Lettuce winter';
   const ec = el('input', 'input'); ec.type = 'number'; ec.step = '0.01'; ec.min = '0'; ec.max = '10'; ec.placeholder = 'FarmNet\'s default';
   const ph = el('input', 'input'); ph.type = 'number'; ph.step = '0.01'; ph.min = '3'; ph.max = '9'; ph.placeholder = 'FarmNet\'s default';
-  d.body.append(field('Name', name), field('EC target (mS)', ec), field('pH target', ph),
+  d.body.append(field('Name', name), field('EC target (mS/cm)', ec), field('pH target', ph),
     el('div', 'hint', 'No program uses it until you choose it for a program\'s water source.'));
   const go = tagCmd(el('button', 'btn btn-primary', 'Make it'), 'formula_add');
   go.onclick = async () => {
@@ -106,7 +106,7 @@ export function newRecipe(ctx, c, recipes, redraw) {
     if (!n) { toast('Give it a name', 'bad'); name.focus(); return; }
     if ((recipes || []).some(r => String(r.NM).trim().toLowerCase() === n.toLowerCase())) { toast(`A recipe "${n}" exists already`, 'bad'); return; }
     const body = { name: n };
-    if (ec.value.trim() !== '') { const v = Number(ec.value); if (!Number.isFinite(v) || v < 0 || v > 10) { toast('EC target: between 0 and 10 mS', 'bad'); return; } body.ec = v; }
+    if (ec.value.trim() !== '') { const v = Number(ec.value); if (!Number.isFinite(v) || v < 0 || v > 10) { toast('EC target: between 0 and 10 mS/cm', 'bad'); return; } body.ec = v; }
     if (ph.value.trim() !== '') { const v = Number(ph.value); if (!Number.isFinite(v) || v < 3 || v > 9) { toast('pH target: between 3 and 9', 'bad'); return; } body.ph = v; }
     busy(go, true, 'Making it…');
     let res;
@@ -170,10 +170,11 @@ export async function openRecipe(ctx, c, r, usedBy, after) {
     if (may(p)) {
       const i = numInput(v, lo, hi, dec);
       const g = el('div', 'ir-gauge-slot'); g.append(gauge(scale, v));
-      i.oninput = () => { g.replaceChildren(gauge(scale, i.value.trim() === '' ? v : Number(i.value))); };
+      const s0 = i.value;   // as shown: a box left alone reads as the exact value FarmNet gave, not its rounded text (heart-test 17 Dec 2026)
+      i.oninput = () => { g.replaceChildren(gauge(scale, i.value.trim() === '' || i.value === s0 ? v : Number(i.value))); };
       const row = el('div', 'ir-target-edit'); row.append(i, el('span', 'hint', `${p.U || scale.unit} · ${lo ?? '…'} – ${hi ?? '…'}`));
       box.append(row, g);
-      inputs.push({ label, kind, from: v, unit: p.U || scale.unit, lo, hi, read: () => (i.value.trim() === '' ? v : Number(i.value)) });   // emptied = unchanged
+      inputs.push({ label, kind, from: v, unit: p.U || scale.unit, lo, hi, read: () => (i.value.trim() === '' || i.value === s0 ? v : Number(i.value)) });   // emptied or left alone = unchanged
     } else {
       const b = el('div', 'ir-big'); b.append(el('span', 'ir-big-v', v === null ? '—' : Number(v).toFixed(dec)), el('span', 'ir-big-u', p?.U || scale.unit));
       box.append(b, gauge(scale, v));
@@ -217,8 +218,9 @@ export async function openRecipe(ctx, c, r, usedBy, after) {
       const from = num(x.FR) ?? 0;
       const inp = numInput(x.missing ? null : from, 0, 100, 2);
       if (x.missing) inp.placeholder = 'not used';
+      const s0 = inp.value;
       inp.oninput = paintBars;
-      inputs.push({ label: `${n} (${chanNo(x.FC)}) ratio${x.missing ? ', added' : ''}`, kind: 'ratio', fc: x.FC, from, unit: '', lo: 0, hi: 100, read: () => (inp.value.trim() === '' ? from : Number(inp.value)) });
+      inputs.push({ label: `${n} (${chanNo(x.FC)}) ratio${x.missing ? ', added' : ''}`, kind: 'ratio', fc: x.FC, from, unit: '', lo: 0, hi: 100, read: () => (inp.value.trim() === '' || inp.value === s0 ? from : Number(inp.value)) });
       row.append(inp, el('span', 'hint', 'ratio'));
     } else row.append(el('b', null, show2(x.FR)), el('span'));
     list.append(row);
@@ -251,7 +253,7 @@ export async function openRecipe(ctx, c, r, usedBy, after) {
 
   const adv = el('details', 'ir-section');
   adv.append(el('summary', 'hint', 'Control tuning (changed on FarmNet only)'));
-  const tune = [['EC allowed error', full.EAE, 'mS'], ['EC P · I · D', [full.EP, full.EI, full.ED].map(show2).join(' · ')],
+  const tune = [['EC allowed error', full.EAE, 'mS/cm'], ['EC P · I · D', [full.EP, full.EI, full.ED].map(show2).join(' · ')],
     ['EC valve min · max', `${show2(full.EMIND)} · ${show2(full.EMAXD)} %`], ['pH allowed error', full.PAE],
     ['pH P · I · D', [full.PP, full.PI, full.PD].map(show2).join(' · ')], ['pH valve min · max', `${show2(full.PMIND)} · ${show2(full.PMAXD)} %`]];
   tune.forEach(([k, v, u]) => { const r2 = el('div', 'fc-param'); r2.append(el('span', null, k), el('b', null, `${show2(v)}${u ? ' ' + u : ''}`), el('span')); adv.append(r2); });

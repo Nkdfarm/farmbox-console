@@ -1,5 +1,5 @@
 // Boot, sign-in, farm switcher, router. Everything else is a page module.
-import { getSession, signIn, signOut, me, select, rpc,
+import { getSession, signIn, signInPin, BOX, signOut, me, select, rpc,
          connection, onConnection, newPage, reconnect, pruneData } from './api.js';
 import { el, toast, icon, avatar, pref, setPhotos, loading, setFarmTz, setMyRoles } from './ui.js';
 import { roleLabel } from './people.js';
@@ -359,13 +359,34 @@ const MOVED = {
 };
 
 // ── sign in ────────────────────────────────────────────────────────────────
+// On the farm box (api.js BOX) the form asks for the person's entrance-screen PIN, not an e-mail and a password
+function boxSigninForm() {
+  const email = $('si-email'), pass = $('si-pass');
+  email.required = false; email.closest('.field').hidden = true;
+  pass.inputMode = 'numeric'; pass.autocomplete = 'off'; pass.maxLength = 4; pass.pattern = '[0-9]{4}';
+  pass.closest('.field').querySelector('label').textContent = 'Your PIN (the one of the entrance screen)';
+  const small = $('signinForm').querySelector('.brand small');
+  if (small) small.textContent = 'Farm box — offline mode';
+}
+if (BOX) boxSigninForm();
+// a strip on every page of the farm box, so nobody takes it for heart.nkd.farm
+function boxStrip() {
+  if (!BOX || document.getElementById('box-strip')) return;
+  const s = el('div', null, 'Farm box — offline mode · Farm view and FarmNet › Irrigation work here; the rest waits for the internet');
+  s.id = 'box-strip';
+  s.setAttribute('role', 'status');
+  s.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:900;padding:4px 12px;border-radius:999px;' +
+                    'background:#7a4b00;color:#fff;font-size:12px;pointer-events:none;opacity:.92;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis';
+  document.body.append(s);
+}
+
 function showSignin(message) {
   $('shell').hidden = true;
   $('signin').hidden = false;
   const err = $('si-err');
   err.hidden = !message;
   if (message) err.textContent = message;
-  $('si-email').focus();
+  (BOX ? $('si-pass') : $('si-email')).focus();
 }
 
 $('signinForm').addEventListener('submit', async e => {
@@ -374,11 +395,13 @@ $('signinForm').addEventListener('submit', async e => {
   go.disabled = true;
   $('si-err').hidden = true;
   try {
-    await signIn($('si-email').value.trim(), $('si-pass').value);
+    if (BOX) await signInPin($('si-pass').value.trim());
+    else await signIn($('si-email').value.trim(), $('si-pass').value);
     $('si-pass').value = '';
     await start();
   } catch (err) {
-    showSignin(err.status === 400 ? 'That e-mail and password do not match.' : err.message);
+    if (BOX) $('si-pass').value = '';
+    showSignin(BOX ? err.message : err.status === 400 ? 'That e-mail and password do not match.' : err.message);
   } finally {
     go.disabled = false;
   }
@@ -597,7 +620,8 @@ onConnection(state => {
 // Drawers (a crop's or a procedure's detail) are read only when opened.
 const warmed = new Set();
 async function warm() {
-  if (!farm || !connection().online) { finishUpdate(); return; }
+  // the farm box keeps only what Farm view and Irrigation read: no reading ahead there
+  if (BOX || !farm || !connection().online) { finishUpdate(); return; }
   // a site: each unit's copies, the home unit first (0.7.158)
   const ids = unitsOf(farm).map(u => u.id).filter(i => !warmed.has(i));
   if (!ids.length) { finishUpdate(); return; }
@@ -828,7 +852,8 @@ async function startOnce() {
     await paintMyRole(roles);
     bootBar.set(85, 'Opening the page…');
     // replaceState, not location.hash: that queued a hashchange and drew the start page twice
-    if (!location.hash) history.replaceState(null, '', '#/' + startPage());
+    if (!location.hash) history.replaceState(null, '', '#/' + (BOX ? 'dashboard/overview' : startPage()));
+    boxStrip();
     booted = true;
     assistantReady();       // this person's height of the band on this screen, and their conversation
     bootBar = null;

@@ -51,18 +51,23 @@ export function forgetFarmnet() {
   try { Object.keys(localStorage).filter(k => k.startsWith(KEEP)).forEach(k => localStorage.removeItem(k)); } catch { /* nothing kept */ }
 }
 // read the network, keep the answer; while replaying: the kept answer or a miss (the whole replay is then dropped)
+// keptAtOf(answer): when a kept answer (an object) was read from FarmNet, null for one just read — a countdown in it is
+// only as good as its age (the irrigation clock, 17 Dec 2026)
+const keptAt = new WeakMap();
+export const keptAtOf = v => (v && typeof v === 'object' ? keptAt.get(v) ?? null : null);
+const fromKept = c => { if (c.v && typeof c.v === 'object') keptAt.set(c.v, c.at); return c.v; };
 export function cached(k, load) {
   if (replaying) {
     const c = keepGet(k);
     if (!c) { missed = true; return Promise.reject(new Error('not kept')); }
     oldest = Math.min(oldest, c.at);
-    return Promise.resolve(c.v);
+    return Promise.resolve(fromKept(c));
   }
   return load().then(v => { keepPut(k, v); return v; }, e => {
     const c = unreached(e) ? keepGet(k) : null;
     if (!c) throw e;
     fellBack = Math.min(fellBack, c.at);
-    return c.v;
+    return fromKept(c);
   });
 }
 // The automatic re-read of an open page (every 30 s, owner 16 Dec 2026) asks FarmNet again only for what changes by the
@@ -503,5 +508,7 @@ export const range = back => { const day = farmDate(); return { start: ymd(addDa
 export async function centres(farm) {
   const cs = await ask(farm, 'centres') || [];
   const det = await Promise.all(cs.map(c => soft(ask(farm, 'irrigation_detail', { id: c.id }))));
-  return cs.map((c, i) => ({ ...c, status: det[i] }));
+  const now = Date.now();
+  // statusAt: when FarmNet gave the status (its runList's countdowns count from then): now, or a kept copy's time
+  return cs.map((c, i) => ({ ...c, status: det[i], statusAt: keptAtOf(det[i]?.v) ?? now }));
 }

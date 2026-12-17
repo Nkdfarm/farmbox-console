@@ -137,7 +137,8 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         const box = clock(programs.v || [], params, suns, valveRecs, (records.v?.record || []), colourOf, recipeOfProgram, valvesOf,
           (p, at) => (isSunCycle(parOf(p.ID))
             ? openSunCycle(ctx, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
-            : openProgram(ctx, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })));
+            : openProgram(ctx, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })),
+          { runList: s.valve?.runList, at: c.statusAt });
         // a sun-cycle program says so on its row
         box.querySelectorAll('.ir-row[data-pid]').forEach(row => {
           if (!isSunCycle(parOf(row.dataset.pid))) return;
@@ -424,6 +425,10 @@ export function tod(v) {
 }
 const diyV = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
 
+// a start FarmNet refused, no water (17 Dec 2026: at 00:10:40 it restarted its cycle programs for the day; Pepper new and
+// EBB New, in a P3 with no irrigation, got a run and a valve record ended at once — SC "Disable", RRT 0, 0.00 m³ — drawn
+// as watered dots at 00:11)
+const refused = r => String(r?.SC ?? '').trim() === 'Disable' && !(num(r?.RRT) > 0) && !(Number.parseFloat(r?.VLM) > 0);
 // a program in cycle mode (a sun cycle, a cycling window), and its valves' numbers
 const isCycle = par => !!par && (isSunCycle(par) || Number(par.SMD) === 1);
 const valveIdsOf = par => [...new Set((Array.isArray(par?.SRC) ? par.SRC : []).flatMap(s => (Array.isArray(s?.VAL) ? s.VAL : []).map(v => num(v?.ID)))
@@ -464,7 +469,7 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
   };
   // only the rows of the valve asked for (each row carries its valve's ID)
   const opens = ids.flatMap(d => (valveRecs[d].v?.record || []).filter(r => r?.ID === undefined || r?.ID === null || Number(r.ID) === d))
-    .filter(r => String(r.ST || '').startsWith(today))
+    .filter(r => String(r.ST || '').startsWith(today) && !refused(r))
     .map(r => ({ a: tod(r.ST), secs: num(r.RRT) ?? num(r.SRT) ?? 0, valve: String(r.NM ?? '') }))
     .filter(x => x.a !== null && !others.some(([a, b]) => x.a >= a && x.a <= b) && mine(x))
     .sort((x, y) => x.a - y.a);
@@ -503,7 +508,8 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
   return shots;
 }
 
-function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfProgram, valvesOf, open) {
+// live: the centre's running list and when FarmNet gave it ({ runList, at: ms }), for the sun cycles' countdowns
+function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfProgram, valvesOf, open, live = null) {
   const today = nowLocal().slice(0, 10), now = tod(nowLocal());
   const box = el('div', 'ir-clock');
   const pct = m => `${(Math.max(0, Math.min(1440, m)) / 1440) * 100}%`;
@@ -567,6 +573,10 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     // switch on)
     const enabled = ons[i];
     if (!enabled) row.classList.add('is-off');
+    // two programs on one valve share its records (cycleShots, below)
+    const shares = (q, j) => vids[j].some(d => vids[i].includes(d));
+    const rivalsOn = programs.filter((q, j) => j !== i && ons[j] && shares(q, j)).map(q => String(q.NM ?? '').trim());
+    const sharers = programs.filter((q, j) => j === i || shares(q, j)).map(q => String(q.NM ?? '').trim());
 
     // what was planned
     const starts = par && Array.isArray(par.TM) ? par.TM.filter(x => x && x.USE !== false) : [];
@@ -578,7 +588,20 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     // whole day) only when FarmNet did not give the periods or the sun
     const sc = suns?.[i];
     const scSun = sc && !sc.e ? sunOf(sc.cst, sc.en) : null;
-    const scDay = scSun ? simulate(planFromFarmnet(p, par, { cst: sc.cst, en: sc.en, isDrain: () => false, isWeather: () => false }), scSun) : null;
+    // the shots still to come follow what FarmNet did (owner, 17 Dec 2026: "visually is not drawn correctly"): its countdown
+    // in the centre's running list (Circ. Interval: the time to the next shot; a valve open: the time left), read at most
+    // 10 min ago; else the end of the last shot seen today. The shots before now stay as the program plans them.
+    const scOpts = () => {
+      if (now === null) return {};
+      const nowS = now * 60;
+      const row = (live?.runList || []).find(x => String(x?.PN ?? '').trim() === String(p.NM ?? '').trim());
+      const tm = row ? tod(row.TM) : null, age = live?.at ? (Date.now() - live.at) / 1000 : Infinity;
+      const countdown = tm !== null && age >= 0 && age < 600 ? { next: nowS - age + tm * 60, running: Number(row.VID) >= 0 } : null;
+      const seen = cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }) || [];
+      const lastSeen = seen.length ? Math.max(...seen.map(x => x.a * 60 + x.secs)) : null;
+      return { now: nowS, countdown, lastEnd: lastSeen };
+    };
+    const scDay = scSun ? simulate(planFromFarmnet(p, par, { cst: sc.cst, en: sc.en, isDrain: () => false, isWeather: () => false }), scSun, scOpts()) : null;
     if (scDay) {
       // its three periods behind the shots: P1 sunrise ± its shift → 12:00, P2 → sunset ± its shift, P3 → the next P1;
       // a period set to no irrigation is marked off (owner, 16 Dec 2026)
@@ -604,7 +627,8 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
         const a = x.at / 60;
         const s = el('div', 'ir-plan');
         s.style.left = pct(a); s.style.width = `max(3px, calc(${pct(a + on)} - ${pct(a)}))`;
-        s.title = `starts ${fmt(a)} · ${['morning', 'afternoon', 'night'][x.k] || ''} · ${Math.round(on * 60)} s`;
+        s.title = `${x.next ? 'next' : 'starts'} ${fmt(a)} · ${['morning', 'afternoon', 'night'][x.k] || ''} · ${Math.round(on * 60)} s`
+          + (x.next ? ` — counted from ${scDay.from >= 0 ? `the ${fmt(scDay.from / 60)} shot's end` : 'the last shot'}, as FarmNet counts` : '');
         tr.append(s); drawn++;
       });
       if (!drawn) tr.title = 'No irrigation today: every period is set to none';
@@ -671,9 +695,6 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     // (NFT cycle's came during the day)
     // only FarmNet's own log (owner, 16 Dec 2026: the platform's 2-min watch, 0304, depended on FarmNet's connection and
     // missed short shots; removed in 0305): exact to the second, late for a program that is on
-    const shares = (q, j) => vids[j].some(d => vids[i].includes(d));
-    const rivalsOn = programs.filter((q, j) => j !== i && ons[j] && shares(q, j)).map(q => String(q.NM ?? '').trim());
-    const sharers = programs.filter((q, j) => j === i || shares(q, j)).map(q => String(q.NM ?? '').trim());
     const shots = shot !== null ? cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }) : null;
     (shots || []).forEach(x => {
       const d = el('div', 'ir-done');
@@ -684,7 +705,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
       tr.append(d);
     });
     // (matched by name: the run records carry the program's name, not its number); a run across midnight is cut at it
-    records.filter(r => r.NM === p.NM && (String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today))).forEach(r => {
+    records.filter(r => r.NM === p.NM && !refused(r) && (String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today))).forEach(r => {
       const a = String(r.ST || '').startsWith(today) ? tod(r.ST) : 0;
       const b = String(r.ET || '').startsWith(today) ? tod(r.ET) : String(r.ET || '') > today ? 1440 : null;
       if (a === null) return;

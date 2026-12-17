@@ -2,7 +2,12 @@
 // static files and everything the browser needs is the project URL and the
 // public anon key, which is public by design: row-level security is the guard.
 
-export const URL_BASE = 'https://azfiajzhzewjcblbltmp.supabase.co';
+// The farm box (offline Naked Heart on the FarmNet PC, heart-box/, 17 Dec 2026): the box serves these same files with
+// one more script, /offline/box.js, which sets globalThis.HEART_BOX before this module runs. Then every call goes to the
+// box (its own copy of the reads, FarmNet through its farmnet handler) and the sign-in is a person's PIN. Online, at
+// heart.nkd.farm, HEART_BOX is never set and nothing here changes.
+export const BOX = globalThis.HEART_BOX && typeof globalThis.HEART_BOX.farm === 'string' ? globalThis.HEART_BOX : null;
+export const URL_BASE = BOX ? location.origin : 'https://azfiajzhzewjcblbltmp.supabase.co';
 export const ANON =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF6ZmlhanpoemV3amNibGJsdG1wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkyMDg5NzQsImV4cCI6MjEwNDc4NDk3NH0.0wakTe-gKANg4w6sfxyNfn8nhfgDGW2O7O60WvMI1mY';
 
@@ -104,6 +109,15 @@ export async function signIn(email, password) {
     method: 'POST', body: JSON.stringify({ email, password }),
   });
   save({ ...s, expires_at: Date.now() + (s.expires_in ?? 3600) * 1000 });
+  return session;
+}
+
+// On the farm box: a person's entrance-screen PIN (heart-box/src/auth.ts). The box's session has no refresh token: it
+// lasts until 12 h unused or the box restarts, then the box answers 401 and the PIN is asked again.
+export async function signInPin(pin) {
+  const s = await raw('/offline/signin', { method: 'POST', body: JSON.stringify({ pin }) });
+  save({ access_token: s.token, refresh_token: null, expires_at: Date.now() + 365 * 86400_000, box: true,
+         user: { id: s.person.user_id, email: null, user_metadata: { name: s.person.name } } });
   return session;
 }
 

@@ -218,7 +218,12 @@ export function dayOf(plan, sun) {
   return { anchor: ((a % DAY) + DAY) % DAY, periods, runs: periods.reduce((a, p) => a + p.runs, 0), order, on };
 }
 
-export function simulate(plan, sun) {
+// opts (the irrigation clock, 17 Dec 2026): now (seconds after midnight), countdown { next: seconds after today's midnight
+// of FarmNet's next shot (a reading's time + its TM), running: a shot under way (next = its end) } and lastEnd (the end of
+// the last shot seen today, a fallback). With now and one of those, the shots still to come are chained from what FarmNet
+// actually did, not from midnight: owner, 17 Dec 2026 — EBB New's P2 interval went 357 → 328 min at 15:36; the clock moved
+// the 13:10 shot to 12:41 and drew an 18:19 one, while FarmNet's countdown said 18:48 (in P3, no irrigation: none).
+export function simulate(plan, sun, opts = {}) {
   const d = dayOf(plan, sun); if (!d) return null;
   const on = num(plan.on) ?? d.on;
   if (!on || on <= 0) return { starts: [], perPeriod: [0, 0, 0], on: 0 };
@@ -245,8 +250,8 @@ export function simulate(plan, sun) {
     for (const q of d.periods) { let x = q.start; while (x <= s) x += DAY; if (best === null || x < best) best = x; }
     return best;
   };
-  const nextAfter = end => {
-    let from = end;
+  const nextAfter = (end, start = end) => {   // start: no shot before it (now, for a shot already missed)
+    let from = start;
     for (let g = 0; g < 8; g++) {
       const k = kOf(from), bound = nextBound(from), off = plan.periods[k]?.off;
       if (off !== null && off !== undefined) {
@@ -265,7 +270,25 @@ export function simulate(plan, sun) {
     starts.push({ at: t % DAY, k }); perPeriod[k]++;
     t = nextAfter(t + on);
   }
-  return { starts, perPeriod, on };
+  // from now on, FarmNet's own state: the last shot's end, from its countdown (the period's interval taken back off the next
+  // shot; a period with no irrigation has none to take back) or else the last shot seen; the shots before now stay planned
+  const now = num(opts.now), cd = opts.countdown;
+  let last = null;
+  if (now !== null && cd && num(cd.next) !== null) {
+    if (cd.running) last = cd.next;
+    else { const off = plan.periods[kOf(now)]?.off; if (off !== null && off !== undefined) last = cd.next - Math.max(60, off * 60); }
+  }
+  if (last === null && now !== null && num(opts.lastEnd) !== null) last = num(opts.lastEnd);
+  if (last === null) return { starts, perPeriod, on };
+  const kept = starts.filter(x => x.at < now);
+  const per = [0, 0, 0]; kept.forEach(x => per[x.k]++);
+  let u = nextAfter(last, Math.max(last, now));
+  guard = 0;
+  while (u !== null && u < stop && guard++ < 2000) {
+    kept.push({ at: u % DAY, k: kOf(u), next: true }); per[kOf(u)]++;
+    u = nextAfter(u + on);
+  }
+  return { starts: kept, perPeriod: per, on, from: last };
 }
 // cycles ⇄ off time in a period: n cycles in today's length of the period (FarmNet holds the off time only, so the count
 // moves a little as the days lengthen or shorten)

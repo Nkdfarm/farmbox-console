@@ -3,7 +3,7 @@
 // once instead of at the next minute — a task taken on a phone shows its lock here in about a second.
 // Nothing travels on the channel but that one word: what moved is read from the database as always, with each
 // person's own rights. No table is published; the minute's refresh stays underneath for a missed message.
-import { URL_BASE, ANON } from './api.js';
+import { URL_BASE, ANON, BOX } from './api.js';
 
 let ws = null, topic = null, beat = null, retry = null, ref = 0, onMoved = null, debounce = null, lastSaid = 0;
 // a refused or dropped join (review 16 Nov 2026): the socket stayed open on its heartbeat with no channel joined, and
@@ -49,6 +49,7 @@ function again() {
 // the channel of a site (its home unit's id), whatever page is open: app.js opens it at every page, so that a change
 // made anywhere is said to the others — and on the right site after a switch of FarmBox. No site: closed.
 export function liveOpen(siteId) {
+  if (BOX) return;   // the farm box has no live channel: its pages re-read on their own timers
   const t = siteId ? 'realtime:fb-live-' + siteId : null;
   if (t === topic && (ws || !t)) return;
   close(); topic = t; open();

@@ -225,7 +225,7 @@ export function deletedList(ctx, c, presentPrograms, presentRecipes) {
 const valOf = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
 const minsOf = s => { const n = Number(s) || 0; return n >= 60 ? `${Math.round(n / 6) / 10} min` : `${n} s`; };
 
-export function programControls(ctx, c, p, par, { manual, running, after, sunEn = null }) {
+export function programControls(ctx, c, p, par, { manual, running, after, sunEn = null, sunErr = false }) {
   const box = el('div', 'ir-ctl');
   box.onclick = e => e.stopPropagation();          // the row opens the program; these do not
   box.onkeydown = e => e.stopPropagation();
@@ -233,9 +233,13 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
   const en = par && typeof par.EN === 'object' ? par.EN : null;
   const nValves = par && Array.isArray(par.SRC) ? par.SRC.reduce((a, s) => a + (Array.isArray(s?.VAL) ? s.VAL.length : 0), 0) : 0;
   const isRunning = running.has(name);             // a valve of it open now (not a cycle program between shots)
-  const sun = !!par && W.isSunCycle(par);           // its on/off is per period (DIY): switched as its panel's Save does
+  // its on/off per period (DIY): switched as its sun-cycle panel's Save does. A sun-cycle program whose on/off is no DIY
+  // (its periods read, not linked: "NFT new", 17 Dec 2026) has one on/off, switched as any other program's — as the
+  // clock's onOf reads it; it was greyed "could not be read". Only periods that could not be read leave it unknown.
+  const sun = !!par && W.isSunCycle(par) && W.linked(sunEn);
+  const unread = !!par && W.isSunCycle(par) && !sun && (sunErr || !sunEn);
   // on: a sun-cycle program when any of its periods is on (its on/off periods as the page read them), else its one value
-  const on = !par ? null : sun ? (W.linked(sunEn) ? W.enNowOf(par, sunEn).some(Boolean) : null) : num(valOf(par.EN)) !== 0;
+  const on = !par || unread ? null : sun ? W.enNowOf(par, sunEn).some(Boolean) : num(valOf(par.EN)) !== 0;
 
   // the switch
   const sw = tagCmd(el('button', 'switch'), 'program_set', p.ID); sw.type = 'button';

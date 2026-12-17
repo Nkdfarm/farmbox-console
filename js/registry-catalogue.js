@@ -101,6 +101,7 @@ const RECIPE_CHANGES = { type: 'object', required: true, label: 'What changes', 
     FC: { type: 'int', required: true, text: true, label: 'the channel, FC of formula_param' },
     FR: { type: 'number', required: true, min: 0, max: 100, unit: '%', label: 'its ratio' },
   } } },
+  water: { type: 'int', min: -1, label: 'the raw-water tank, an ID of formula_param SRC (-1 none)' },
 } };
 const NEW_NAME = label => ({ type: 'object', required: true, label, fields: { name: fnName(true) } });
 // diy_edit's diy (fnlink.ts diyBody): the periods, and the influences as diy_get answers them
@@ -188,7 +189,7 @@ const FARMNET = [
     preview: () => 'Put the DIY periods of a program setting back as they were', anchor: keyed('diy_restore', a => a.snapshot) },
   { name: 'formula_set', family: 'water', label: 'Change a recipe', pages: IRR, revert: 'A', stageable: true,
     args: { id: centre, proId: recId, changes: RECIPE_CHANGES },
-    hint: 'Read farmnet_programs (formula_param for its channels) first; send only what changes. EC and pH stay inside the ranges of the crops on the valves the recipe waters (valve_crops, crop_ranges); a channel\'s ratio by its FC.',
+    hint: 'Read farmnet_programs (formula_param for its channels) first; send only what changes. EC and pH stay inside the ranges of the crops on the valves the recipe waters (valve_crops, crop_ranges); a channel\'s ratio by its FC (a channel of the recipe\'s mixer it lacks is added); water: the raw-water tank.',
     preview: a => `Change recipe ${a.proId}: ${Object.keys(a.changes || {}).join(', ') || 'nothing'}`,
     anchor: keyed('formula_set', a => a.proId) },
   { name: 'formula_add', family: 'water', label: 'Add a recipe', pages: IRR, revert: 'A', stageable: true,

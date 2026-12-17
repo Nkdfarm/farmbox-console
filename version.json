@@ -1,5 +1,5 @@
 {
-  "version": "0.39.19",
+  "version": "0.39.20",
   "released": "2026-12-17",
-  "note": "Recipes: add channels C and D, choose the raw-water tank"
+  "note": "Recipes: the raw-water tank choice is sent"
 }

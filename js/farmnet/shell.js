@@ -82,6 +82,9 @@ let autoRead = false;
 // (resumeFarmnet). Commands (send) and the platform's own hello are never held back.
 const PAUSE_AFTER = 3, PAUSE_MS = 60000;
 let misses = 0, pausedUntil = 0, probing = false;
+// which way the last answer came (the function's `via`, 17 Dec 2026): 'farm' (FarmNet's local server at the farm) or
+// 'cloud'; null while the farm has no local route set up — then the chip says nothing about it
+let lastVia = null;
 export const farmnetPaused = () => misses >= PAUSE_AFTER;
 // by hand: every read of the page goes to FarmNet again (if it is still quiet, that one wait, then the pause again)
 export const resumeFarmnet = () => { misses = 0; pausedUntil = 0; probing = false; };
@@ -93,8 +96,9 @@ function fnRead(body) {
     probing = probe = true;
   }
   const done = () => { if (probe) probing = false; };
-  return fn(FN, body, { quiet: true }).then(r => { done(); misses = 0; pausedUntil = 0; return r; }, e => {
+  return fn(FN, body, { quiet: true }).then(r => { done(); misses = 0; pausedUntil = 0; lastVia = r?.via ?? null; return r; }, e => {
     done();
+    if (unreached(e)) lastVia = null;
     if (unreached(e) && ++misses >= PAUSE_AFTER) pausedUntil = Date.now() + PAUSE_MS;
     throw e;
   });
@@ -239,7 +243,12 @@ function paintAge(mount) {
   const at = Number(mount.dataset.fnAt) || 0, down = mount.dataset.fnDown === '1', keptCopy = mount.dataset.fnKept === '1';
   const [readAt, chip] = box._parts;
   if (!at) { readAt.textContent = 'FarmNet'; chip.hidden = true; return; }
-  readAt.textContent = 'FarmNet ' + farmLocal(new Date(at).toISOString()).slice(11, 16);
+  // a small sign of the way it came (owner, 17 Dec 2026): the farm (local server) or the cloud; none for a kept copy
+  const via = lastVia && !keptCopy ? lastVia : null;
+  const sign = via ? icon(via === 'farm' ? 'farm' : 'cloud') : null;
+  if (sign) sign.classList.add('fn-via', 'is-' + via);
+  readAt.replaceChildren(...(sign ? [sign] : []), 'FarmNet ' + farmLocal(new Date(at).toISOString()).slice(11, 16));
+  readAt.title = lastVia === 'farm' ? 'Read through FarmNet\'s local server at the farm' : lastVia === 'cloud' ? 'Read through FarmNet\'s cloud server (the farm did not answer)' : '';
   const age = Date.now() - at;
   chip.hidden = !(down || age > AGE_WARN);
   chip.classList.toggle('is-down', down);

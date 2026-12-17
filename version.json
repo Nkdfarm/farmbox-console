@@ -1,5 +1,5 @@
 {
-  "version": "0.39.12",
+  "version": "0.39.13",
   "released": "2026-12-17",
-  "note": "FarmNet pages no longer hang when FarmNet is down"
+  "note": "FarmNet through the farm, with the cloud as backup"
 }

@@ -175,6 +175,18 @@ export function enNowOf(par, en) {
   three.forEach(t => { const k = PERIOD_OF_TP[Number(t?.tp)]; if (k !== undefined) out[k] = num(t.bv) !== 0 && num(t.bv) !== null; });
   return out;
 }
+// is a program on? One rule for the Irrigation page's clock row and ✕ and for Farm view's irrigation boxes (heart-test
+// 18 Dec 2026; Farm view since 18 Dec 2026, it went by FarmNet's next start, which a sun-cycle program has none of): a
+// sun cycle by its on/off periods when they are DIY, else by its one EN; only a sun cycle whose periods could not be read
+// counts as "on" (unknown, never deleted by a guess). sun: { en, e } as diy_get answered the program's EN (srsOf(par).en)
+export const programOn = (par, sun) => {
+  if (!par) return true;
+  if (isSunCycle(par)) {
+    if (!sun || sun.e) return true;
+    return linked(sun.en) ? enNowOf(par, sun.en).some(Boolean) : Number(diyV(par.EN)) !== 0;
+  }
+  return Number(diyV(par.EN)) !== 0;
+};
 export const isOnNow = plan => (plan.enNow || []).some(Boolean);
 export const isAllOnNow = plan => (plan.enNow || []).length === 3 && plan.enNow.every(Boolean);
 

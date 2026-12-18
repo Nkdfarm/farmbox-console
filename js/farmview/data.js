@@ -5,6 +5,7 @@ import { ask, soft, sourcesOf, centres, num } from '../farmnet/shell.js';
 import { PLANS, planOf, realOf, valueOf } from '../farmnet/overview.js';
 import { tankReading, uvOf } from '../farmnet/irrigation.js';
 import { readInf } from '../farmnet/recipes.js';
+import { isSunCycle, srsOf, diyOf, programOn } from '../farmnet/windows-plan.js';
 
 const pick = (dev, n) => { const d = (dev.dataList || []).find(x => x.N === n); return d ? { v: num(d.V), u: d.U || '' } : null; };
 
@@ -48,6 +49,17 @@ export async function fnRead(unit) {
     Promise.all(list.map(c => soft(ask(unit, 'irrigation_programs', { id: c.id })))),
   ]);
   const clean = x => { const t = String(x ?? '').trim(); return t && t !== 'None' ? t : null; };
+  const nextOf = row => (row ? clean(String(row.NX ?? '').replace(/^-+$/, '')) : null);
+  // a program with no next start may still be on: a sun-cycle program has none (owner, 18 Dec 2026: "why the programs for
+  // bay1 to 5 are not assigned" — EBB, NFT new and the pepper program are sun cycles). For those only, the program in full
+  // and, for a sun cycle, its on/off DIY, judged by the Irrigation page's own rule (programOn)
+  const onByPar = await Promise.all(list.map((c, i) => Promise.all((Array.isArray(pl[i].v) ? pl[i].v : []).filter(row => !nextOf(row)).map(async row => {
+    const par = await soft(ask(unit, 'program_param', { id: c.id, proId: row.ID }));
+    if (!par.v) return [row.ID, null];
+    if (!isSunCycle(par.v)) return [row.ID, programOn(par.v)];
+    const en = await soft(ask(unit, 'diy_get', { id: c.id, type: 0, proId: row.ID, SR: srsOf(par.v).en }).then(diyOf));
+    return [row.ID, programOn(par.v, { en: en.v, e: en.e })];
+  })).then(pairs => new Map(pairs))));
   const recipes = list.flatMap((c, i) => (Array.isArray(fs[i].v) ? fs[i].v : []).map(r => {
     const inf = readInf(r.INF);
     return { name: clean(r.NM), ec: inf.ec ?? null, ph: inf.ph ?? null, centre: c.name };
@@ -64,8 +76,10 @@ export async function fnRead(unit) {
     const fromDay = src.some(x => /day\s*tank/i.test(clean(x.SNM) || '')
       || (!clean(x.FNM) && (x.VALVE || x.VAL || []).some(v => /group\s*$/i.test(clean(v.NM) || ''))));
     const row = Array.isArray(pl[i].v) ? pl[i].v.find(x => x.ID === p.ID) : null;
-    const next = row ? clean(String(row.NX ?? '').replace(/^-+$/, '')) : null;
-    return { id: p.ID, name: clean(p.NM), centre: c.name, fromDay, next, active: row ? !!next : null,   // null: not known
+    const next = nextOf(row);
+    // active: a next start, else on by its own settings (null: not known — the box then counts it as active)
+    const active = !row ? null : next ? true : onByPar[i].get(row.ID) ?? null;
+    return { id: p.ID, name: clean(p.NM), centre: c.name, fromDay, next, active,
       recipe: src.map(x => clean(x.FNM)).find(Boolean) || (fromDay ? dayRecipe?.name : null) || null,
       valves: src.flatMap(x => (x.VALVE || x.VAL || []).map(v => clean(v.NM)).filter(Boolean)) };
   }));

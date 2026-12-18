@@ -23,7 +23,7 @@ import { centreButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, chanLabel, EC_SCALE, PH_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
-import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, dayOf, linked, enNowOf } from './windows-plan.js';
+import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, dayOf, linked, enNowOf, programOn } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { valvesSection, rangesSection } from './valves.js';
 import { logCard } from './sensors.js';
@@ -274,17 +274,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
   }, { commands: true, quiet });
 }
 
-// is a program on? One rule for the clock row and the ✕ (heart-test 18 Dec 2026, they used to differ for a sun-cycle program
-// whose on/off is not DIY): a sun cycle by its on/off periods when they are DIY, else by its one EN; only a sun cycle whose
-// periods could not be read counts as "on" (unknown, never deleted by a guess)
-const programOn = (par, sun) => {
-  if (!par) return true;
-  if (isSunCycle(par)) {
-    if (!sun || sun.e) return true;
-    return linked(sun.en) ? enNowOf(par, sun.en).some(Boolean) : Number(diyV(par.EN)) !== 0;
-  }
-  return Number(diyV(par.EN)) !== 0;
-};
+// is a program on? programOn (windows-plan.js): one rule for the clock row, the ✕ and Farm view's irrigation boxes
 const mins = s => { const n = num(s); return n === null ? '' : n >= 60 ? `${Math.round(n / 6) / 10} min` : `${n} s`; };
 
 // ═══ The water's way ════════════════════════════════════════════════════════

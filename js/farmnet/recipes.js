@@ -7,7 +7,7 @@
 // for its channels; owner, 20 Nov 2026: "the possibility to create a new program and recipe"). And Delete… (formula_remove)
 // — refused while a program uses the recipe; the function checks every irrigation and mixing program and the mixers
 // on FarmNet again before deleting.
-import { el, drawer, field, toast, busy, confirmDrawer, loading } from '../ui.js';
+import { el, drawer, field, toast, busy, confirmDrawer, loading, fmtNum } from '../ui.js';
 import { askNow, bad, num } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { copyThing, historyOf } from './irrigation-actions.js';
@@ -68,7 +68,7 @@ export function recipeCard(r, colourOf, usedBy, inMixer, onOpen) {
   head.append(el('span', 'ir-dot'), el('b', null, r.NM || `Recipe ${r.ID}`));
   if (inMixer) head.append(el('span', 'pill ok', 'In the mixer now'));
   const nums = el('div', 'ir-recipe-nums');
-  const big = (v, u, l) => { const b = el('div', 'ir-big'); b.append(el('span', 'ir-big-v', v === null ? '—' : v.toFixed(2)), el('span', 'ir-big-u', u), el('span', 'ir-big-l', l)); return b; };
+  const big = (v, u, l) => { const b = el('div', 'ir-big'); b.append(el('span', 'ir-big-v', v === null ? '—' : fmtNum(v, 2)), el('span', 'ir-big-u', u), el('span', 'ir-big-l', l)); return b; };
   nums.append(big(info.ec, 'mS/cm', 'EC target'), big(info.ph, '', 'pH target'));
   const chans = el('div', 'ir-chans');
   info.channels.forEach(n => chans.append(el('span', chanClass(n), n)));
@@ -94,13 +94,13 @@ const tankName = (list, id) => (list || []).find(t => Number(t.ID) === Number(id
 
 // a new recipe: its name and, if known, its EC and pH; FarmNet makes it from its defaults and it opens in full
 export function newRecipe(ctx, c, recipes, redraw) {
-  const d = drawer('New recipe', `${c.name} · FarmNet makes it from its defaults; its channels are set next`);
+  const d = drawer('Add a recipe', `${c.name} · FarmNet makes it from its defaults; its channels are set next`);
   const name = el('input', 'input'); name.maxLength = 40; name.placeholder = 'e.g. Lettuce winter';
   const ec = el('input', 'input'); ec.type = 'number'; ec.step = '0.01'; ec.min = '0'; ec.max = '10'; ec.placeholder = 'FarmNet\'s default';
   const ph = el('input', 'input'); ph.type = 'number'; ph.step = '0.01'; ph.min = '3'; ph.max = '9'; ph.placeholder = 'FarmNet\'s default';
   d.body.append(field('Name', name), field('EC target (mS/cm)', ec), field('pH target', ph),
     el('div', 'hint', 'No program uses it until you choose it for a program\'s water source.'));
-  const go = tagCmd(el('button', 'btn btn-primary', 'Make it'), 'formula_add');
+  const go = tagCmd(el('button', 'btn btn-primary', 'Add it'), 'formula_add');
   go.onclick = async () => {
     const n = name.value.trim();
     if (!n) { toast('Give it a name', 'bad'); name.focus(); return; }
@@ -114,7 +114,7 @@ export function newRecipe(ctx, c, recipes, redraw) {
     catch (e) {
       // FarmNet may have made it all the same: no second one from here
       d.body.append(el('div', 'note bad', `${e.message}. FarmNet may have made the recipe all the same: look for it on the page before making another.`));
-      busy(go, false, 'Make it'); go.disabled = true; redraw(); return;
+      busy(go, false, 'Add it'); go.disabled = true; redraw(); return;
     }
     d.close();
     toast(`Recipe "${n}" made on FarmNet`, 'ok');
@@ -176,7 +176,7 @@ export async function openRecipe(ctx, c, r, usedBy, after) {
       box.append(row, g);
       inputs.push({ label, kind, from: v, unit: p.U || scale.unit, lo, hi, read: () => (i.value.trim() === '' || i.value === s0 ? v : Number(i.value)) });   // emptied or left alone = unchanged
     } else {
-      const b = el('div', 'ir-big'); b.append(el('span', 'ir-big-v', v === null ? '—' : Number(v).toFixed(dec)), el('span', 'ir-big-u', p?.U || scale.unit));
+      const b = el('div', 'ir-big'); b.append(el('span', 'ir-big-v', v === null ? '—' : fmtNum(v, dec)), el('span', 'ir-big-u', p?.U || scale.unit));
       box.append(b, gauge(scale, v));
       if (ctx.may && p?.EEN === false) box.append(el('div', 'hint', 'FarmNet does not let this value be changed.'));
     }

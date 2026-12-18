@@ -35,7 +35,7 @@
 // The system proposes, a person validates: nothing the AI read is saved until somebody presses Validate.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
-import { el, drawer, toast, loading, confirmDrawer } from './ui.js';
+import { el, drawer, toast, loading, confirmDrawer, busy } from './ui.js';
 import { KIND, SPRAY } from './kinds.js';
 import { errText } from './product/fields.js';
 import { openEditor } from './product/editor.js';
@@ -100,8 +100,9 @@ export function openProduct(farm, p, label, opts = {}) {
       off.title = 'A product of our own: it leaves the list, its history and stock movements stay.';
       off.onclick = async () => {
         if (!await confirmDrawer('Remove this product?', `${ctx.det.product.name} leaves Products for your unit and its sister units. Its history and its stock movements stay.`, 'Remove', true)) return;
+        busy(off, true, 'Removing…');
         try { await rpc('archive_own_product', { p_farm: farm.id, p_product: p.id }); ctx.changed = true; toast('Taken off the list', 'ok'); d.close(); }
-        catch (e) { toast(errText(e), 'bad'); }
+        catch (e) { busy(off, false); toast(errText(e), 'bad'); }
       };
       d.footer.append(off);
     }

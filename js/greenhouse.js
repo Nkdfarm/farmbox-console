@@ -30,7 +30,7 @@
 // scouting.js owns the page: it asks this kit for the panel and for the pills of a day's line (a press on one shows
 // that day up here). Everything is read beside the page, so a database without 0224 still shows the report.
 import { rpc, fn, api, cachedRpc, URL_BASE } from './api.js';
-import { el, toast, busy, drawer, field, confirmDrawer, avatar, g1Face, parseNoon as at, ymd, shortDay, farmTime, farmWhen, farmToday, emptyState, readNote } from './ui.js';
+import { el, toast, busy, drawer, field, confirmDrawer, avatar, g1Face, parseNoon as at, ymd, shortDay, farmTime, farmWhen, farmToday, emptyState, readNote, fmtLocalDay } from './ui.js';
 
 const STATUS = { ok: ['ok', 'OK'], watch: ['warn', 'Watch'], act: ['bad', 'Act now'] };
 // the zones' own words for a trend (scouting.js, TREND_AI): down is fewer pests
@@ -40,7 +40,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const clean = e => String(e?.message || e).replace(/^\d+ /, '').slice(0, 200);
 // a day is a 'YYYY-MM-DD' string everywhere here; noon keeps it the same day in every time zone
 const shift = (day, n) => { const d = at(day); d.setDate(d.getDate() + n); return ymd(d); };
-const longDay = day => at(day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const longDay = day => fmtLocalDay(at(day), { weekday: 'long', month: 'long' });
 const LONG = 700;   // a note longer than this is shown by its first lines
 // the report's colours (0.7.239, owner: "use some color code in the ai report according with the severity and urgency"):
 // a point by how bad it is, an action by how soon, a thing still open by how long it has waited
@@ -243,7 +243,7 @@ export function greenhouseKit({ farm, today, scouted, relist, openRef, bottom })
       }
     }
     else if (n.ai_status === 'queued') row.append(el('div', 'hint', 'A voice note — being written down…'));
-    else if (n.ai_status === 'no_key') row.append(el('div', 'hint', 'A voice note — not written down: no Groq key in Settings › Integrations.'));
+    else if (n.ai_status === 'no_key') row.append(el('div', 'hint', 'A voice note — not written down: no Groq key in Farm setup › Settings › Integrations.'));
     else if (n.audio?.length) row.append(el('div', 'hint', 'A voice note — not written down' + (n.ai_error ? ': ' + n.ai_error : '.')));
 
     (n.audio || []).forEach((m, i) => {
@@ -273,8 +273,9 @@ export function greenhouseKit({ farm, today, scouted, relist, openRef, bottom })
       const rm = el('button', 'linkish', 'Remove');
       rm.onclick = async () => {
         if (!await confirmDrawer('Remove this note?', `${first(n.author)}, ${farmWhen(n.at)} — it leaves the report. It is not erased: the database keeps it.`, 'Remove', true)) return;
+        busy(rm, true, 'Removing…');
         try { await rpc('remove_scout_note', { p_id: n.id }); toast('Removed', 'ok'); done?.(); await after(day); }
-        catch (e) { toast(clean(e), 'bad'); }
+        catch (e) { busy(rm, false, 'Remove'); toast(clean(e), 'bad'); }
       };
       tools.append(fix, rm);
     }
@@ -350,7 +351,7 @@ export function greenhouseKit({ farm, today, scouted, relist, openRef, bottom })
     const prev = el('button', 'pd-ghp-step', '‹'); prev.type = 'button'; prev.title = 'The month before'; prev.onclick = e => { e.stopPropagation(); move(-1); };
     const next = el('button', 'pd-ghp-step', '›'); next.type = 'button'; next.title = 'The month after'; next.onclick = e => { e.stopPropagation(); move(1); };
     next.disabled = calMonth >= t.slice(0, 7);
-    head.append(prev, el('b', null, new Date(y, m - 1, 1, 12).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })), next);
+    head.append(prev, el('b', null, fmtLocalDay(new Date(y, m - 1, 1, 12), { day: undefined, month: 'long', year: 'numeric' })), next);
     const grid = el('div', 'pd-ghp-cal-grid');
     ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach(w => grid.append(el('span', 'wd', w)));
     const lead = (new Date(y, m - 1, 1, 12).getDay() + 6) % 7, n = new Date(y, m, 0, 12).getDate();
@@ -438,7 +439,7 @@ export function greenhouseKit({ farm, today, scouted, relist, openRef, bottom })
 
     if (!lite) {
       box.append(!d && failed.has(k) ? failLine(k) : el('div', 'hint', !d ? (known ? 'Reading…' : 'Reading the report…') : d.ai_ready === false
-        ? 'No report: paste an Anthropic API key in Settings › Integrations first.'
+        ? 'No report: paste an Anthropic API key in Farm setup › Settings › Integrations first.'
         : `No report for ${k === now() ? 'today' : shortDay(k)} yet. It is written by itself once the day's scouting is complete, where the automatic AI scan is on — or on a press. It reads every zone, the notes and the days before. It proposes; you decide.`));
       return box;
     }
@@ -636,7 +637,7 @@ export function greenhouseKit({ farm, today, scouted, relist, openRef, bottom })
       if (st === 'queued' || st === 'claimed') {
         line.textContent = 'The AI is writing these as one text…';
         look(k);
-      } else if (st === 'no_key') line.textContent = 'Not written as one text: no Groq key in Settings › Integrations.';
+      } else if (st === 'no_key') line.textContent = 'Not written as one text: no Groq key in Farm setup › Settings › Integrations.';
       else {
         line.append(st === 'failed' ? `Not written as one text${dg?.error ? ' — ' + dg.error : ''}. ` : 'Not written as one text yet. ');
         if (d.may_write) {

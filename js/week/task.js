@@ -1,5 +1,5 @@
 // the task drawer and the hub drawer
-import { drawer, el, subFamilyTag, sowingLine, busy, toast, confirmDrawer, field, input, selectBox, once, farmWhen } from '../ui.js';
+import { drawer, el, subFamilyTag, sowingLine, busy, toast, confirmDrawer, field, input, selectBox, once, farmWhen, fmtKg } from '../ui.js';
 import { rpc } from '../api.js';
 import { weeks, mondayOf, longDate, hhmm, hrs, PRIO, reasonText, stateMark, S } from './state.js';
 import { SLOT_WORD, slotOf, unitOf, bandOf, timeOf, heldBy, unitMark, timeWord, SLOTS, openIds } from './data.js';
@@ -49,7 +49,7 @@ export function openTask(t) {
     : t.status === 'skipped' ? 'Cancelled · ' + reasonText(t.skip_reason) + (t.skip_note ? ' — ' + t.skip_note : '') + (t.closed_by ? ' · ' + t.closed_by : '')
     : 'Planned · ' + t.status.replace('_', ' '));
   fact('Who', t.workers.length ? t.workers.map(w => w.name).join(', ') : 'nobody yet');
-  if (t.harvest_kg != null) fact('Harvested', `${Number(t.harvest_kg)} kg`);
+  if (t.harvest_kg != null) fact('Harvested', fmtKg(Number(t.harvest_kg)));
   if (t.hand) fact('Added by hand', repeatsWord(t.hand));
   d.body.append(facts);
   const pos = positionsLine(t);

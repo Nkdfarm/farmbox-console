@@ -3,7 +3,7 @@
 // modules (wind rose and force, outside T · RH · VPD, the forecast), then one box per zone — NFT E&F (Bays 1–4), Vine
 // crops (Bays 5–7), Strawberries (Bay 8) — each in four rows of one fixed height across the board: roof and shade,
 // air, devices, irrigation. Everything is read from the FarmNet state of the page (fv.onFn): nothing new is asked.
-import { el, pref } from '../ui.js';
+import { el, pref, fmtNum } from '../ui.js';
 import { weatherTile } from '../weather.js';
 import { BAY_W } from '../site/fb1.js';
 import { hit, openDevice, openWind } from './device.js';   // the device and wind windows (read only; 12 Dec 2026)
@@ -27,7 +27,7 @@ const worst = list => list.includes('bad') ? 'bad' : list.includes('watch') ? 'w
 // vapour pressure deficit, kPa, from air °C and RH %
 const vpdOf = (t, rh) => t == null || rh == null ? null : 0.6108 * Math.exp(17.27 * t / (t + 237.3)) * (1 - rh / 100);
 
-const fmt = (x, dp = 0) => x == null ? '—' : Number(x).toFixed(dp);
+const fmt = (x, dp = 0) => fmtNum(x, dp);
 const pct = x => x == null ? '—' : Math.round(x) + ' %';
 
 // wind force: FarmNet's source unit → m/s, then to the unit shown
@@ -72,7 +72,7 @@ function windRose(north, from, speed, unit, hasSource) {
   }
   const box = el('div', 'fvc-rose');
   const what = from == null ? (hasSource ? 'Wind direction: no reading' : 'Wind direction: not in FarmNet')
-    : `Wind from ${pointOf(from)} · ${Math.round(from)}°${speed != null ? ` · ${Number(speed).toFixed(1)} ${unit}` : ''}`;
+    : `Wind from ${pointOf(from)} · ${Math.round(from)}°${speed != null ? ` · ${fmtNum(speed, 1)} ${unit}` : ''}`;
   svg.append(svgTitle(`${what}. Turned like the plan: north to the right, south to the left (read off the site drawing).`));
   box.append(svg);
   return [box, el('div', 'fvc-rose-cap', what)];   // the caption goes beside the rose, with the wind force
@@ -233,14 +233,14 @@ function irrigationCell(g, state, v) {
   else if (idle.length) prog = 'no active program';
   // the recipe's EC and pH set points (owner, 9 Dec 2026), from FarmNet's recipe list
   const r = rec ? (state.recipes || []).find(x => x.name === rec) : null;
-  const one = n => n == null ? '—' : Number(n).toFixed(Math.max(1, (String(n).split('.')[1] || '').length));   // 6 → 6.0
-  const sets = r && (r.ec != null || r.ph != null) ? `EC ${one(r.ec)} · pH ${one(r.ph)}` : rec ? 'EC · pH not set' : '';
+  const one = n => n == null ? '—' : fmtNum(n, Math.max(1, (String(n).split('.')[1] || '').length));   // 6 → 6.0
+  const sets = r && (r.ec != null || r.ph != null) ? `EC ${one(r.ec)} mS/cm · pH ${one(r.ph)}` : rec ? 'EC · pH not set' : '';
   const info = el('div', 'fvc-irr-info');
   info.append(el('span', 'fvc-irr-prog', prog || (state.programs.length || state.runs.length ? 'no program' : '—')), el('span', 'fvc-irr-rec', rec || ''),
     el('span', 'fvc-irr-set', sets));
   c.append(icon.drop(), el('span', 'fvc-badge', allNone ? '—' : on ? 'ON' : 'OFF'), info);
   c.title = [`${bayLabel(g.bays)} · valves: ${names.join(', ') || 'none in FarmNet'}`,
-    ...(r ? [`set points: EC ${r.ec ?? '—'} mS · pH ${r.ph ?? '—'}`] : []),
+    ...(r ? [`set points: EC ${r.ec ?? '—'} mS/cm · pH ${r.ph ?? '—'}`] : []),
     ...progs.map(p => `${p.name || p.id} (${(p.valves || []).join(', ')}): ${p.recipe || 'no recipe'}${p.fromDay ? ', water from the Day Tank' : ''}${p.next ? ', next ' + p.next : ''}`),
     ...idle.map(p => `${p.name || p.id}: not active`),
     ...mine.map(r => `running: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`),
@@ -301,7 +301,7 @@ export function drawClimate(slot, fv) {
     const ms = raw == null ? null : toMs(raw, speedRow[1].unit);
     const [rose, cap] = windRose(fv.site.north ?? 0, state.plan?.windDir ? v(state.plan.windDir) : null, null, '', !!state.plan?.windDir);
     const force = el('div', 'fvc-wind');
-    force.append(el('span', 'fvc-wind-val', ms == null ? '—' : (ms * k).toFixed(unitKey === 'ms' ? 1 : 0)), el('span', 'fvc-wind-unit', uLab));
+    force.append(el('span', 'fvc-wind-val', ms == null ? '—' : fmtNum(ms * k, unitKey === 'ms' ? 1 : 0)), el('span', 'fvc-wind-unit', uLab));
     force.title = 'Wind force (display unit only)';
     const sw = el('div', 'fvc-unitsw');
     Object.entries(WIND).forEach(([key, [lab]]) => {

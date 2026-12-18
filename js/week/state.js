@@ -1,5 +1,5 @@
 // the week board's shared state, constants and small helpers
-import { pref, ymd, el, mondayOf as mondayOfDate, parseYmd, addDays, farmToday } from '../ui.js';
+import { pref, ymd, el, mondayOf as mondayOfDate, parseYmd, addDays, farmToday, fmtDate, fmtNum } from '../ui.js';
 import { openIds, isOpenTask } from './data.js';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -40,10 +40,10 @@ export const shift = (s, days) => ymd(addDays(parseYmd(s), days));
 export const firstOfMonth = s => s.slice(0, 8) + '01';
 export const shiftMonth = (s, n) => { const d = parseYmd(s); return ymd(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
 export const today = () => farmToday();                // the farm's day, not the browser's
-export const hrs = m => (Math.round((Number(m) / 60) * 10) / 10).toFixed(1);
+export const hrs = m => fmtNum(Math.round((Number(m) / 60) * 10) / 10, 1);
 export const hhmm = t => (t || '').slice(0, 5);
-export const longDate = s => parseYmd(s).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
-export const shortDay = s => parseYmd(s).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+export const longDate = s => fmtDate(s, { weekday: 'long' });
+export const shortDay = s => fmtDate(s, { weekday: 'short' });
 // the page's shared state: one object, so every part reads and writes the same values
 export const S = {
   farm: null,

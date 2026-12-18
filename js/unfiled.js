@@ -13,7 +13,7 @@
 // Since 0.7.224 (0218) a file can also be deleted for good — from storage, after a confirmation.
 // ═════════════════════════════════════════════════════════════════════════
 import { rpc, api, URL_BASE } from './api.js';
-import { el, toast, busy, drawer, confirmDrawer, farmToday, shortDay, farmTime, farmDayOf, emptyState } from './ui.js';
+import { el, toast, busy, drawer, confirmDrawer, farmToday, shortDay, farmTime, farmDayOf, emptyState, loading } from './ui.js';
 
 const errText = e => String(e?.message || e).replace(/^\d+ /, '');
 const STATUS = { done: 'done', skipped: 'cancelled', cancelled: 'cancelled', in_progress: 'in progress', assigned: 'open', planned: 'open', generated: 'open' };
@@ -85,7 +85,7 @@ function openUnfiled(farm, onChange) {
   const done = () => onChange?.();
 
   const paintList = async () => {
-    d.body.textContent = ''; d.body.append(el('div', 'hint', 'Reading…'));
+    d.body.textContent = ''; d.body.append(loading('Reading…'));
     let r;
     try { r = await rpc('unfiled_photos', { p_farm: farm.id, p_days: 14, p_discarded: showDiscarded }); }
     catch (e) { d.body.textContent = ''; d.body.append(el('div', 'note bad', errText(e))); return; }
@@ -95,7 +95,7 @@ function openUnfiled(farm, onChange) {
 
     d.body.append(el('div', 'hint',
       'A photo is uploaded when it is taken; its place in a report comes with the report. When the report never came, the photo waits here. ' +
-      'Filing puts it in the report of the day and zone you choose. Discarding only takes it off this list; Delete removes the file for good.'));
+      'Filing puts it in the report of the day and zone you choose. Removing only takes it off this list; Delete removes the file for good.'));
     if (!r.may_file) d.body.append(el('div', 'hint', 'A manager or the agronomist files or discards a photo.'));
 
     const live = files.filter(f => !f.discarded);
@@ -165,7 +165,7 @@ function openUnfiled(farm, onChange) {
         ? `From: ${f.task}${f.area ? ' · ' + f.area : ''}${f.task_day ? ' · ' + shortDay(f.task_day) : ''} (${STATUS[f.task_status] || f.task_status})`
         : 'Its task is no longer on the plan'));
       if (f.waiting && !f.discarded) txt.append(el('div', 'hint uf-wait', 'That task is still open: if somebody is scouting now, the report will bring this photo by itself.'));
-      if (f.discarded) txt.append(el('div', 'hint', 'Discarded'));
+      if (f.discarded) txt.append(el('div', 'hint', 'Removed'));
       const acts = el('div', 'uf-acts');
       if (r.may_file && !f.discarded) {
         if (f.kind === 'scout') {
@@ -208,12 +208,12 @@ function openUnfiled(farm, onChange) {
           };
           acts.append(tp, go);
         } else acts.append(el('span', 'hint', 'No trap to file it to: photograph the trap again.'));
-        const no = el('button', 'btn btn-sm', 'Discard');
+        const no = el('button', 'btn btn-sm', 'Remove');
         no.title = 'Off this list; the file stays in storage';
         no.onclick = async () => {
           busy(no, true, '…');
           try { await rpc('discard_photo_file', { p_farm: farm.id, p_path: f.path }); done(); await paintList(); }
-          catch (e) { busy(no, false, 'Discard'); toast(errText(e), 'bad'); }
+          catch (e) { busy(no, false, 'Remove'); toast(errText(e), 'bad'); }
         };
         acts.append(no);
       } else if (r.may_file && f.discarded) {
@@ -277,7 +277,7 @@ function openUnfiled(farm, onChange) {
       d.body.append(zl);
     }
 
-    const tog = el('button', 'btn btn-ghost btn-sm', showDiscarded ? 'Hide the discarded ones' : 'Show the discarded ones');
+    const tog = el('button', 'btn btn-ghost btn-sm', showDiscarded ? 'Hide the removed ones' : 'Show the removed ones');
     tog.onclick = () => { showDiscarded = !showDiscarded; paintList(); };
     d.body.append(tog);
   };

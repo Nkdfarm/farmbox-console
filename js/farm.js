@@ -9,7 +9,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, fn, openFast } from './api.js';
 import { loading, el, field, input, selectBox, toast, busy, drawer, confirmDrawer,
-         systemTypes, mediaList, systemLabel, mediumLabel, farmDate, addDays, ymd, emptyState, pageHead } from './ui.js';
+         systemTypes, mediaList, systemLabel, mediumLabel, farmDate, addDays, ymd, emptyState, pageHead, fmtDate, fmtNum } from './ui.js';
 import { catalogCard } from './catalog.js';
 import { locationPicker, forecastLinks, readFarm } from './weather.js';
 import { patch } from './api.js';
@@ -54,8 +54,7 @@ function paint() {
   const may = data.may_edit;
 
   mount.append(pageHead(data.name,
-    'What this FarmBox is. The price book takes its market and its seasons from ' +
-    'here, and the task generator takes the days somebody is on site.'));
+    'What this unit is: its market, its seasons and the days somebody is on site.'));
 
   if (!data.country_code) {
     mount.append(el('div', 'note warn',
@@ -73,7 +72,7 @@ function paint() {
 // ── the market ─────────────────────────────────────────────────────────────
 function marketCard(may) {
   const card = el('div', 'card card-pad');
-  card.style.marginBottom = 'var(--space-4)';
+  card.classList.add('swo-mb-4');
   card.append(el('div', 'sec-title', 'Market'));
 
   const country = selectBox(
@@ -110,7 +109,7 @@ function marketCard(may) {
 
   if (data.season_now) {
     const p = el('div', 'row');
-    p.style.marginTop = 'var(--space-3)';
+    p.classList.add('swo-mt-3');
     p.append(el('span', 'pill ok', 'It is ' + data.season_now + ' there now'));
     p.append(el('span', 'hint',
       'Which is the season the planner values a harvest at, unless the harvest lands in the next one.'));
@@ -119,7 +118,7 @@ function marketCard(may) {
 
   if (may) {
     const row = el('div', 'row');
-    row.style.marginTop = 'var(--space-4)';
+    row.classList.add('swo-mt-4');
     const save = el('button', 'btn btn-primary', 'Save the market');
     save.onclick = async () => {
       const cur = currency.value.trim().toUpperCase();
@@ -144,26 +143,26 @@ function marketCard(may) {
 // weather tile, so there is one way to set it wherever somebody looks for it.
 function locationCard(may) {
   const card = el('div', 'card card-pad');
-  card.style.marginBottom = 'var(--space-4)';
+  card.classList.add('swo-mb-4');
   card.append(el('div', 'sec-title', 'Location'));
   const body = el('div');
   card.append(body);
 
   const show = async () => {
     body.textContent = '';
-    body.append(el('div', 'hint', 'Reading the location…'));
+    body.append(loading('Reading the location…'));
     let row;
     try { row = await readFarm(farm.id); }
     catch (e) { body.textContent = ''; body.append(el('div', 'note bad', e.message)); return; }
     body.textContent = '';
 
     const now = el('div', 'row');
-    now.style.marginTop = 'var(--space-2)';
+    now.classList.add('swo-mt-2');
     if (row.lat == null || row.lng == null) {
       now.append(el('span', 'pill warn', 'Not set — the dashboard shows no weather yet'));
     } else {
       now.append(el('span', 'pill ok', row.town || 'Set'));
-      now.append(el('span', 'mono', `${Number(row.lat).toFixed(4)}, ${Number(row.lng).toFixed(4)}`));
+      now.append(el('span', 'mono', `${fmtNum(Number(row.lat), 4)}, ${fmtNum(Number(row.lng), 4)}`));
       now.append(forecastLinks(row));
     }
     body.append(now);
@@ -172,7 +171,7 @@ function locationCard(may) {
       'Type the nearest town and pick it from the list; the province is shown so two places with one name cannot be confused.'));
     if (may) {
       const picker = locationPicker(row, { onSaved: () => show() });
-      picker.style.marginTop = 'var(--space-3)';
+      picker.classList.add('swo-mt-3');
       body.append(picker);
     }
   };
@@ -183,20 +182,25 @@ function locationCard(may) {
 // ── the week ───────────────────────────────────────────────────────────────
 function weekCard(may) {
   const card = el('div', 'card card-pad');
-  card.style.marginBottom = 'var(--space-4)';
+  card.classList.add('swo-mb-4');
   card.append(el('div', 'sec-title', 'The week'));
+  // the card in four parts, each with its own heading (B7, 18 Dec 2026): Hours, Seedlings and tasks, Harvest days, Holidays
+  const part = title => { const h = el('div', 'sec-title', title); h.style.marginTop = 'var(--space-5, 24px)'; h.style.paddingTop = 'var(--space-3)'; h.style.borderTop = '1px solid var(--border)'; card.append(h); };
+  const h0 = el('div', 'sec-title', 'Hours'); h0.classList.add('swo-mt-3'); card.append(h0);
 
+  // the working days are only shown (the franchisor sets them): plain pills, not buttons
   const days = el('div', 'row');
-  days.style.marginTop = 'var(--space-2)';
+  days.classList.add('swo-mt-2');
   const on = new Set(data.operating_days || []);
   DAYS.forEach(([n, label]) => {
-    const b = el('span', 'toggle', label);
-    b.setAttribute('aria-pressed', String(on.has(n)));
+    const b = el('span', 'pill' + (on.has(n) ? ' ok' : ''), label);
+    if (!on.has(n)) b.style.opacity = '.55';
+    b.title = on.has(n) ? 'A working day' : 'Not a working day';
     days.append(b);
   });
   card.append(days);
   card.append(el('div', 'hint',
-    'The days somebody is on site. Daily work is only generated on these; the weekend ' +
+    'The days somebody is on site (shown, not pressable). Daily work is only generated on these; the weekend ' +
     'is covered by the remote check instead. Changed by the franchisor for now.'));
 
   // the working morning (0081): its length, for every person on site, is the room
@@ -212,12 +216,13 @@ function weekCard(may) {
       toast(`Morning ${mf.value}–${mt.value}`, 'ok'); busy(save, false, 'Save the morning');
     } catch (e) { busy(save, false, 'Save the morning'); toast(e.message, 'bad'); }
   };
-  const m = el('div', 'row'); m.style.marginTop = 'var(--space-3)'; m.style.alignItems = 'center';
+  const m = el('div', 'row'); m.classList.add('swo-mt-3'); m.style.alignItems = 'center';
   m.append(el('span', null, 'Morning'), mf, el('span', null, 'to'), mt);
   if (may) m.append(save); else { mf.disabled = mt.disabled = true; }
   card.append(m);
   card.append(el('div', 'hint', 'The morning is the room the anytime tasks fill before the line on the boards; the afternoon starts at its end.'));
 
+  part('Seedlings and tasks');
   // seedlings ordered from an external nursery: the spare on top of the places (0101)
   const spare = el('input', 'input'); spare.type = 'number'; spare.min = 0; spare.max = 3; spare.step = 0.5;
   spare.value = data.seedling_spare_pct ?? 3; spare.style.width = '6em';
@@ -231,7 +236,7 @@ function weekCard(may) {
       toast(`Seedlings ordered with ${v} % spare`, 'ok'); busy(saveSp, false, 'Save the spare');
     } catch (e) { busy(saveSp, false, 'Save the spare'); toast(e.message, 'bad'); }
   };
-  const sp = el('div', 'row'); sp.style.marginTop = 'var(--space-3)'; sp.style.alignItems = 'center';
+  const sp = el('div', 'row'); sp.classList.add('swo-mt-3'); sp.style.alignItems = 'center';
   sp.append(el('span', null, 'Seedlings from a nursery'), spare, el('span', null, '% spare'));
   if (may) sp.append(saveSp); else spare.disabled = true;
   card.append(sp);
@@ -250,7 +255,7 @@ function weekCard(may) {
       busy(saveMode, false, 'Save tasks and seedlings');
     } catch (e) { busy(saveMode, false, 'Save tasks and seedlings'); toast(e.message, 'bad'); }
   };
-  const tm = el('div', 'row'); tm.style.marginTop = 'var(--space-3)'; tm.style.alignItems = 'center';
+  const tm = el('div', 'row'); tm.classList.add('swo-mt-3'); tm.style.alignItems = 'center';
   tm.append(el('span', null, 'Tasks generated'), mode, el('span', null, 'Seedlings'), nurs);
   if (may) tm.append(saveMode); else { mode.disabled = nurs.disabled = true; }
   card.append(tm);
@@ -260,7 +265,7 @@ function weekCard(may) {
 
   // sister units (0.7.139, migration 0125): the group, and this unit's mark on the combined board
   if ((data.sisters || []).length) {
-    const sr = el('div', 'row'); sr.style.marginTop = 'var(--space-3)'; sr.style.alignItems = 'center'; sr.style.flexWrap = 'wrap';
+    const sr = el('div', 'row'); sr.classList.add('swo-mt-3'); sr.style.alignItems = 'center'; sr.style.flexWrap = 'wrap';
     sr.append(el('span', null, 'Sister units'));
     const mark = (label, colour) => { const m = el('span', 'tk-unit big', label); m.style.setProperty('--u', colour || 'var(--text-muted)'); return m; };
     data.sisters.forEach(u => { const x = el('span', 'pill'); x.append(mark(u.badge, u.colour), ' ' + u.name + (u.home ? ' · home' : '')); sr.append(x); });
@@ -284,9 +289,10 @@ function weekCard(may) {
       'their growing areas, crops, tasks and equipment are their own. The Tasks board shows the group’s work, each task with its unit’s mark.'));
   }
 
+  part('Harvest days');
   // the fixed harvest days (0.7.138, migration 0123): none ticked = any working day
   const hd = new Set(data.harvest_days || []);
-  const hdRow = el('div', 'row'); hdRow.style.marginTop = 'var(--space-3)'; hdRow.style.alignItems = 'center';
+  const hdRow = el('div', 'row'); hdRow.classList.add('swo-mt-3'); hdRow.style.alignItems = 'center';
   hdRow.append(el('span', null, 'Harvest days'));
   DAYS.forEach(([n, label]) => {
     const b = el('button', 'toggle', label);
@@ -312,13 +318,15 @@ function weekCard(may) {
     'Batches already validated follow on their next replan.'));
 
   const p = el('div', 'row');
-  p.style.marginTop = 'var(--space-3)';
+  p.classList.add('swo-mt-3');
   p.append(el('span', 'pill',
     'Plan validated ' + (DAYS[(data.planning_weekday || 5) - 1]?.[1] ?? '?')
     + ' at ' + String(data.planning_time || '14:00').slice(0, 5)));
   p.append(el('span', 'pill', data.timezone || ''));
   card.append(p);
-  card.append(holidaysBlock());
+  const hb = holidaysBlock();
+  hb.style.marginTop = 'var(--space-5, 24px)'; hb.style.paddingTop = 'var(--space-3)'; hb.style.borderTop = '1px solid var(--border)';
+  card.append(hb);
   return card;
 }
 
@@ -330,11 +338,11 @@ export const holidayRange = () => {
   const d = farmDate();   // the farm's day, not this computer's
   return { p_from: ymd(d), p_to: ymd(addDays(d, 365)) };
 };
-const longDate = s => new Date(s + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const longDate = s => fmtDate(s, { weekday: 'short' });
 
 function holidaysBlock() {
   const box = el('div');
-  box.style.marginTop = 'var(--space-4)';
+  box.classList.add('swo-mt-4');
   box.append(el('div', 'sec-title', 'Holidays'));
   const body = el('div');
   box.append(body);
@@ -352,14 +360,14 @@ function holidaysBlock() {
       : imp.error ? `The last download failed: ${imp.error}`
       : waiting ? `Downloading the public holidays of ${r.country}…`
       : `${r.country} public holidays from Nager.Date, five years ahead (${imp.days} days) — downloaded `
-        + new Date(imp.done_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+        + fmtDate(imp.done_at)
         + ', refreshed once a year.'));
     body.append(el('div', 'hint',
       'Nothing is planned on a holiday: routine, crop and maintenance work moves to the next working day and nobody is ' +
       'rostered. Only a routine ticked for Holidays (the remote check) stays on the day.'));
 
     const list = el('div');
-    list.style.marginTop = 'var(--space-2)';
+    list.classList.add('swo-mt-2');
     if (!r.holidays.length) list.append(emptyState('No holiday in the next twelve months.'));
     r.holidays.forEach(h => {
       const row = el('div', 'row');
@@ -390,7 +398,7 @@ function holidaysBlock() {
 
     if (r.may_edit) {
       const add = el('div', 'row');
-      add.style.marginTop = 'var(--space-3)'; add.style.alignItems = 'center';
+      add.classList.add('swo-mt-3'); add.style.alignItems = 'center';
       const day = el('input', 'input'); day.type = 'date';
       const nm = el('input', 'input'); nm.placeholder = 'Why, e.g. Staff day'; nm.style.flex = '1';
       const go = tagCmd(el('button', 'btn btn-sm', 'Add a closed day'), 'save_farm_holiday');
@@ -419,7 +427,7 @@ function holidaysBlock() {
     }
     if (waiting && polls++ < 5) setTimeout(draw, 3000);
   };
-  body.append(el('div', 'hint', 'Reading the holidays…'));
+  body.append(loading('Reading the holidays…'));
   draw();
   return box;
 }
@@ -436,7 +444,7 @@ function zonesCard(may) {
   head.style.borderBottom = '1px solid var(--border)';
   head.append(el('b', null, 'Growing zones'));
   const tot = (data.zones || []).reduce((a, z) => a + Number(z.plants || 0), 0);
-  head.append(el('span', 'pill', `${(data.zones || []).length} zones · ${tot.toLocaleString()} places`));
+  head.append(el('span', 'pill', `${(data.zones || []).length} zones · ${fmtNum(tot)} places`));
   if (may) head.append(el('span', 'hint', 'Click a zone to change it.'));
   card.append(head);
 
@@ -456,7 +464,7 @@ function zonesCard(may) {
     tr.append(c(el('span', 'chip', systemLabel(z.type))));
     tr.append(c(el('span', null, (z.media || []).map(mediumLabel).join(', ') || '—')));
     tr.append(c(el('span', 'mono', String(z.positions))));
-    tr.append(c(el('span', 'mono', Number(z.plants).toLocaleString())));
+    tr.append(c(el('span', 'mono', fmtNum(Number(z.plants)))));
     tr.append(c(el('span', 'mono', z.area_m2 ? Number(z.area_m2) + ' m²' : '—')));
     const pct = z.positions ? Math.round((z.occupied / z.positions) * 100) : 0;
     tr.append(c(el('span', 'pill ' + (pct === 100 ? 'ok' : pct === 0 ? 'warn' : ''),
@@ -533,7 +541,7 @@ function editZone(z) {
   const paintSum = () => {
     const live = rows.filter(r => !r.remove);
     sum.textContent = `${live.length} positions · `
-      + `${live.reduce((a, r) => a + Number(r.capacity || 0), 0).toLocaleString()} places`;
+      + `${fmtNum(live.reduce((a, r) => a + Number(r.capacity || 0), 0))} places`;
   };
   const paintPositions = () => {
     posBox.textContent = '';
@@ -635,6 +643,14 @@ function editZone(z) {
         + 'Tasks already done are kept.', 'Remove them', true);
       if (!ok) return;
     }
+    // a used position without a crop now goes too: ask first (18 Dec 2026), as for one with crops
+    const usedEmpty = rows.filter(r => r.remove && r.id && !(r.batches || []).length && r.used);
+    if (usedEmpty.length) {
+      const ok = await confirmDrawer('Remove positions that were used?',
+        `${usedEmpty.map(r => r.code || 'a position').join(', ')} ${usedEmpty.length === 1 ? 'has' : 'have'} been used before (nothing on ${usedEmpty.length === 1 ? 'it' : 'them'} now). `
+        + 'Removing frees the position.', 'Remove them', true);
+      if (!ok) return;
+    }
     busy(save, true, 'Saving…');
     try {
       const r = await rpc('save_growing_system', { p_system: z.id, p: {
@@ -644,7 +660,7 @@ function editZone(z) {
         base_units: built.value === '' ? null : Number(built.value),
         positions } });
       toast(`${name.value.trim()} saved · ${r.positions} positions · `
-        + `${Number(r.places).toLocaleString()} places`, 'ok');
+        + `${fmtNum(Number(r.places))} places`, 'ok');
       d.close();
       await load(true);
     } catch (e) { busy(save, false, 'Save the zone'); toast(e.message, 'bad'); }

@@ -7,7 +7,7 @@
 // onto it; if not, only the details are written.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
-import { el, field, input, selectBox, toast, drawer, busy, systemTypes, mediaList, scheduleText, farmDate, addDays, ymd, emptyState } from './ui.js';
+import { el, field, input, selectBox, toast, drawer, busy, systemTypes, mediaList, scheduleText, farmDate, addDays, ymd, emptyState, fmtLocalDay } from './ui.js';
 import { familyOptions, subFamiliesOf } from './families.js';
 
 // Repeats (0094): three choices. On a schedule = a routine with its days and every n weeks;
@@ -15,7 +15,7 @@ import { familyOptions, subFamiliesOf } from './families.js';
 const REPEATS = [['Routine', 'On a schedule'], ['Per batch', 'With the crop plan'], ['On demand', 'When needed']];
 const repeatsOf = f => f === 'Routine' ? 'Routine' : (f === 'Per batch' || f === 'Per crop template') ? 'Per batch' : 'On demand';
 const WEEKDAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
-const TARGETS = [['system', 'Each bay (per system)'], ['area', 'Each area'], ['farm', 'The whole FarmBox']];
+const TARGETS = [['system', 'Each bay (per system)'], ['area', 'Each area'], ['farm', 'The whole unit']];
 // a crop-plan procedure may also make one task per crop (the harvests) or per batch
 const CROP_TARGETS = [['crop', 'Each crop, per bay'], ['position', 'Each batch']];
 const AREAS = [['zone', 'Zone'], ['sump', 'Sump'], ['room', 'Pump room'], ['nursery', 'Nursery'],
@@ -109,7 +109,7 @@ export function editProcedure(p, subFamilies, onSaved, all = [], farm = null) {
   const areas = toggles(AREAS, p.area_kinds);
   // a system type, or a growing medium: {tray} is the tray benches, whatever their type (0077)
   const systems = toggles([...systemTypes(p.systems || []), ...mediaList(p.systems || []).map(([c, l]) => [c, 'Medium · ' + l])], p.systems);
-  const areasF = field('Areas', areas, 'For a crop-plan job on the whole FarmBox: where it happens (nursery, packing).');
+  const areasF = field('Areas', areas, 'For a crop-plan job on the whole unit: where it happens (nursery, packing).');
   const systemsF = field('Systems', systems);
   const fillTargets = () => {
     const list = trigger.value === 'crop_plan' ? [...TARGETS, ...CROP_TARGETS] : TARGETS;
@@ -154,7 +154,7 @@ export function editProcedure(p, subFamilies, onSaved, all = [], farm = null) {
   d.body.append(
     dl,
     grid('grid3', field('Title', title), field('Family', family),
-         field('Sub-family', category, 'From Settings › Task families — the same list Team uses.')),
+         field('Sub-family', category, 'From Farm setup › Settings › Task families — the same list Team uses.')),
     grid('grid2', field('Repeats', freq), field('One task for', target)),
     sched.node,
     ...(secs ? [secs.node] : []),
@@ -185,7 +185,7 @@ export function editProcedure(p, subFamilies, onSaved, all = [], farm = null) {
     box.textContent = '';
     steps.forEach((s, i) => {
       const card = el('div', 'card card-pad');
-      card.style.marginBottom = 'var(--space-3)';
+      card.classList.add('swo-mb-3');
 
       const head = el('div', 'row');
       head.style.flexWrap = 'nowrap';
@@ -207,7 +207,7 @@ export function editProcedure(p, subFamilies, onSaved, all = [], farm = null) {
       card.append(head);
 
       const ins = textarea(s.instruction, 'Instruction (shown in training mode)');
-      ins.style.marginTop = 'var(--space-2)';
+      ins.classList.add('swo-mt-2');
       ins.oninput = () => { s.instruction = ins.value; };
       card.append(ins);
 
@@ -218,7 +218,7 @@ export function editProcedure(p, subFamilies, onSaved, all = [], farm = null) {
       section.onchange = () => { s.section = section.value; };
       ev.onchange = () => { s.evidence = ev.value; };
       const g1 = grid('grid3', field('Type', type), field('Section', section), field('Evidence', ev));
-      g1.style.marginTop = 'var(--space-2)';
+      g1.classList.add('swo-mt-2');
       card.append(g1);
 
       if (s.type === 'measure') {
@@ -229,7 +229,7 @@ export function editProcedure(p, subFamilies, onSaved, all = [], farm = null) {
         mx.oninput = () => { s.max = mx.value; };
         un.oninput = () => { s.unit = un.value; };
         const gm = grid('grid3', field('Min', mn), field('Max', mx), field('Unit', un));
-        gm.style.marginTop = 'var(--space-2)';
+        gm.classList.add('swo-mt-2');
         card.append(gm);
       }
 
@@ -239,7 +239,7 @@ export function editProcedure(p, subFamilies, onSaved, all = [], farm = null) {
       mins.oninput = () => { s.minutes = mins.value; };
       const crit = checkbox('Critical — a failure stops the run', s.critical, v => { s.critical = v; });
       const g2 = grid('grid3', field('Expected', exp), field('Minutes', mins), field('Critical', crit));
-      g2.style.marginTop = 'var(--space-2)';
+      g2.classList.add('swo-mt-2');
       card.append(g2);
 
       const ap = input({ value: s.action_plan || '', placeholder: 'If it fails, do this' });
@@ -345,7 +345,7 @@ function sectionsPicker(p, farm) {
     WEEKDAYS.forEach(([d, name]) => {
       const b = el('button', 'toggle', name); b.type = 'button';
       b.setAttribute('aria-pressed', String(x.days.has(d)));
-      if (!open.has(d)) { b.style.opacity = '.55'; b.title = 'The FarmBox is closed that day'; }
+      if (!open.has(d)) { b.style.opacity = '.55'; b.title = 'The unit is closed that day'; }
       b.onclick = () => { x.days.has(d) ? x.days.delete(d) : x.days.add(d); b.setAttribute('aria-pressed', String(x.days.has(d))); paint(); };
       days.append(b);
     });
@@ -381,7 +381,7 @@ function schedulePicker(p, farm, freq) {
   // "today" is the farm's day in the three places below, not this computer's (review 13 Oct 2026)
   const anchor = p.repeat_anchor ? monday(p.repeat_anchor + 'T12:00:00') : monday(farmDate());
   const iso = d => ((d.getDay() + 6) % 7) + 1;
-  const farmName = farm?.name || 'this FarmBox';
+  const farmName = farm?.name || 'this unit';
 
   const row = el('div', 'row'); row.style.flexWrap = 'wrap'; row.style.alignItems = 'center';
   const buttons = WEEKDAYS.map(([n, label]) => {
@@ -433,7 +433,7 @@ function schedulePicker(p, farm, freq) {
     for (let i = 0; i < 400 && out.length < 3; i++, d.setDate(d.getDate() + 1)) {
       const due = dueFor(d);
       if (!due) continue;
-      const t = due.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+      const t = fmtLocalDay(due, { weekday: 'short' })
               + (hols.has(ymd(due)) ? ` (${hols.get(ymd(due))})` : '');
       if (!out.includes(t)) out.push(t);
     }

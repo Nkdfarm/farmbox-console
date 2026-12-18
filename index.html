@@ -17,11 +17,10 @@
       try { localStorage.removeItem('fbc_zoom'); } catch (e) {}
     })();
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+  <!-- Inter from the console itself (E3, 17 Dec 2026; was Google Fonts): the farm box runs offline. fonts/LICENSE.txt (SIL OFL) -->
+  <link rel="preload" href="fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
   <!-- bump ?v when the stylesheet changes: a static host will serve the old one otherwise -->
-  <link rel="stylesheet" href="styles.css?v=20261217j">
+  <link rel="stylesheet" href="styles.css?v=20261218a">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png?v=6" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=6">
@@ -66,12 +65,10 @@
     <a href="#/office" data-route="office" data-icon="clipboard">Office</a>
     <a href="#/maintenance" data-route="maintenance" data-icon="wrench">Maintenance</a>
     <a href="#/farmnet" data-route="farmnet" data-icon="droplet">FarmNet</a>
-    <a href="#/connect" data-route="connect" data-icon="cpu">Connections</a>
     <a href="#/farm" data-route="farm" data-icon="farm">Farm setup</a>
     <div class="rail-sep" id="franchisorSep" hidden></div>
-    <a href="#/units" data-route="units" data-icon="globe" id="unitsLink" hidden>All FarmBoxes</a>
-    <a href="#/roadmap" data-route="roadmap" data-icon="roadmap" id="roadmapLink" hidden>Roadmap</a>
-    <a href="#/dev" data-route="dev" data-icon="dev" id="devLink" hidden>Dev</a>
+    <!-- Company (17 Dec 2026, A9): All FarmBoxes, the roadmap and the bug reports; Connections went to Farm setup (A5) -->
+    <a href="#/company" data-route="company" data-icon="globe" id="companyLink" hidden>Company</a>
 
     <div class="rail-foot">
       <button class="rail-me" id="meBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="meMenu">
@@ -115,88 +112,42 @@
 <link rel="modulepreload" href="js/api.js">
 <link rel="modulepreload" href="js/ui.js">
 <link rel="modulepreload" href="js/people.js">
-<link rel="modulepreload" href="js/team.js">
-<link rel="modulepreload" href="js/week.js">
-<link rel="modulepreload" href="js/farm.js">
-<link rel="modulepreload" href="js/crops.js">
-<link rel="modulepreload" href="js/dashboard.js">
-<link rel="modulepreload" href="js/farmview/index.js">
-<link rel="modulepreload" href="js/camerapage.js">
-<link rel="modulepreload" href="js/procedures.js">
-<link rel="modulepreload" href="js/cropdb.js">
-<link rel="modulepreload" href="js/maintenance.js">
-<link rel="modulepreload" href="js/purchasing.js">
-<link rel="modulepreload" href="js/prices.js">
-<link rel="modulepreload" href="js/reports.js">
-<link rel="modulepreload" href="js/network.js">
-<link rel="modulepreload" href="js/roadmap.js">
-<link rel="modulepreload" href="js/dev-reports.js">
-<link rel="modulepreload" href="js/presentations.js">
-<link rel="modulepreload" href="js/issues.js">
-<link rel="modulepreload" href="js/operations.js">
-<link rel="modulepreload" href="js/feedback.js">
-<link rel="modulepreload" href="js/scouting.js">
-<link rel="modulepreload" href="js/treatments.js">
-<link rel="modulepreload" href="js/harvest.js">
 <link rel="modulepreload" href="js/update.js">
 <link rel="modulepreload" href="js/cameras.js">
-<link rel="modulepreload" href="js/timeline.js">
-<link rel="modulepreload" href="js/orders.js">
-<link rel="modulepreload" href="js/customers.js">
-<link rel="modulepreload" href="js/yield.js">
-<link rel="modulepreload" href="js/hours.js">
-<link rel="modulepreload" href="js/money.js">
-<link rel="modulepreload" href="js/gallery.js">
-<link rel="modulepreload" href="js/forecast.js">
-<link rel="modulepreload" href="js/validation.js">
-<link rel="modulepreload" href="js/baskets.js">
-<link rel="modulepreload" href="js/connect.js">
 <link rel="modulepreload" href="js/farmnet3d.js">
-<link rel="modulepreload" href="js/farmnet.js">
+<link rel="modulepreload" href="js/farmnet/shell.js">
 <link rel="modulepreload" href="js/assistant.js">
 <link rel="modulepreload" href="js/op-strip.js">
 <link rel="modulepreload" href="js/live.js">
 <link rel="modulepreload" href="js/catalog.js">
 <link rel="modulepreload" href="js/families.js">
 <link rel="modulepreload" href="js/settings.js">
+<link rel="modulepreload" href="js/moved.js">
 <link rel="modulepreload" href="js/screen.js">
+<link rel="modulepreload" href="js/today.js">
+<link rel="modulepreload" href="js/jump.js">
+<link rel="modulepreload" href="js/shortcuts.js">
+<link rel="modulepreload" href="js/notify.js">
+<link rel="modulepreload" href="js/undo.js">
 <link rel="modulepreload" href="js/farm-time.js">
 <link rel="modulepreload" href="js/team-ai.js">
-<link rel="modulepreload" href="js/team/index.js">
-<link rel="modulepreload" href="js/team/state.js">
-<link rel="modulepreload" href="js/week/index.js">
-<link rel="modulepreload" href="js/weather.js">
-<link rel="modulepreload" href="js/registry.js">
-<link rel="modulepreload" href="js/site/fb1.js">
-<link rel="modulepreload" href="js/farmview/data.js">
-<link rel="modulepreload" href="js/farmnet/shell.js">
-<link rel="modulepreload" href="js/farmview/kpis.js">
-<link rel="modulepreload" href="js/farmview/plan2d.js">
-<link rel="modulepreload" href="js/farmview/climate.js">
-<link rel="modulepreload" href="js/farmview/camstrip.js">
-<link rel="modulepreload" href="js/kiosk.js">
-<link rel="modulepreload" href="js/procedure-edit.js">
-<link rel="modulepreload" href="js/crop-edit.js">
-<link rel="modulepreload" href="js/product.js">
-<link rel="modulepreload" href="js/slideplayer.js">
-<link rel="modulepreload" href="js/cases.js">
-<link rel="modulepreload" href="js/op-actions.js">
-<link rel="modulepreload" href="js/scouting/index.js">
-<link rel="modulepreload" href="js/kinds.js">
-<link rel="modulepreload" href="js/timeline/index.js">
-<link rel="modulepreload" href="js/farmnet/control.js">
-<link rel="modulepreload" href="js/farmnet/irrigation.js">
-<link rel="modulepreload" href="js/farmnet/sensors.js">
 <link rel="modulepreload" href="js/assistant-local.js">
 <link rel="modulepreload" href="js/assistant-shape.js">
+<link rel="modulepreload" href="js/registry.js">
 <link rel="modulepreload" href="js/ai-build-ui.js">
 <link rel="modulepreload" href="js/report-ui.js">
 <link rel="modulepreload" href="js/op-glyphs.js">
 <link rel="modulepreload" href="js/op-history.js">
-<link rel="modulepreload" href="js/assistant-settings.js">
-<link rel="modulepreload" href="js/aicost.js">
+<link rel="modulepreload" href="js/op-actions.js">
+<link rel="modulepreload" href="js/dashboard.js">
+<link rel="modulepreload" href="js/assistant-voice.js">
+<link rel="modulepreload" href="js/registry-catalogue.js">
+<link rel="modulepreload" href="js/ai-build.js">
+<link rel="modulepreload" href="js/report-rules.js">
+<link rel="modulepreload" href="js/report-capture.js">
+<link rel="modulepreload" href="js/weather.js">
 <!-- /modulepreload -->
-<script type="module" src="js/app.js?v=20261217j"></script>
+<script type="module" src="js/app.js?v=20261218a"></script>
 <script>
   // Installable, and it still opens when the signal drops between the
   // office and the container. The worker is network-first, so being

@@ -14,7 +14,7 @@ import { rpc, openFast, cachedRpc } from './api.js';
 import { weatherTile } from './weather.js';
 import { showAssistantWaiting } from './assistant.js';
 import { cameraTiles } from './cameras.js';
-import { loading, el, icon, num, pref, ymd, parseYmd, addDays, isoDow, mondayOf, shortDate, farmDate, emptyState, readNote, pageHead } from './ui.js';
+import { loading, el, icon, num, pref, ymd, parseYmd, addDays, isoDow, mondayOf, shortDate, farmDate, emptyState, readNote, pageHead, fmtLocalDay } from './ui.js';
 
 const FAMILY_CLASS = { Agriculture: 'fam-ag', Maintenance: 'fam-mt', Office: 'fam-of' };
 const DAY_NAME = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -270,10 +270,10 @@ const periodKey = (view, d) => ymd(windowOf(view, d).first);
 function periodLabel(view, d) {
   const w = windowOf(view, d);
   if (view === 'week') {
-    const f = x => x.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+    const f = x => fmtLocalDay(x, { year: false });
     return `Week ${isoWeek(w.first)} · ${f(w.first)} – ${f(w.last)} ${w.last.getFullYear()}`;
   }
-  if (view === 'month') return w.first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  if (view === 'month') return fmtLocalDay(w.first, { day: undefined, month: 'long', year: 'numeric' });
   return String(w.first.getFullYear());
 }
 
@@ -297,7 +297,7 @@ function periodMenu(view, anchor) {
 
 function calendarCard() {
   const card = el('div', 'card cal');
-  card.style.marginBottom = 'var(--space-4)';
+  card.classList.add('sw-mb-4');
 
   const head = el('div', 'cal-head');
   const titles = el('div');
@@ -533,7 +533,7 @@ function monthView(res, w, parts) {
     if (nursery) cell.append(el('span', 'mc seedlings', `${nursery} seedlings in`));
     const names = (events.get(key) || []).map(x => `${x.crop} · ${eventDetail(x)}`);
     cell.title = [
-      d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }),
+      fmtLocalDay(d, { weekday: 'long', month: 'long' }),
       ...names.slice(0, 10),
       names.length > 10 ? `and ${names.length - 10} more` : '',
       'Click to open the week',
@@ -570,12 +570,12 @@ function yearView(res, year, parts) {
     bar.style.height = m.kg ? `${Math.max(3, Math.round((100 * m.kg) / max))}%` : '0';
     track.append(bar);
     col.append(track);
-    col.append(el('div', 'yc-name', first.toLocaleDateString(undefined, { month: 'short' })));
+    col.append(el('div', 'yc-name', fmtLocalDay(first, { day: undefined, year: false })));
     const sub = el('div', 'yc-sub');
     if (m.transplants) sub.append(el('span', 't', `${m.transplants} in`));
     if (m.sowings) sub.append(el('span', 's', `${m.sowings} sown`));
     col.append(sub);
-    col.title = `${first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}: `
+    col.title = `${fmtLocalDay(first, { day: undefined, month: 'long', year: 'numeric' })}: `
       + `${num(m.kg)} kg from ${m.harvests} harvests · ${m.transplants} transplants · `
       + `${m.sowings} sowings\nClick to open the month`;
     col.onclick = () => goCalendar(parts, 'month', first);
@@ -587,7 +587,7 @@ function yearView(res, year, parts) {
 // ── how full each bay is ───────────────────────────────────────────────────
 function bays() {
   const card = el('div', 'card');
-  card.style.marginTop = 'var(--space-4)';
+  card.classList.add('sw-mt-4');
   const head = el('div', 'card-pad row');
   head.append(el('div', 'sec-title', 'Bays'));
   head.append(el('div', 'spacer'));

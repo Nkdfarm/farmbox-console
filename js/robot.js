@@ -12,13 +12,13 @@
 // a person validates: a manager confirms or dismisses each row.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
-import { el, num, cropAvatar, toast, busy, drawer, parseNoon as parse, farmTime, farmWhen, emptyState } from './ui.js';
+import { el, num, cropAvatar, toast, busy, drawer, parseNoon as parse, farmTime, farmWhen, emptyState, fmtLocalDay } from './ui.js';
 
 const OBJECT = { plant: ['plant', 'plants'], head: ['head', 'heads'], fruit: ['fruit', 'fruit'], flower: ['flower', 'flowers'],
                  truss: ['truss', 'trusses'], gap: ['gap', 'gaps'], pest: ['pest', 'pests'], other: ['object', 'objects'] };
 const MEASURE_WORD = { diameter: 'Ø', length: 'L', width: 'W', height: 'H' };
 const STATUS = { new: ['warn', 'To validate'], confirmed: ['ok', 'Confirmed'], dismissed: ['', 'Dismissed'] };
-const longDay = s => parse(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const longDay = s => fmtLocalDay(parse(s), { weekday: 'long', month: 'long' });
 const what = r => { const w = OBJECT[r.object] || OBJECT.other; return `${num(r.count, 0)} ${r.count === 1 ? w[0] : w[1]}${r.crop ? ' · ' + r.crop : ''}`; };
 const where = r => [r.zone, r.system && r.system !== r.zone ? r.system : null, r.position || r.pos_code].filter(Boolean).join(' · ');
 // the sizes, one line an item: "1  L 363 · Ø 41 mm"

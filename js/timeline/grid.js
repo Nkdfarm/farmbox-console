@@ -1,5 +1,5 @@
 // zone blocks, the time scale, position rows, batch bars and the legend
-import { el, systemLabel, mediumLabel, cropHue, money, cropAvatar } from '../ui.js';
+import { el, systemLabel, mediumLabel, cropHue, money, cropAvatar, fmtNum, fmtKg, fmtDate } from '../ui.js';
 import { groupColour, steadyChip, groupName, pickZone } from './steady.js';
 import { splitMenu } from './succession.js';
 import { kgRow, plantsRow } from './weeks.js';
@@ -63,7 +63,7 @@ export function scale(from, days, px, today) {
     const d = new Date((from + i) * DAY);
     const dow = d.getUTCDay() || 7, dom = d.getUTCDate();
     if (dom === 1 || i === 0) {
-      const m = el('span', 'tl-month', d.toLocaleDateString(undefined, { month: 'short', year: dom === 1 && d.getUTCMonth() === 0 ? 'numeric' : undefined, timeZone: 'UTC' }));
+      const m = el('span', 'tl-month', fmtDate(d.toISOString().slice(0, 10), { day: undefined, year: dom === 1 && d.getUTCMonth() === 0 ? 'numeric' : false }));
       m.style.left = (i * px) + 'px';
       track.append(m);
     }
@@ -88,8 +88,8 @@ function row(sys, p, from, to, px, today, cur) {
   const r = el('div', 'tl-row');
   r.dataset.pos = p.id; r.dataset.sys = sys.id;
   const lab = el('div', 'tl-label');
-  lab.append(el('b', null, p.code), el('span', 'hint', ` ${Number(p.capacity || 0).toLocaleString()}`));
-  lab.title = `${sys.name} · ${p.code} · ${Number(p.capacity || 0).toLocaleString()} places` + (p.area_m2 ? ` · ${p.area_m2} m²` : '');
+  lab.append(el('b', null, p.code), el('span', 'hint', ` ${fmtNum(p.capacity || 0)}`));
+  lab.title = `${sys.name} · ${p.code} · ${fmtNum(p.capacity || 0)} places` + (p.area_m2 ? ` · ${p.area_m2} m²` : '');
   const track = tagCmd(el('div', 'tl-track'), 'plan_position');
   if (today >= from && today <= to) {
     const n = el('span', 'tl-today'); n.style.left = ((today - from) * px) + 'px'; track.append(n);
@@ -145,7 +145,7 @@ function barOf(b, sys, p, from, px, cur) {
     b.over ? 'Harvest ended — record the last cut to free the position' : null,
     b.customer ? `For ${b.customer} (an order)` : null,
     b.rotation_warn ? `Rotation: ${b.rotation_warn}` : null,
-    b.revenue ? `${Math.round(b.yield || 0).toLocaleString()} kg · ${money(b.revenue, cur)}` : null,
+    b.revenue ? `${fmtKg(Math.round(b.yield || 0), 0)} · ${money(b.revenue, cur)}` : null,
     b.movable && S.data.may_plan ? 'Drag to move · drag the right edge to change the harvest · Shift-click to select' : null]
     .filter(Boolean).join('\n');
 

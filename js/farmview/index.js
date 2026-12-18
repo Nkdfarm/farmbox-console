@@ -52,7 +52,7 @@ export async function renderFarmView(view, farm) {
   // a new address draws a new page: once it has, this one is gone and its visit ends (not a minute later at the tick)
   window.addEventListener('hashchange', () => setTimeout(() => { if (!view.isConnected) ending.abort(); }, 0), sig);
   if (!unit) {
-    view.append(emptyState('Farm view is drawn for FarmBox1 and FarmLab so far: this FarmBox has no plan of its own yet.'));
+    view.append(emptyState('Farm view is drawn for FarmBox1 and FarmLab so far: this unit has no plan of its own yet.'));
     return;
   }
   const site = SITES[unit.code], f = site.frame;

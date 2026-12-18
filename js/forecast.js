@@ -10,11 +10,11 @@
 // taken as it is.
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc } from './api.js';
-import { loading, el, pageHead, toast, busy, cropAvatar, pref, parseYmd, farmDate, farmToday, ago, emptyState } from './ui.js';
+import { loading, el, pageHead, toast, busy, cropAvatar, pref, parseYmd, farmDate, farmToday, ago, emptyState, fmtDate } from './ui.js';
 import { tagCmd } from './registry.js';
 
 const DAY = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const nice = s => s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '—';
+const nice = s => s ? fmtDate(String(s).slice(0, 10), { weekday: 'short' }) : '—';
 // counted in the farm's days, not in blocks of 24 hours: a look at four yesterday afternoon read "today" all the next morning (review 13 Oct 2026)
 const PHASES = [['germination', 'Germination'], ['nursery', 'Nursery'], ['transplant', 'Transplant'], ['vegetative', 'Vegetative'],
                 ['flowering', 'Flowering'], ['harvest_window', 'Harvesting'], ['cleanup', 'Clean-up']];

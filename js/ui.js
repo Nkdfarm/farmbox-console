@@ -44,13 +44,23 @@ export function selectBox(options, value) {
 }
 
 let toastTimer;
-export function toast(message, kind = '') {
+// action (optional, D5 Undo, 18 Dec 2026): { label, onClick, ms } — a button in the toast, which stays ms (10 s) and goes
+// when pressed. Without it a toast is as it always was.
+export function toast(message, kind = '', action) {
   document.querySelector('.toast')?.remove();
   const t = el('div', 'toast ' + kind, message);
   t.setAttribute('role', 'status');
+  const act = action && typeof action.onClick === 'function' ? action : null;
+  if (act) {
+    t.classList.add('toast-action');
+    const b = el('button', 'toast-btn', act.label || 'Undo');
+    b.type = 'button';
+    b.onclick = () => { clearTimeout(toastTimer); t.remove(); act.onClick(); };
+    t.append(b);
+  }
   document.body.append(t);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.remove(), kind === 'bad' ? 6000 : 3200);
+  toastTimer = setTimeout(() => t.remove(), act ? (Number(act.ms) > 0 ? Number(act.ms) : 10000) : kind === 'bad' ? 6000 : 3200);
 }
 
 // A right-hand drawer. Returns { body, footer, close } — the caller fills the
@@ -326,22 +336,102 @@ export const farmLocal = (iso, tz = farmTz) => {
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso)).map(x => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 };
-// ── the farm's clock, for instants (timestamps) and for date-only strings ─────────────────────────
-// An instant is printed in the farm's own zone, never the browser's: a manager abroad sees the same hour as the farm.
-// A date-only string ("2026-11-16") has no zone: it is read as a local day and never shifted.
-const fmtIn = (inst, opts) => {
-  try { return new Intl.DateTimeFormat('en-ZA', { timeZone: farmTz, ...opts }).format(new Date(inst)); } catch { return ''; }
+// ══ FORMATS: dates, times, numbers, money, kg — the ONE place (B1, owner 17 Dec 2026) ══════════════════════════
+// Every text a person reads goes through these; never toLocaleString / toLocaleDateString / Intl / toFixed in a page
+// (docs/tests/heart-test-2026-12-17/sweep-guide.md says which helper replaces which call).
+// The rule:
+//   · words (month and day names) in one locale, en-ZA: "17 Dec", "Thu, 17 Dec";
+//   · the year only when it is not the farm's current year: "17 Dec" / "17 Dec 2025" / "4 Jan 2027";
+//   · times 24 h: "14:05";
+//   · numbers with a DOT as decimal sign (the farm and FarmNet write "1.5"; en-ZA itself would write "1,5") and a
+//     no-break space between thousands: "1 234", "12.5", "R 1 234", "12.5 kg";
+//   · an instant (a timestamp) is shown on the FARM's clock (setFarmTz), never the browser's: a manager abroad
+//     sees the farm's hour; a date-only string ("2026-11-16") has no zone and is never shifted.
+//   · nothing to show → '—' (farmTime: '').
+// These are for DISPLAY only. Never feed their output back to the database, to FarmNet, to an <input>'s value, to
+// a CSV or to Number()/parseFloat: those keep ISO dates ("2026-12-17") and plain numbers (String(n) / n.toFixed).
+//
+//   fmtDate(x, extra?)  "17 Dec" · x a date-only string, an instant (ISO string, ms, Date); extra = Intl options
+//                       ({ weekday: 'short' } → "Thu, 17 Dec"; { month: 'long' }; { year: 'numeric' } always the
+//                       year; { year: false } never the year — axis ticks, a column under a heading with the year)
+//   fmtLocalDay(d, extra?)  the same for a LOCAL Date standing for a day (parseYmd, addDays, mondayOf) — a Date given to
+//                       fmtDate is an instant, read on the farm's clock
+//   fmtTime(inst)       "14:05" on the farm's clock ('' for none)
+//   fmtDateTime(inst)   "17 Dec 14:05", "17 Dec 2025 14:05"
+//   fmtNum(n, dp = 0)   "1 234", fmtNum(1.5, 1) "1.5", fmtNum(0.25, 2) "0.25"; '—' for null, '' or not a number
+//   fmtKg(n, dp = 1)    "12.5 kg", "1 234.0 kg"; '—' for none
+//   money(n, farm)      "R 1 234" (rounded to the rand; the farm's sign, a code for another currency)
+//   hours(min)          "1 h 05" · ago(inst) "3 days ago"
+// Older names, same rule (kept so every caller follows it): shortDate(s) = shortDay(s) = fmtDate for a day,
+// farmDay(inst, extra) = fmtDate, farmTime = fmtTime, farmWhen = fmtDateTime, num(v, dp) = fmtNum (but '' → "0").
+const LOCALE = 'en-ZA';
+const DTF = new Map();   // Intl formatters are slow to build: one per option set
+const dtf = (opts, tz) => {
+  const k = (tz || '') + JSON.stringify(opts);
+  if (!DTF.has(k)) DTF.set(k, new Intl.DateTimeFormat(LOCALE, tz ? { timeZone: tz, ...opts } : opts));
+  return DTF.get(k);
 };
-// "16 Nov" — the farm's day of an instant (extra: more Intl options, e.g. { weekday: 'short' })
-export const farmDay = (inst, extra = {}) => inst ? fmtIn(inst, { day: 'numeric', month: 'short', ...extra }) : '—';
+const fmtIn = (inst, opts) => {
+  try { return dtf(opts, farmTz).format(inst instanceof Date ? inst : new Date(inst)); } catch { return ''; }
+};
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+// a string carrying a time AND a zone ("…T08:30:00+00:00", "…Z") is an instant; anything else is a day
+const isInstant = x => x instanceof Date || typeof x === 'number' || /T\d{2}:\d{2}.*(Z|[+-]\d{2}(:?\d{2})?)$/.test(String(x));
+// day/month(/weekday) options, plus the year when the day is not in the farm's current year (or as `extra` says)
+const dayOpts = (y, extra = {}) => {
+  const o = { day: 'numeric', month: 'short', ...extra };
+  if (extra.year === false) delete o.year;
+  else if (!('year' in extra) && y !== Number(farmToday().slice(0, 4))) o.year = 'numeric';
+  return o;
+};
+// Put together from Intl's parts, in one fixed order, so no browser or ICU version can change it: en-ZA alone writes
+// "04 Jan 2027" (two digits once the year is there) and some engines drop the weekday's comma.
+const dayText = (f, d) => {
+  const p = {};
+  f.formatToParts(d).forEach(x => { if (x.type !== 'literal') p[x.type] = x.value; });
+  const o = f.resolvedOptions();
+  if (o.hour || o.minute) return f.format(d);           // a caller asked for more than a day: Intl's own order
+  return [p.weekday && (p.day || p.month ? p.weekday + ',' : p.weekday), p.day && String(Number(p.day)), p.month, p.year].filter(Boolean).join(' ');
+};
+export function fmtDate(x, extra = {}) {
+  if (x == null || x === '') return '—';
+  try {
+    if (isInstant(x)) {
+      const y = Number(dayOnFarmClock(x, farmTz).slice(0, 4));
+      return dayText(dtf(dayOpts(y, extra), farmTz), x instanceof Date ? x : new Date(x));
+    }
+    const s = String(x).slice(0, 10);
+    if (!DATE_ONLY.test(s)) return '—';
+    const d = parseYmd(s);
+    return dayText(dtf(dayOpts(d.getFullYear(), extra)), d);
+  } catch { return '—'; }
+}
+// a LOCAL Date that stands for a day (parseYmd, addDays, mondayOf…): never through fmtDate(Date), which reads a Date as an
+// instant on the farm's clock — a browser east of the farm (NZ) would show the day before
+export const fmtLocalDay = (d, extra = {}) => d instanceof Date && !isNaN(d) ? fmtDate(ymd(d), extra) : '—';
+export const fmtTime = inst => inst || inst === 0 ? fmtIn(inst, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
+export const fmtDateTime = inst => inst || inst === 0 ? `${fmtDate(inst)} ${fmtTime(inst)}` : '—';
+const NF = new Map();
+// a number with a dot as decimal sign and a no-break space between thousands
+export function fmtNum(n, dp = 0) {
+  if (n == null || n === '') return '—';
+  const v = Number(n);
+  if (!Number.isFinite(v)) return '—';
+  if (!NF.has(dp)) NF.set(dp, new Intl.NumberFormat('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp }));
+  return NF.get(dp).format(v).replace(/,/g, ' ');
+}
+export const fmtKg = (n, dp = 1) => n == null || n === '' || !Number.isFinite(Number(n)) ? '—' : `${fmtNum(n, dp)} kg`;
+
+// "16 Nov" — the farm's day of an instant (extra: more Intl options, e.g. { weekday: 'short' }); the year when not this year
+export const farmDay = (inst, extra = {}) => inst ? fmtDate(inst, extra) : '—';
 // "08:05" — the farm's clock
-export const farmTime = inst => inst ? fmtIn(inst, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
+export const farmTime = fmtTime;
 // "16 Nov 08:05"
-export const farmWhen = inst => inst ? `${farmDay(inst)} ${farmTime(inst)}` : '—';
+export const farmWhen = inst => inst ? fmtDateTime(inst) : '—';
 // "2026-11-16" — the farm's day of an instant, as a date string
 export const farmDayOf = (inst, tz) => dayOnFarmClock(inst, tz || farmTz);
-// "16 Nov" from a date-only string (never through UTC)
-export const shortDay = s => s ? parseYmd(s).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : '—';
+// "16 Nov" from a date-only string (never through UTC); an instant is read on the farm's clock
+export const shortDay = s => s ? fmtDate(s) : '—';
 // "3 days ago" of an instant; "never" when empty
 export const ago = inst => {
   if (!inst) return 'never';
@@ -353,7 +443,7 @@ export const ago = inst => {
 };
 // "R 12 345" (the farm's sign, spaces as thousands); '—' for nothing
 // farm: the farm row, or just its currency code
-export const money = (n, farm) => n == null || n === '' ? '—' : `${curSign(typeof farm === 'string' ? { currency: farm } : farm)} ${Math.round(Number(n)).toLocaleString('en-ZA')}`;
+export const money = (n, farm) => n == null || n === '' ? '—' : `${curSign(typeof farm === 'string' ? { currency: farm } : farm)} ${fmtNum(Math.round(Number(n)))}`;
 // minutes → "1 h 05"; '—' for none
 export const hours = (m, zero = '—') => { m = Math.round(Number(m || 0)); return m ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : zero; };
 // one escaper for the few places that build HTML text
@@ -380,9 +470,8 @@ export const pref = {
   },
 };
 
-export const num = (v, dp = 0) =>
-  v == null ? '—' : Number(v).toLocaleString(undefined,
-    { minimumFractionDigits: dp, maximumFractionDigits: dp });
+// a number for reading: "1 234", num(1.5, 1) "1.5" (FORMATS above); '—' for null, "0" for '' (as it always was)
+export const num = (v, dp = 0) => v == null ? '—' : fmtNum(v === '' ? 0 : v, dp);
 
 // A card keeps its insects (FarmBox 0176–0179): what the counting made of a trap reading lower than the card had,
 // as a small pill — null when there is nothing to say. `check` is app.trap_check's answer.
@@ -402,15 +491,13 @@ export function trapCheckPill(check, total) {
   return p;
 }
 
-// A local date, printed short. Never through toISOString.
+
 // the farm's money sign: R for a South African farm, else its currency code (farm.currency, 0028)
 export const curSign = farm => !farm?.currency || farm.currency === 'ZAR' ? 'R' : farm.currency;
 
+// "17 Dec", "17 Dec 2025" — the same as shortDay / fmtDate (FORMATS above); was the browser's locale until B1
 export function shortDate(s) {
-  if (!s) return '—';
-  const [y, m, d] = String(s).slice(0, 10).split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined,
-    { day: 'numeric', month: 'short' });
+  return s ? fmtDate(s) : '—';
 }
 
 // ── icons ──────────────────────────────────────────────────────────────────

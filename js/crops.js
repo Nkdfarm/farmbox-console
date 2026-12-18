@@ -8,7 +8,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast, rpcInChunks, mergeValidated } from './api.js';
 import { loading, el, field, input, selectBox, toast, drawer, confirmDrawer, busy, systemLabel, mediumLabel, nurseryField, nurseryLine, pref,
-         parseYmd, farmDate, shortDay, money } from './ui.js';
+         parseYmd, farmDate, shortDay, money, fmtNum, fmtKg } from './ui.js';
 import { renderTimeline } from './timeline.js';
 import { tagCmd } from './registry.js';
 
@@ -134,7 +134,7 @@ function summary(cur) {
 // ── the proposal, before anyone commits to it ──────────────────────────────
 function proposalCard(proposed, cur, may) {
   const card = el('div', 'card card-pad');
-  card.style.marginBottom = 'var(--space-4)';
+  card.classList.add('sw-mb-4');
   card.style.borderLeft = '4px solid var(--accent)';
 
   const byCrop = new Map();
@@ -171,7 +171,7 @@ function proposalCard(proposed, cur, may) {
     tr.append(c(el('span', 'mono', String(g.n))));
     tr.append(c(el('span', null, shortDay(g.tp))));
     tr.append(c(el('span', null, shortDay(g.hs))));
-    tr.append(c(el('span', 'mono', Math.round(g.yield).toLocaleString() + ' kg')));
+    tr.append(c(el('span', 'mono', fmtKg(Math.round(g.yield), 0))));
     tr.append(c(el('span', 'mono', money(g.rev, cur))));
     tb.append(tr);
   });
@@ -180,15 +180,16 @@ function proposalCard(proposed, cur, may) {
   if (may) {
     const row = el('div', 'row');
     row.style.marginTop = 'var(--space-4)';
-    const drop = el('button', 'btn btn-danger', 'Discard the proposal');
+    const drop = el('button', 'btn btn-danger', 'Remove the proposal');
     drop.onclick = async () => {
-      if (!await confirmDrawer('Discard it?',
+      if (!await confirmDrawer('Remove it?',
         `${proposed.length} proposed batches will be removed. Nothing that is already `
-        + `growing or validated is touched.`, 'Discard', true)) return;
+        + `growing or validated is touched.`, 'Remove', true)) return;
+      busy(drop, true, 'Removing…');
       try {
         await rpcInChunks('cancel_crop_plan', proposed.map(b => b.id));
-        toast('Proposal discarded', 'ok'); await reload();
-      } catch (e) { toast(e.message, 'bad'); }
+        toast('Proposal removed', 'ok'); await reload();
+      } catch (e) { busy(drop, false, 'Remove the proposal'); toast(e.message, 'bad'); }
     };
     const ok = el('button', 'btn btn-primary', 'Validate all ' + proposed.length);
     ok.onclick = async () => {
@@ -212,16 +213,14 @@ function zoneCard(s, cur) {
   card.style.marginBottom = 'var(--space-3)';
 
   const head = el('div', 'row');
-  head.style.padding = 'var(--space-3) var(--space-4)';
-  head.style.borderBottom = '1px solid var(--border)';
+  head.classList.add('sw-zone-head');
   // The zone's name, then the system chosen for it on Farm setup (NFT, NGS, …)
   // in the same size, lighter. The medium is a tooltip on the system.
   head.append(el('b', null, s.name));
   const sys = el('span', 'zone-sys', systemLabel(s.type));
   const media = (s.media || []).map(m => mediumLabel(m)).join(', ');
   if (media) sys.title = 'Growing medium: ' + media;
-  sys.style.color = 'var(--text-muted, #9a9aa3)';
-  sys.style.fontWeight = '500';
+  sys.classList.add('sw-zone-sys');
   head.append(sys);
   if ((s.categories || []).length) {
     const c = el('span', 'pill warn', 'kept for ' + s.categories.join(', ').replace(/_/g, ' '));
@@ -229,7 +228,7 @@ function zoneCard(s, cur) {
     head.append(c);
   }
   const plants = (s.positions || []).reduce((a, p) => a + Number(p.capacity || 0), 0);
-  head.append(el('span', 'pill', `${(s.positions||[]).length} positions · ${plants.toLocaleString()} places`));
+  head.append(el('span', 'pill', `${(s.positions||[]).length} positions · ${fmtNum(plants)} places`));
   const free = (s.positions || []).filter(p => !(p.batches || []).length).length;
   if (free) head.append(el('span', 'pill warn', `${free} empty`));
   if (map.may_plan) {
@@ -281,7 +280,7 @@ function tile(p, s, cur) {
 
 // ── one position, and what to do with it ───────────────────────────────────
 function openPosition(p, s, cur) {
-  const d = drawer(p.code, `${s.name} · ${Number(p.capacity).toLocaleString()} places`
+  const d = drawer(p.code, `${s.name} · ${fmtNum(p.capacity)} places`
     + (p.area_m2 ? ` · ${Number(p.area_m2)} m²` : ''));
 
   const facts = el('div', 'set-group');
@@ -380,11 +379,12 @@ function openPosition(p, s, cur) {
         const val = cancellable.filter(b => b.status === 'validated').length;
         if (val && !await confirmDrawer('Remove them?',
           `${val} of them ${val === 1 ? 'is' : 'are'} validated: ${val === 1 ? 'its' : 'their'} open tasks and seedling orders go too.`, 'Remove', true)) return;
-        d.close();
+        busy(rm, true, 'Removing…');
         try {
           await rpc('cancel_crop_plan', { p_ids: cancellable.map(b => b.id) });
+          d.close();
           toast('Removed', 'ok'); await reload();
-        } catch (e) { toast(e.message, 'bad'); }
+        } catch (e) { busy(rm, false, 'Remove'); toast(e.message, 'bad'); }
       };
       d.footer.append(rm);
     }

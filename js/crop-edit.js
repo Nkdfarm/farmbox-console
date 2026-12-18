@@ -274,7 +274,7 @@ export async function editCrop(c, onSaved, farm) {
   // ── targets per phase and the bill of materials (0138) ──
   const PHASE_TYPES = [['germination', 'Germination'], ['nursery', 'Nursery'], ['transplant', 'Transplant'], ['vegetative', 'Vegetative'],
                        ['flowering', 'Flowering'], ['harvest_window', 'Harvest'], ['cleanup', 'Clean-up']];
-  const TFIELDS = [['ec', 'EC'], ['ph', 'pH'], ['air_temp', 'Air °C'], ['rh', 'RH %'], ['water_temp', 'Water °C']];
+  const TFIELDS = [['ec', 'EC (mS/cm)'], ['ph', 'pH'], ['air_temp', 'Air °C'], ['rh', 'RH %'], ['water_temp', 'Water °C']];
   const targets = (c.targets_raw || []).map(t => ({ ...t }));
   let targetsTouched = false;
   d.body.append(el('div', 'sec-title', 'Targets per phase'));

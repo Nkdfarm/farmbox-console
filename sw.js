@@ -9,7 +9,7 @@
 // Bump CACHE when the shell changes; the old one is deleted on activate.
 // TAG is the ?v= index.html puts on styles.css and app.js: the two must match
 // (the precached URL is the requested URL), so bump both together.
-const TAG = '20261217j';
+const TAG = '20261218a';
 const CACHE = 'farmbox-console-' + TAG;
 
 const SHELL = [
@@ -18,7 +18,8 @@ const SHELL = [
   './styles.css?v=' + TAG,
   './manifest.json',
   './js/app.js?v=' + TAG,
-  // every module: app.js imports them all at start, and one missing offline leaves a blank console
+  // every module, though since E4 (17 Dec 2026) the pages load on their first visit: offline (the farm box, the wall)
+  // a page never opened online must still open, and one missing leaves a blank view
   './js/aicost.js',
   './js/api.js',
   './js/assistant.js',
@@ -80,7 +81,15 @@ const SHELL = [
   './js/procedures.js',
   './js/product.js',
   './js/purchasing.js',
-  './js/reports.js',
+  './js/moved.js',
+  './js/ai-place.js',
+  './js/jump.js',
+  './js/shortcuts.js',
+  './js/notify.js',
+  './js/print.js',
+  './js/export.js',
+  './js/period.js',
+  './js/undo.js',
   './js/registry.js',
   './js/registry-catalogue.js',
   './js/robot.js',
@@ -91,6 +100,7 @@ const SHELL = [
   './js/kiosk.js',
   './js/sump.js',
   './js/timeline.js',
+  './js/today.js',
   './js/trapmap.js',
   './js/treatments.js',
   './js/ui.js',
@@ -188,6 +198,7 @@ const SHELL = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
+  './fonts/InterVariable.woff2',   // Inter, from the console itself (E3): offline too
 ];
 
 self.addEventListener('install', e => {

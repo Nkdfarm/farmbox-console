@@ -56,8 +56,7 @@ function paint() {
   const thr = data.may_edit ? el('button', 'btn', `Limits ${th.watch} / ${th.over} a day`) : el('span', 'pill', `watch ${th.watch} · over ${th.over} a day`);
   if (data.may_edit) thr.onclick = () => editThreshold(th);
   mount.append(pageHead(null,
-    'The sticky traps and their counts from the daily scouting. A trap over the limit raises an issue. ' +
-    'Curves run by date: a gap is a gap.', thr, add));
+    'The sticky traps and their counts from the daily scouting.', thr, add));
 
   // ── the numbers ──
   const tiles = el('div', 'tiles ipm-tiles');
@@ -78,7 +77,7 @@ function paint() {
   const sp = data.species || [];
   if (sp.length || data.ai_pending) {
     const c = el('div', 'card');
-    const head = el('div', 'row'); head.style.padding = 'var(--space-3) var(--space-4)';
+    const head = el('div', 'row sw-head-pad');
     head.append(el('b', null, 'Species on the traps'),
       el('span', 'hint', ' · from the trap photos somebody asked the AI about, last four weeks' +
         (data.ai_pending ? ` · ${data.ai_pending} photo${data.ai_pending > 1 ? 's' : ''} waiting` : '')));
@@ -87,13 +86,13 @@ function paint() {
     else c.append(emptyState('No photo named yet.'));
     mount.append(c);
   } else if (!data.ai_ready) {
-    mount.append(el('div', 'note', 'The AI is off: paste an Anthropic API key in Settings › Integrations, then open any trap photo and press Ask the AI.'));
+    mount.append(el('div', 'note', 'The AI is off: paste an Anthropic API key in Farm setup › Settings › Integrations, then open any trap photo and press Ask the AI.'));
   }
 
   // ── week by week ──
   if ((data.weeks || []).length) {
     const c = el('div', 'card');
-    const head = el('div', 'row'); head.style.padding = 'var(--space-3) var(--space-4)';
+    const head = el('div', 'row sw-head-pad');
     head.append(el('b', null, 'Week by week'), el('span', 'hint', ' · insects on all traps, and the busiest trap'));
     c.append(head);
     c.append(table([
@@ -108,7 +107,7 @@ function paint() {
   // ── the traps, zone by zone ──
   data.zones.filter(z => z.traps.length || true).forEach(z => {
     const c = el('div', 'card');
-    const head = el('div', 'row'); head.style.padding = 'var(--space-3) var(--space-4)';
+    const head = el('div', 'row sw-head-pad');
     head.append(el('b', null, z.name), el('span', 'hint', ` · ${z.traps.filter(t => t.active).length} trap${z.traps.filter(t => t.active).length === 1 ? '' : 's'}`));
     if (data.may_edit) {
       const b = el('button', 'btn btn-sm btn-ghost', '+ trap here');
@@ -164,7 +163,7 @@ function paint() {
 
   // ── the rounds ──
   const rc = el('div', 'card');
-  const rh = el('div', 'row'); rh.style.padding = 'var(--space-3) var(--space-4)';
+  const rh = el('div', 'row sw-head-pad');
   rh.append(el('b', null, 'Scouting rounds'), el('span', 'hint', ' · the last two weeks and the next two, zone by zone'));
   rc.append(rh);
   rc.append(table([
@@ -180,7 +179,7 @@ function paint() {
   // ── the latest photos ──
   if ((data.recent || []).some(r => r.photo_data)) {
     const gc = el('div', 'card');
-    const gh = el('div', 'row'); gh.style.padding = 'var(--space-3) var(--space-4)';
+    const gh = el('div', 'row sw-head-pad');
     gh.append(el('b', null, 'Latest readings'));
     gc.append(gh);
     const grid = el('div', 'ipm-gallery');
@@ -270,7 +269,7 @@ function openReading(t, r) {
       if (rr.ai_notes) secAI.append(el('p', 'ipm-ai-notes', rr.ai_notes));
     } else if (rr.ai_status === 'queued') secAI.append(el('div', 'hint', 'Sent to the AI — the answer is on the page at the next reload.'));
     else if (rr.ai_status === 'failed') secAI.append(el('div', 'note bad', 'The AI could not answer: ' + (rr.ai_error || 'unknown error')));
-    else if (rr.ai_status === 'no_key') secAI.append(el('div', 'hint', 'Not sent: no Anthropic API key. Paste one in Settings › Integrations.'));
+    else if (rr.ai_status === 'no_key') secAI.append(el('div', 'hint', 'Not sent: no Anthropic API key. Paste one in Farm setup › Settings › Integrations.'));
     else if (!rr.photo_data) secAI.append(el('div', 'hint', 'No photo to send.'));
     else secAI.append(el('div', 'hint', 'Not asked yet.'));
   };
@@ -300,7 +299,7 @@ function openReading(t, r) {
     const ai = el('button', 'btn', label());
     ai.title = 'Send this photo to Claude (Anthropic) to name the species';
     ai.onclick = async () => {
-      if (!data.ai_ready) { toast('Paste an Anthropic API key in Settings › Integrations first', 'bad'); return; }
+      if (!data.ai_ready) { toast('Paste an Anthropic API key in Farm setup › Settings › Integrations first', 'bad'); return; }
       busy(ai, true, 'Asking the AI… about half a minute');
       try {
         await rpc('identify_trap_species', { p_id: r.id, p_force: true });

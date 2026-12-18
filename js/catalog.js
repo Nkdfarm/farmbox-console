@@ -9,7 +9,7 @@
 // switched off rather than deleted, so a zone or crop that uses it keeps it.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
-import { el, input, toast, drawer, busy, catalog, setCatalog } from './ui.js';
+import { el, input, toast, drawer, busy, catalog, setCatalog, loading } from './ui.js';
 
 // the list as the server has it (with in_use counts), read once per page view
 let full = null;
@@ -24,7 +24,7 @@ async function read() {
 // times a year, so it lives in its own window rather than on the page.
 export function catalogCard(repaint) {
   const card = el('div', 'card card-pad');
-  card.style.marginTop = 'var(--space-4)';
+  card.classList.add('swo-mt-4');
   const row = el('div', 'row');
   const text = el('div');
   text.append(el('b', null, 'Available systems and media'));
@@ -44,7 +44,7 @@ export function catalogCard(repaint) {
 function openCatalog(repaint) {
   const d = drawer('Available systems and media', 'What every zone, crop and procedure picks from.');
   d.box.style.width = 'min(760px, 100vw)';
-  d.body.append(el('div', 'hint', 'Reading the list…'));
+  d.body.append(loading('Reading the list…'));
 
   const paint = c => {
     d.body.textContent = '';
@@ -174,7 +174,7 @@ function edit(c, onSaved) {
     sysBox.textContent = '';
     systems.forEach(s => {
       const card = el('div', 'card card-pad');
-      card.style.marginBottom = 'var(--space-3)';
+      card.classList.add('swo-mb-3');
       const line = el('div', 'row');
       line.style.flexWrap = 'nowrap';
       const label = input({ value: s.label || '', placeholder: 'Name, e.g. Aeroponics' });
@@ -194,7 +194,7 @@ function edit(c, onSaved) {
 
       const desc = input({ value: s.description || '', placeholder: 'How it works (optional)' });
       desc.style.width = '100%';
-      desc.style.marginTop = 'var(--space-2)';
+      desc.classList.add('swo-mt-2');
       desc.oninput = () => { s.description = desc.value; };
       card.append(desc);
 
@@ -202,7 +202,7 @@ function edit(c, onSaved) {
       const on = new Set(s.default_media);
       const chips = el('div', 'row');
       chips.style.flexWrap = 'wrap';
-      chips.style.marginTop = 'var(--space-2)';
+      chips.classList.add('swo-mt-2');
       chips.append(el('span', 'hint', 'Default media:'));
       media.filter(m => m.code && (m.active || on.has(m.code))).forEach(m => {
         const b = el('button', 'toggle', m.label || m.code);

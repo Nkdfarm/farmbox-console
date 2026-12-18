@@ -4,13 +4,13 @@
 // SITE is in plan metres (s, d); the model's frame is metres, Z up: x = −74.4 − d, y = s + 31.38, z = height.
 // The labels are children of the model's root, so they follow its rotation (three is Y up, the root is turned −90° on x).
 // The bays' own labels are the ones site3d draws (first sensor with a reading), not repeated here.
-import { el } from '../ui.js';
+import { el, fmtNum } from '../ui.js';
 import { site3d } from '../farmnet3d.js';
 
 const MODEL_X0 = -74.4, MODEL_Y0 = 31.38;
 const toModel = (s, d, z) => [MODEL_X0 - d, s + MODEL_Y0, z];
 const num = x => x && Number.isFinite(x.v) ? x.v : null;
-const fmt = (x, dp = 1) => x === null ? '—' : x.toFixed(dp);
+const fmt = (x, dp = 1) => x === null ? '—' : fmtNum(x, dp);
 
 export async function drawPlan3d(slot, fv) {
   const box = el('div', 'fv-3d');

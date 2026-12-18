@@ -11,17 +11,24 @@
 // the cost structure. For the unit's Admin, the Farm manager and the office.
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc } from './api.js';
-import { loading, el, pageHead, drawer, field, selectBox, toast, busy, cropAvatar, confirmDrawer, pref, farmDate, farmToday, curSign, shortDate, ymd, money as fmtMoney, emptyState } from './ui.js';
+import { exportCosts } from './export.js';
+import { periodPicker, periodRange, periodValue } from './period.js';
+import { loading, el, pageHead, drawer, field, selectBox, toast, busy, cropAvatar, confirmDrawer, pref, farmDate, farmToday, curSign, shortDate, ymd, money as fmtMoney, emptyState, fmtDate, fmtNum, fmtKg } from './ui.js';
 
-const PERIODS = [['month', 'This month'], ['quarter', 'Last 3 months'], ['year', 'This year'], ['12m', 'Last 12 months']];
+// Money keeps its calendar periods: a profit and loss is read by month, quarter and year, and ISO weeks would cut a month
+// in two. It gets the same control and the same Custom range (C5); the stored value is one of these or 'custom'.
+const PERIOD_KEY = 'fbc_money_period';
+const PERIODS = [['month', 'This month'], ['quarter', 'Last 3 months'], ['year', 'This year'], ['12m', 'Last 12 months'], ['custom', 'Custom']];
+const currentPeriod = () => periodValue(PERIOD_KEY, PERIODS.map(p => p[0]), {}, 'quarter');
 const CATS = [['seedlings', 'Seedlings'], ['materials', 'Materials'], ['nutrients', 'Nutrients'], ['labour', 'Labour'], ['energy', 'Energy'],
   ['water', 'Water'], ['rent', 'Rent'], ['equipment', 'Equipment'], ['maintenance', 'Maintenance'], ['transport', 'Transport'],
   ['packaging', 'Packaging'], ['marketing', 'Marketing'], ['admin', 'Admin'], ['insurance', 'Insurance'], ['finance', 'Finance'], ['other', 'Other']];
 const KIND_WORD = { direct: 'Direct clients', super_user: 'Super users', restaurant: 'Restaurants', retailer: 'Retailers', community: 'Communities',
   market_agent: 'Market agents', other: 'Other', unknown: 'Not in the book' };
 
-export function moneyRange(p = pref.get('fbc_money_period') || 'quarter') {
+export function moneyRange(p = currentPeriod()) {
   const t = farmDate();
+  if (p === 'custom') { const r = periodRange('custom', { key: PERIOD_KEY, toToday: true }); return { p_from: r.from, p_to: r.to }; }
   if (p === 'month') return { p_from: ymd(new Date(t.getFullYear(), t.getMonth(), 1)), p_to: ymd(t) };
   if (p === 'year') return { p_from: `${t.getFullYear()}-01-01`, p_to: ymd(t) };
   if (p === '12m') return { p_from: ymd(new Date(t.getFullYear() - 1, t.getMonth() + 1, 1)), p_to: ymd(t) };
@@ -44,28 +51,29 @@ async function load(fresh = false) {
 }
 const cur = () => curSign({ currency: data?.currency || farm?.currency });   // "R", as on Orders and Customers
 const money = n => fmtMoney(Number(n || 0), { currency: data?.currency || farm?.currency });
-const perKg = n => n == null ? '—' : `${cur()} ${Number(n).toFixed(2)}`;
-const monthName = s => new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', year: '2-digit' });
+const perKg = n => n == null ? '—' : `${cur()} ${fmtNum(Number(n), 2)}`;
+const monthName = s => fmtDate(String(s).slice(0, 10), { day: undefined });
 
 function paint() {
   mount.textContent = '';
-  const cp = pref.get('fbc_money_period') || 'quarter';
-  const seg = el('div', 'seg');
-  PERIODS.forEach(([v, label]) => {
-    const b = el('button', 'seg-btn', label); b.setAttribute('aria-pressed', String(v === cp));
-    b.onclick = () => { pref.set('fbc_money_period', v); load(); };
-    seg.append(b);
-  });
+  const seg = periodPicker({ key: PERIOD_KEY, value: currentPeriod(), onPick: () => load(), options: PERIODS });
   const add = data.may_edit ? el('button', 'btn btn-primary', 'Add a cost') : null;
   if (add) add.onclick = () => editCost(null);
-  mount.append(pageHead(null, 'Profit and loss, and the cost and price of a kilogram per crop. Estimates until an accountant sets the cost structure.', seg, add));
+  // Export CSV (D7, 18 Dec 2026): the cost entries of the period on screen
+  const csv = el('button', 'btn btn-sm btn-ghost', 'Export CSV');
+  csv.onclick = async () => {
+    busy(csv, true);
+    try { const r = moneyRange(); await exportCosts(farm, r.p_from, r.p_to); }
+    catch (e) { toast(e.message, 'error'); } finally { busy(csv, false); }
+  };
+  mount.append(pageHead(null, 'Profit and loss, and the cost and price of a kilogram per crop. Estimates.', seg, csv, add));
 
   const t = data.totals || {};
   const direct = Number(t.materials) + Number(t.labour) + Number(t.direct_entries);
   const gross = Number(t.revenue) - direct, net = gross - Number(t.indirect);
   const tiles = el('div', 'tiles mo-tiles');
   const tile = (v, l, s, tone) => { const x = el('div', 'tile' + (tone ? ' ' + tone : '')); const b = el('div', 'tile-body'); b.append(el('div', 'tile-value', v), el('div', 'tile-label', l)); if (s) b.append(el('div', 'tile-sub', s)); x.append(b); return x; };
-  tiles.append(tile(money(t.revenue), 'Revenue', `${Math.round(Number(t.kg_sold || 0)).toLocaleString()} kg delivered`),
+  tiles.append(tile(money(t.revenue), 'Revenue', `${fmtKg(Math.round(Number(t.kg_sold || 0)), 0)} delivered`),
                tile(money(direct), 'Direct costs', `materials ${money(t.materials)} · labour ${money(t.labour)} · other ${money(t.direct_entries)}`),
                tile(money(gross), 'Gross margin', Number(t.revenue) ? `${Math.round(100 * gross / Number(t.revenue))}% of revenue` : null, gross < 0 ? 'bad' : ''),
                tile(money(t.indirect), 'Indirect costs'),
@@ -111,13 +119,13 @@ function paint() {
       const pct = m != null && Number(c.price_kg) > 0 ? Math.round(100 * m / Number(c.price_kg)) : null;
       const mb = el('td'); const bar = el('div', 'yd-bar' + (pct != null && pct < 20 ? ' short' : '')); const f = el('i'); f.style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
       bar.append(f); mb.append(bar, el('span', 'hint', pct == null ? '—' : `${pct}%`));
-      tr.append(av, el('td', null, c.crop), el('td', 'num', Math.round(c.kg).toLocaleString()), el('td', 'num', perKg(c.price_kg)), el('td', 'num', perKg(c.cost_kg)),
+      tr.append(av, el('td', null, c.crop), el('td', 'num', fmtNum(Math.round(c.kg))), el('td', 'num', perKg(c.price_kg)), el('td', 'num', perKg(c.cost_kg)),
                 el('td', 'num ' + (m != null && m < 0 ? 'warn' : ''), perKg(m)), mb,
                 el('td', 'num', money(c.materials)), el('td', 'num', money(c.labour)), el('td', 'num', money(c.overhead)));
       body.append(tr);
     });
     tb.append(body); cc.append(tb);
-    cc.append(el('div', 'hint', `Cost a kg: the bill of materials at cost, the labour of the batch's tasks at the average hourly cost, its direct costs, and the indirect costs shared at ${cur()} ${Number(data.overhead_rate_m2_day || 0).toFixed(3)} a m² a day in the ground. The price a kg is what it was delivered at, else the price book.`));
+    cc.append(el('div', 'hint', `Cost a kg: the bill of materials at cost, the labour of the batch's tasks at the average hourly cost, its direct costs, and the indirect costs shared at ${cur()} ${fmtNum(Number(data.overhead_rate_m2_day || 0), 3)} a m² a day in the ground. The price a kg is what it was delivered at, else the price book.`));
   }
   mount.append(cc);
 
@@ -129,7 +137,7 @@ function paint() {
     const t2 = el('table', 'table');
     t2.innerHTML = '<thead><tr><th>Customers</th><th class="num">kg</th><th class="num">Revenue</th><th class="num">Price a kg</th></tr></thead>';
     const b2 = el('tbody');
-    data.channels.forEach(x => { const tr = el('tr'); tr.append(el('td', null, KIND_WORD[x.kind] || x.kind), el('td', 'num', Math.round(x.kg).toLocaleString()), el('td', 'num', money(x.revenue)), el('td', 'num', perKg(x.price_kg))); b2.append(tr); });
+    data.channels.forEach(x => { const tr = el('tr'); tr.append(el('td', null, KIND_WORD[x.kind] || x.kind), el('td', 'num', fmtNum(Math.round(x.kg))), el('td', 'num', money(x.revenue)), el('td', 'num', perKg(x.price_kg))); b2.append(tr); });
     t2.append(b2); ch.append(t2);
   }
   const ct = el('div', 'card card-pad');
@@ -182,7 +190,8 @@ function editCost(e) {
     const rm = el('button', 'btn btn-danger', 'Remove');
     rm.onclick = async () => {
       if (!await confirmDrawer('Remove this cost?', `${shortDate(e.day)} · ${money(e.amount)}`, 'Remove', true)) return;
-      try { await rpc('remove_cost', { p_id: e.id }); d.close(); load(true); } catch (x) { toast(x.message, 'bad'); }
+      busy(rm, true, 'Removing…');
+      try { await rpc('remove_cost', { p_id: e.id }); d.close(); load(true); } catch (x) { busy(rm, false, 'Remove'); toast(x.message, 'bad'); }
     };
     d.footer.append(rm);
   }

@@ -1,6 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// Dashboard › Yield (migration 0133, console 0.7.145; one crop at a time and the
-// year's course, migration 0235)
+// The yield against plan (migration 0133, console 0.7.145; one crop at a time and the
+// year's course, migration 0235). Dashboard › Yield until 17 Dec 2026; since then the top of Grow › Harvest
+// (harvest.js, design review A3), drawn there with no page head of its own: its period sits on its own line.
 //
 // Planned against harvested, week by week, per crop and per zone; waste; kg per
 // m² of the batches that finished; the finished batches from best to worst
@@ -15,29 +16,45 @@
 // own: before, a crop in production was in no table until its last cut.
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc } from './api.js';
-import { loading, el, pageHead, cropAvatar, pref, farmDate, drawer, confirmDrawer, field, input, selectBox, toast, busy, ymd, emptyState } from './ui.js';
+import { periodPicker, periodRange, periodValue } from './period.js';
+import { loading, el, pageHead, cropAvatar, pref, farmDate, drawer, confirmDrawer, field, input, selectBox, toast, busy, ymd, emptyState, fmtDate, fmtNum, fmtKg } from './ui.js';
 
-const PERIODS = [['28', '4 weeks'], ['91', '3 months'], ['182', '6 months'], ['365', 'A year']];
+const PERIOD_KEY = 'fbc_yield_period';
+const VALID = ['week', '4weeks', 'season', 'custom'];
+// older stored choices (a number of days) → the nearest new one (C5)
+const LEGACY = { '28': '4weeks', '91': 'season', '182': 'season', '365': 'season' };
+const currentPeriod = () => periodValue(PERIOD_KEY, VALID, LEGACY, 'season');
 const CROP_KEY = 'fbc_yield_crop';
-const kg = n => `${Math.round(Number(n || 0)).toLocaleString()} kg`;
-const nice = s => s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '—';
+const kg = n => fmtKg(Math.round(Number(n || 0)), 0);
+const nice = s => s ? fmtDate(String(s).slice(0, 10)) : '—';
 const pctOf = (a, b) => Number(b) > 0 ? Math.round(100 * Number(a) / Number(b)) : null;
-const perM2 = v => v == null ? '—' : Number(v).toFixed(1);
-const fmt1 = v => Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 });
+const perM2 = v => v == null ? '—' : fmtNum(v, 1);
+const fmt1 = v => fmtNum(v, 1);
 // a round top for the scale: 1, 2 or 5 times a power of ten, at least the highest bar
 const niceMax = v => { if (!(v > 0)) return 1; const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 2.5, 5, 10].map(f => f * p).find(x => x >= v); };
 const YEAR_HINT = 'What it gave per m² from its transplant to its last cut, scaled to a year: the weeks before the first cut count too.';
 
-export function yieldRange() {
-  const days = Number(pref.get('fbc_yield_period')) || 91;
-  const t = farmDate();
-  return { p_from: ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() - days + 1)), p_to: ymd(t) };
+// the range ends today ("up to today"), not on the Sunday
+// yieldRange is what app.js warms: the chart is shown only inside Grow › Harvest now (A3), so it is that page's period
+export function yieldRange() { return embeddedRange(); }
+function ownRange() {
+  const r = periodRange(currentPeriod(), { key: PERIOD_KEY, toToday: true });
+  return { p_from: r.from, p_to: r.to };
 }
+// inside Grow › Harvest the chart follows the page's one period (Harvest's choice, up to today) — browser check 18 Dec 2026
+const HARVEST_KEY = 'fbc_harvest_period';
+function embeddedRange() {
+  const v = periodValue(HARVEST_KEY, VALID, { month: '4weeks', quarter: 'season', year: 'season' }, '4weeks');
+  const r = periodRange(v, { key: HARVEST_KEY, toToday: true });
+  return { p_from: r.from, p_to: r.to };
+}
+const rangeFor = mount => (mount?.dataset?.yd === 'embedded' ? embeddedRange() : ownRange());
 
-export async function renderYield(mount, farm, fresh = false) {
-  const here = mount;
+// opt: true (or { fresh: true }) reads the server's answer, not the kept copy
+export async function renderYield(mount, farm, opt = false) {
+  const here = mount, fresh = opt === true || opt?.fresh === true;
   const crop = pref.get(CROP_KEY) || null;
-  await openFast([['yield_dashboard', { p_farm: farm.id, ...yieldRange(), ...(crop ? { p_crop: crop } : {}) }]], {
+  await openFast([['yield_dashboard', { p_farm: farm.id, ...rangeFor(mount), ...(crop ? { p_crop: crop } : {}) }]], {
     fresh,
     show: ([d]) => {
       // a crop kept from another period or FarmBox that has nothing here: back to all of them, read again
@@ -52,14 +69,13 @@ export async function renderYield(mount, farm, fresh = false) {
 
 function paint(mount, farm, d) {
   mount.textContent = '';
-  const seg = el('div', 'seg');
-  const cur = pref.get('fbc_yield_period') || '91';
-  PERIODS.forEach(([v, label]) => {
-    const b = el('button', 'seg-btn', label); b.setAttribute('aria-pressed', String(v === cur));
-    b.onclick = () => { pref.set('fbc_yield_period', v); renderYield(mount, farm); };
-    seg.append(b);
-  });
-  mount.append(pageHead(null, 'Harvested against the plan, up to today.', seg));
+  // inside Grow › Harvest (mount.dataset.yd = 'embedded'): a line of its own, and the page's period, not one of its own
+  if (mount.dataset.yd === 'embedded') {
+    const head = el('div', 'yd-head');
+    head.append(el('div', 'sec-title', 'Against the plan'), el('span', 'hint', 'Harvested against the plan, up to today.'));
+    mount.append(head);
+  } else mount.append(pageHead(null, 'Harvested against the plan, up to today.',
+    periodPicker({ key: PERIOD_KEY, value: currentPeriod(), onPick: () => renderYield(mount, farm) })));
 
   // the crops of the period, one button each, the biggest first; "All crops" in front
   const crops = d.crops || [];
@@ -96,7 +112,7 @@ function paint(mount, farm, d) {
                tile(kg(t.planned_to_date), 'Planned so far', `${kg(t.planned)} over the whole period`),
                tile(p == null ? '—' : `${p}%`, 'Of plan so far', null, p != null && p < 80 ? 'bad' : ''),
                tile(Number(t.harvested) ? `${Math.round(100 * Number(t.waste || 0) / (Number(t.harvested) + Number(t.waste || 0)))}%` : '—', 'Waste', kg(t.waste)),
-               tile(t.kg_m2 == null ? '—' : `${Number(t.kg_m2).toFixed(1)}`, 'kg per m²', `${t.batches_finished || 0} finished batches`));
+               tile(t.kg_m2 == null ? '—' : fmtNum(t.kg_m2, 1), 'kg per m²', `${t.batches_finished || 0} finished batches`));
   mount.append(tiles);
 
   // the chart: its step follows the period (a week up to three months, two weeks up to six, a month for a year). The bars
@@ -115,11 +131,11 @@ function paint(mount, farm, d) {
   // a month is named by its name, with its year on the first one and on January (a year's view shows the same month twice)
   const stepLabel = (s, i) => {
     if (step !== 'month') return nice(s.from);
-    const dt = new Date(String(s.from).slice(0, 10) + 'T12:00:00');
-    return dt.toLocaleDateString(undefined, i === 0 || dt.getMonth() === 0 ? { month: 'short', year: '2-digit' } : { month: 'short' });
+    const first = i === 0 || String(s.from).slice(5, 7) === '01';
+    return fmtDate(String(s.from).slice(0, 10), first ? { day: undefined, year: 'numeric' } : { day: undefined, year: false });
   };
   const span = s => step === 'month'
-    ? new Date(String(s.from).slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    ? fmtDate(String(s.from).slice(0, 10), { day: undefined, month: 'long', year: 'numeric' })
     : s.from === s.to ? nice(s.from) : `${nice(s.from)} – ${nice(s.to)}`;
   const kgOf = s => Math.max(Number(s.planned || 0), Number(s.harvested || 0) + Number(s.waste || 0));
   const num = v => v == null ? null : Number(v);
@@ -135,9 +151,9 @@ function paint(mount, farm, d) {
   } else {
     const plot = el('div', 'yd-plot');
     const axis = el('div', 'yd-axis');
-    [max, max / 2, 0].forEach(v => axis.append(el('span', null, fmt1(v))));
+    [max, max / 2, 0].forEach(v => axis.append(el('span', null, fmtNum(v, Number.isInteger(v) ? 0 : 1))));
     const raxis = el('div', 'yd-axis yd-axis-r');
-    if (lines) [ymax, ymax / 2, 0].forEach(v => raxis.append(el('span', null, fmt1(v))));
+    if (lines) [ymax, ymax / 2, 0].forEach(v => raxis.append(el('span', null, fmtNum(v, Number.isInteger(v) ? 0 : 1))));
     const chart = el('div', 'yd-chart');
     const grid = el('div', 'yd-gridlines'); grid.append(el('i'), el('i'), el('i'));
     chart.append(grid);
@@ -214,7 +230,7 @@ function paint(mount, farm, d) {
       const tr = el('tr');
       const av = el('td'); av.append(cropAvatar({ name: r.crop, category: r.category, photo_url: r.photo_url }, 'xs'));
       const year = el('td', 'num yd-year', perM2(r.projected_kg_m2_year)); year.title = YEAR_HINT;
-      tr.append(av, el('td', null, r.crop), el('td', 'hint', [r.zone, r.system !== r.zone ? r.system : null, r.position].filter(Boolean).join(' · ') + (r.m2 ? ` · ${Number(r.m2).toLocaleString()} m²` : '')),
+      tr.append(av, el('td', null, r.crop), el('td', 'hint', [r.zone, r.system !== r.zone ? r.system : null, r.position].filter(Boolean).join(' · ') + (r.m2 ? ` · ${fmtNum(r.m2)} m²` : '')),
                 el('td', 'hint', nice(r.started)), el('td', 'hint', nice(r.first_cut)), el('td', 'num', String(r.cuts || 0)),
                 el('td', 'num', kg(r.kg)), el('td', 'num', kg(r.kg_28)), el('td', 'num', perM2(r.kg_m2)), year);
       body.append(tr);
@@ -242,7 +258,7 @@ function paint(mount, farm, d) {
       b.append(f); bar.append(b, el('span', 'hint', p == null ? '—' : `${p}%`));
       const year = el('td', 'num', perM2(r.projected_kg_m2_year)); year.title = YEAR_HINT;
       tr.append(n, el('td', 'num', kg(r.planned_to_date)), el('td', 'num', kg(r.harvested)), bar,
-                el('td', 'num', r.kg_m2 == null ? '—' : Number(r.kg_m2).toFixed(1)), year, el('td', 'num', Number(r.waste) ? kg(r.waste) : '—'));
+                el('td', 'num', perM2(r.kg_m2)), year, el('td', 'num', Number(r.waste) ? kg(r.waste) : '—'));
       tb.append(tr);
     });
     t.append(tb);
@@ -270,7 +286,7 @@ function paint(mount, farm, d) {
       tr.append(av, el('td', null, r.crop), el('td', 'hint', [r.zone, r.system, r.position].filter(Boolean).join(' · ')),
                 el('td', 'num', kg(r.kg)), el('td', 'num', kg(r.expected)),
                 el('td', 'num ' + (r.pct != null && r.pct < 80 ? 'warn' : ''), r.pct == null ? '—' : `${r.pct}%`),
-                el('td', 'num', r.kg_m2 == null ? '—' : Number(r.kg_m2).toFixed(1)), el('td', 'hint', nice(r.last_cut)));
+                el('td', 'num', perM2(r.kg_m2)), el('td', 'hint', nice(r.last_cut)));
       tb.append(tr);
     });
     t.append(tb);
@@ -306,7 +322,7 @@ async function openStep(farm, d, s, title, chosen, reload) {
       what.append(cropAvatar({ name: c.crop, category: c.category, photo_url: c.photo_url }, 'xs'),
                   el('b', null, nice(c.date)), el('span', null, c.crop),
                   el('span', 'hint', [c.zone, c.position, c.lot ? `lot ${c.lot}` : null].filter(Boolean).join(' · ')));
-      const fig = el('div', 'yd-cut-kg', `${Number(c.kg).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg` + (Number(c.waste) ? ` · waste ${fmt1(c.waste)} kg` : ''));
+      const fig = el('div', 'yd-cut-kg', fmtKg(c.kg) + (Number(c.waste) ? ` · waste ${fmt1(c.waste)} kg` : ''));
       const who = el('div', 'hint', (c.from_phone ? 'from the phone' : 'typed or imported') + (c.by ? ` · ${c.by}` : ''));
       row.append(what, fig, who);
       if (data.may_edit) {

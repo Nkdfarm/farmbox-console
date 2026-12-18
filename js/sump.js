@@ -14,7 +14,7 @@
 // paper tracker's. Nothing here sets a limit: they are the unit's own, in Connections.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
-import { el, num, drawer, confirmDrawer, toast, busy, input, field, farmInstant, farmToday, parseNoon as parse, shortDay, farmTime, emptyState } from './ui.js';
+import { el, num, drawer, confirmDrawer, toast, busy, input, field, farmInstant, farmToday, parseNoon as parse, shortDay, farmTime, emptyState, fmtDate, loading } from './ui.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const METRICS = [
@@ -59,7 +59,7 @@ function curve(h, m, big = false) {
   if (big) {
     mk('line', { x1: L, x2: W - R, y1: H - B, y2: H - B, class: 'pd-axis' }, svg);
     [[min + pad, 'end'], [max - pad, 'end']].forEach(([v]) => { const t = mk('text', { x: L - 3, y: y(v) + 3, class: 'pd-ax-t', 'text-anchor': 'end' }, svg); t.textContent = num(v, m.dp > 1 ? 1 : 0); });
-    [[t0 + 432e5, 'start'], [t1 - 432e5, 'end']].forEach(([t, a]) => { const tx = mk('text', { x: x(t), y: H - 3, class: 'pd-ax-t', 'text-anchor': a }, svg); tx.textContent = new Date(t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }); });
+    [[t0 + 432e5, 'start'], [t1 - 432e5, 'end']].forEach(([t, a]) => { const tx = mk('text', { x: x(t), y: H - 3, class: 'pd-ax-t', 'text-anchor': a }, svg); tx.textContent = fmtDate(t); });
   }
   if (pts.length > 1) mk('polyline', { points: pts.map(p => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(' '), class: 'sp-line' }, svg);
   pts.forEach((p, i) => {
@@ -151,7 +151,7 @@ export function openSump(farm, { sump, day = null, onChange = null } = {}) {
   let readSeq = 0;               // 30 → 365 → another sump clicked quickly: only the last choice draws
   const read = async () => {
     const my = ++readSeq;
-    body.textContent = ''; body.append(el('div', 'hint', 'Reading…'));
+    body.textContent = ''; body.append(loading('Reading…'));
     try { const r = await rpc('sump_history', { p_farm: farm.id, p_zone: null, p_system: null, p_day: day, p_days: days, p_sump: cur }); if (my !== readSeq) return; h = r; paint(); }
     catch (e) { if (my !== readSeq) return; body.textContent = ''; body.append(el('div', 'note bad', e.message)); }
   };
@@ -197,7 +197,8 @@ export function openSump(farm, { sump, day = null, onChange = null } = {}) {
           x.onclick = async () => {
             // it asks first (13 Oct 2026): a typed reading went on one click of a small ✕ beside its row
             if (!await confirmDrawer('Remove this reading?', 'It leaves the curve and the report of its day. A reading typed by mistake is what this is for.', 'Remove', true)) return;
-            try { await rpc('save_sump_reading', { p: { sump_id: h.sump.id, id: r.id, remove: true } }); read(); onChange?.(); } catch (e) { toast(e.message, 'bad'); }
+            x.disabled = true;
+            try { await rpc('save_sump_reading', { p: { sump_id: h.sump.id, id: r.id, remove: true } }); read(); onChange?.(); } catch (e) { x.disabled = false; toast(e.message, 'bad'); }
           };
           last.append(x);
         }

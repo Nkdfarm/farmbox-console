@@ -53,13 +53,13 @@ function openFamilies(onChange) {
     d.body.textContent = '';
     LIST.families.forEach(f => {
       const c = el('div', 'card card-pad');
-      c.style.marginBottom = 'var(--space-3)';
+      c.classList.add('swo-mb-3');
       const h = el('div', 'row');
       h.append(el('b', null, f.name), el('span', 'hint', `${f.procedures ?? 0} procedures`));
       if (!f.active) h.append(el('span', 'pill warn', 'off'));
       c.append(h);
       const chips = el('div', 'chips');
-      chips.style.marginTop = 'var(--space-2)';
+      chips.classList.add('swo-mt-2');
       (f.subfamilies || []).forEach(s => {
         const t = subFamilyTag(s.name, 'chip');
         t.title = `${s.procedures ?? 0} procedures · ${s.people ?? 0} people` + (s.active ? '' : ' · off');
@@ -106,7 +106,7 @@ function editFamilies(onSaved) {
     box.textContent = '';
     fams.forEach(f => {
       const c = el('div', 'card card-pad');
-      c.style.marginBottom = 'var(--space-3)';
+      c.classList.add('swo-mb-3');
       const h = el('div', 'row');
       h.style.flexWrap = 'nowrap';
       const fn = input({ value: f.name, placeholder: 'Family' });

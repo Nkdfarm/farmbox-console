@@ -1,6 +1,6 @@
 // steady harvest over several zones: groups, banner, options window and preview
 import { el, busy, toast, once, confirmDrawer, drawer, field, selectBox, systemLabel, loading,
-         cropAvatar, emptyState } from '../ui.js';
+         cropAvatar, emptyState, fmtNum, fmtKg } from '../ui.js';
 import { rpc } from '../api.js';
 import { paint, reload, fits } from './index.js';
 import { kgRow, plantsRow } from './weeks.js';
@@ -25,7 +25,7 @@ const groupById = id => steadyGroups().find(g => g.id === id) || null;
 export const groupColour = g => `hsl(${g?.hue ?? 205} 60% 50%)`;
 // a group is called what somebody named it, else after its crops
 export function groupName(g) {
-  if (!g) return 'New steady group';
+  if (!g) return 'Add a steady group';
   if (g.name) return g.name;
   const crops = [...new Set((S.data.systems || []).filter(s => s.steady_group_id === g.id).map(s => cropById(s.steady_crop_id)?.name).filter(Boolean))];
   return crops.length ? 'Steady · ' + crops.join(' + ') : 'Steady group';
@@ -53,7 +53,7 @@ export function steadyBar() {
   no.onclick = () => { S.steadyMode = false; S.steadyPick.clear(); S.steadyEdit = null; paint(); };
   const title = el('b');
   if (g) { const sw = el('i', 'tl-group-swatch'); sw.style.background = groupColour(g); title.append(sw, `Zones of ${groupName(g)}`); }
-  else title.append('New steady group — pick its zones');
+  else title.append('Add a steady group — pick its zones');
   bar.append(title, count, el('div', 'spacer'), go, no);
   S.steadyBanner = { count, go };
   paintBanner();
@@ -173,7 +173,7 @@ function defaultCrop(sys) {
 function openSteadyOptions(ids, groupId) {
   const g = groupById(groupId) || {};
   const zones = ids.map(id => (S.data.systems || []).find(s => s.id === id)).filter(Boolean);
-  const d = drawer(groupId ? groupName(g) : 'New steady group',
+  const d = drawer(groupId ? groupName(g) : 'Add a steady group',
     `${zones.length} zone${zones.length === 1 ? '' : 's'} planned together: every position replanted on a fixed weekly rhythm, for an even harvest`);
   const obj = selectBox(OBJECTIVES, g.objective || 'per_crop');
   const hz = selectBox([['91', '13 weeks'], ['182', '26 weeks'], ['364', '52 weeks']], String(g.horizon || 182));
@@ -185,7 +185,7 @@ function openSteadyOptions(ids, groupId) {
     const fitting = (S.data.crops || []).filter(c => fits(c, sys));
     const crop = selectBox(fitting.map(c => [c.id, c.name]), defaultCrop(sys));
     const cur = (sys.positions || []).length;
-    const opts = (sys.splits || []).map(o => [String(o.n), `${o.n} × ${Math.round(Number(o.places_each)).toLocaleString()} · ${rowsText(o.rows_each)}`]);
+    const opts = (sys.splits || []).map(o => [String(o.n), `${o.n} × ${fmtNum(Math.round(Number(o.places_each)))} · ${rowsText(o.rows_each)}`]);
     if (!opts.some(o => Number(o[0]) === cur)) opts.push([String(cur), `${cur} (now)`]);
     const pos = selectBox(opts.sort((a, b) => Number(b[0]) - Number(a[0])), String(cur));
     pos.disabled = !!sys.locked;
@@ -237,7 +237,7 @@ function openSteadyOptions(ids, groupId) {
       const r = await rpc('steady_apply', args());
       d.close();
       S.steadyMode = false; S.steadyPick.clear(); S.steadyEdit = null;
-      toast(`Steady harvest: ${r.batches} batches proposed over ${zones.length} zone${zones.length === 1 ? '' : 's'} · ≈ ${Math.round(r.expected_kg || 0).toLocaleString()} kg` +
+      toast(`Steady harvest: ${r.batches} batches proposed over ${zones.length} zone${zones.length === 1 ? '' : 's'} · ≈ ${fmtKg(Math.round(r.expected_kg || 0), 0)}` +
             " · Undo is in the group's bar", 'ok');
       await reload();
     } catch (e) { busy(go, false, 'Plan it'); toast(e.message, 'bad'); }
@@ -265,8 +265,8 @@ function drawSteadyPreview(box, r) {
     const meter = el('div', 'tl-steady-meter'); const f = el('i'); f.style.width = Math.max(4, 100 - Math.min(100, (cv ?? 1) * 100)) + '%'; meter.append(f);
     const facts = el('div', 'st-facts');
     facts.append(el('span', null, `${s.positions} position${s.positions === 1 ? '' : 's'}, each replanted every ${s.cycle_weeks} week${s.cycle_weeks === 1 ? '' : 's'}`),
-                 el('span', 'hint', r.objective === 'harvests' ? `${Number(s.mean || 0).toFixed(1)} harvests a week, ${pct(cv)}`
-                                    : `≈ ${Math.round(s.mean || 0).toLocaleString()} kg a week (${Math.round(s.min || 0)}–${Math.round(s.max || 0)}), ${pct(cv)}`),
+                 el('span', 'hint', r.objective === 'harvests' ? `${fmtNum(s.mean || 0, 1)} harvests a week, ${pct(cv)}`
+                                    : `≈ ${fmtKg(Math.round(s.mean || 0), 0)} a week (${Math.round(s.min || 0)}–${Math.round(s.max || 0)}), ${pct(cv)}`),
                  el('span', 'hint', s.from ? `even from ${nice(s.from)}` : ''));
     if (Number(s.skipped)) facts.append(el('span', 'hint', `${s.skipped} planting${s.skipped == 1 ? '' : 's'} skipped: a batch already stands there`));
     line.append(name, facts, meter);
@@ -274,7 +274,7 @@ function drawSteadyPreview(box, r) {
   });
   box.append(list);
   if (r.total && r.total.cv != null && (r.series || []).length > 1)
-    box.append(el('div', 'hint', `All these zones together: ≈ ${Math.round(r.total.mean || 0).toLocaleString()} ${r.objective === 'harvests' ? 'harvests' : 'kg'} a week, ${pct(r.total.cv)}`));
+    box.append(el('div', 'hint', `All these zones together: ≈ ${fmtNum(Math.round(r.total.mean || 0))} ${r.objective === 'harvests' ? 'harvests' : 'kg'} a week, ${pct(r.total.cv)}`));
   const weeks = r.weeks || [];
   if (!weeks.length) { box.append(emptyState('Nothing would be harvested inside the window.')); return; }
   const max = Math.max(1, ...weeks.map(w => Number(r.objective === 'harvests' ? w.cuts : w.kg)));
@@ -291,7 +291,7 @@ function drawSteadyPreview(box, r) {
         col.append(seg);
       });
     }
-    col.title = `Week of ${nice(w.w)}: ${Math.round(w.kg).toLocaleString()} kg · ${w.cuts} harvest${w.cuts === 1 ? '' : 's'} starting` +
+    col.title = `Week of ${nice(w.w)}: ${fmtKg(Math.round(w.kg), 0)} · ${w.cuts} harvest${w.cuts === 1 ? '' : 's'} starting` +
       Object.entries(w.c || {}).map(([id, kg]) => `\n  ${cropById(id)?.name || 'crop'}: ${Math.round(kg)} kg`).join('');
     chart.append(col);
   });

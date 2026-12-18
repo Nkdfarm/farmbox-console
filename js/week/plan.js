@@ -1,5 +1,5 @@
 // the Friday plan drawer: roster, load, exceptions, Draft and Validate
-import { drawer, el, parseYmd, once, confirmDrawer, toast, busy, avatar, emptyState, farmWhen } from '../ui.js';
+import { drawer, el, parseYmd, once, confirmDrawer, toast, busy, avatar, emptyState, farmWhen, fmtDate, fmtNum } from '../ui.js';
 import { rpc } from '../api.js';
 import { roleLabel } from '../people.js';
 import { focusWeek, load } from './index.js';
@@ -12,16 +12,13 @@ export function planDrawer() {
   S.data = weeks.get(wk);
   const plan = S.data?.plan, may = S.data?.may_plan;
   const end = shift(wk, 6);
-  const f = s => parseYmd(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const f = s => fmtDate(s);
   const d = drawer(`The plan for ${f(wk)} – ${f(end)}`,
     'The planner proposes a name against every task from the roster, who is away, who is responsible for what and who holds which skill. Change what you disagree with on the board, then validate.');
   d.box.style.width = 'min(820px, 100vw)';
   d.body.append(summary(plan));
   if (!plan) {
-    const e = el('div', 'empty');
-    e.append(el('h3', null, 'No plan for this week yet'));
-    e.append(el('p', null, may ? 'Draft one and the planner proposes the whole week in a second.' : 'A manager of this FarmBox drafts it.'));
-    d.body.append(e);
+    d.body.append(emptyState('No plan for this week yet. ' + (may ? 'Draft one and the planner proposes the whole week in a second.' : 'A manager of this unit drafts it.')));
   } else {
     const exceptions = plan.exceptions || [];
     if (exceptions.length) d.body.append(exceptionsCard(exceptions));
@@ -86,12 +83,12 @@ function exceptionsCard(list) {
     const g = groups.get(key); g.n++; if (e.title) g.titles.push(e.title);
   }
   const card = el('div', 'card card-pad');
-  card.style.marginBottom = 'var(--space-4)';
+  card.classList.add('swo-mb-4');
   card.style.borderLeft = '4px solid var(--warning)';
   card.append(el('b', null, `${list.length} thing${list.length === 1 ? '' : 's'} the planner could not settle`));
   card.append(el('div', 'hint', 'These are not errors — they are the week telling you something. Nothing is hidden or dropped.'));
   const box = el('div', 'resp');
-  box.style.marginTop = 'var(--space-3)';
+  box.classList.add('swo-mt-3');
   for (const g of groups.values()) {
     const line = el('div', 'note ' + (g.kind === 'unassigned' ? 'warn' : ''));
     line.append(el('b', null, g.date ? longDate(g.date) + ' — ' : ''));

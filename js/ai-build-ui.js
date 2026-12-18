@@ -317,7 +317,7 @@ const timed = (p, ms) => Promise.race([p, new Promise((_, bad) => setTimeout(() 
 export async function startBuild(plan, ctx) {
   if (current || starting) { toast('A build is already running or waiting for your review', 'bad'); return null; }
   const farm = ctx.farm;
-  if (!farm) { toast('Choose a FarmBox first', 'bad'); return null; }
+  if (!farm) { toast('Choose a unit first', 'bad'); return null; }
   starting = true; startGone = false;
   let release, run = null;
   try {
@@ -342,16 +342,16 @@ async function begin(plan, ctx, farm, release) {
   }));
   const mayBuild = (family, unit) => {
     const fams = permsOf.get(unit || farm.id);
-    if (!fams) return 'the AI permissions of this FarmBox could not be read';
+    if (!fams) return 'the AI permissions of this unit could not be read';
     const f = fams.get(family);
-    return f && f.propose && f.build && !f.always_off ? true : `this FarmBox does not let the AI build changes of ${f?.label || family} (Team › AI permissions)`;
+    return f && f.propose && f.build && !f.always_off ? true : `this unit does not let the AI build changes of ${f?.label || family} (Farm setup › AI)`;
   };
   // each step runs on its own unit (a site of sister units): the FarmBox object when it is the one open, else its id
   const farmFor = unit => (!unit || unit === farm.id ? farm : { id: unit });
   const budget = async () => {
     const b = await rpc('ai_build_budget', { p_farm: farm.id }, { quiet: true });
     const over = !b || Number(b.spent_usd) >= Number(b.cap_usd);
-    return { over, text: over ? `This FarmBox's AI has used its daily allowance: nothing is built today. The farm admin or the farm manager can raise it in Settings › Assistant.` : '' };
+    return { over, text: over ? `This unit's AI has used its daily allowance: nothing is built today. The farm admin or the farm manager can raise it in Farm setup › AI.` : '' };
   };
   const fix = async (step, error) => {
     const r = await askAi({ farm_id: farm.id, units: ctx.units || undefined, messages: [{ role: 'user', content: 'Fix one step of a build.' }],
@@ -361,7 +361,7 @@ async function begin(plan, ctx, farm, release) {
     return r?.ok ? { ok: true, step: r.step } : { ok: false, error: r?.error || 'no answer' };
   };
   if (current) return null;   // only this function sets it, behind `starting`
-  if (startGone) { toast('The build did not start: the FarmBox or the person changed meanwhile', 'bad'); return null; }
+  if (startGone) { toast('The build did not start: the unit or the person changed meanwhile', 'bad'); return null; }
   current = { ctx, open: null, build: null, release, staged: false, plan, failed: false };
   current.build = createBuild(plan, {
     farm, farmFor, navigate, locate, highlight, fix, mayBuild, budget, run: runCommand,

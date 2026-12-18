@@ -18,7 +18,7 @@
 //              the page, folded (0288)
 // The commands (start a program, pause, resume, stop) stay in the card's head, as before.
 // Each program's row also has its On / Off switch and ▶ Water now (owner, 15 Dec 2026; irrigation-actions.js).
-import { el, drawer, field, pref, toast } from '../ui.js';
+import { el, drawer, field, pref, toast, fmtNum } from '../ui.js';
 import { centreButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, chanLabel, EC_SCALE, PH_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
@@ -118,16 +118,19 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       // ── the card of the centre ──
       const k = card(`${c.name} — irrigation`, ...(ctx.may ? centreButtons(ctx, c) : []));
       if (c.status.e) k.append(bad(c.status.e));
-      else k.append(waterPath(farm, s, colourOf, go));
+      else {
+        // what is running now and the next start first (B8, 18 Dec 2026); the water's way folded below the clock
+        k.append(nowStrip(s, programs.v || [], params, suns, running));
+      }
 
       const th = el('div', 'fc-head fc-subhead');
       th.append(el('h4', 'fc-sub', 'Today'), el('div', 'spacer'),
         el('span', 'hint', `${ctx.may ? 'Press a program to see it in full and change it.' : 'Press a program to see it in full.'} Drag it up or down to change the order shown.`));
       if (ctx.may && !programs.e) {
-        const nb = tagCmd(el('button', 'btn btn-sm', '＋ New program'), 'program_add'); nb.type = 'button';
+        const nb = tagCmd(el('button', 'btn btn-sm', '＋ Add a program'), 'program_add'); nb.type = 'button';
         nb.onclick = () => newProgram(ctx, c, recipes, programs.v || [], ctx.redraw);
         // the new format (owner, 21 Nov 2026): a program run by the sun, set in one simple panel
-        const ns = tagCmd(el('button', 'btn btn-sm btn-primary', '☀ New sun-cycle program'), 'program_add'); ns.type = 'button';
+        const ns = tagCmd(el('button', 'btn btn-sm btn-primary', '☀ Add a sun-cycle program'), 'program_add'); ns.type = 'button';
         ns.onclick = () => newSunCycle(ctx, c, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw });
         th.append(ns, nb);
       }
@@ -158,7 +161,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
           // a sun-cycle program with no on/off periods set (its DIY list empty, as "test" on 16 Dec 2026) is on or off by its
           // one EN, as its switch and its row show; only a period list that could not be read counts as "on" (unknown)
           const sun = suns[(programs.v || []).indexOf(p)];
-          const on = !par ? true : isSunCycle(par) ? (!sun || sun.e ? true : enNowOf(par, sun.en).some(Boolean)) : Number(par.EN?.V) !== 0;
+          const on = programOn(par, sun);
           x.onclick = e => { e.stopPropagation(); quickDelete(ctx, c, 'program', p, { on, running: running.has(String(p.NM).trim()) }); };
           x.onkeydown = e => e.stopPropagation();
           row.querySelector('.ir-label')?.append(x);
@@ -180,17 +183,22 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         foldOff(box, 'fbc_fn_irr_off');
         k.append(box);
       }
+      if (!c.status.e) k.append(fold('fbc_fn_irr_water', 'The water’s way', waterPath(farm, s, colourOf, go)));
 
-      const rh = el('div', 'fc-head fc-subhead');
+      const rb = el('details', 'ir-fold');   // recipes, folded (B8)
+      rb.open = pref.get('fbc_fn_irr_recipes') === '1';
+      rb.ontoggle = () => pref.set('fbc_fn_irr_recipes', rb.open ? '1' : '0');
+      const rh = el('summary', 'fc-head fc-subhead');
       rh.append(el('h4', 'fc-sub', `Recipes · ${recipes.length}`), el('div', 'spacer'),
         el('span', 'hint', ctx.may ? 'Press a recipe to see it in full and change it.' : 'Press a recipe to see it in full.'));
       if (ctx.may && !formulas.e) {
-        const nb = tagCmd(el('button', 'btn btn-sm', '＋ New recipe'), 'formula_add'); nb.type = 'button';
-        nb.onclick = () => newRecipe(ctx, c, recipes, ctx.redraw);
+        const nb = tagCmd(el('button', 'btn btn-sm', '＋ Add a recipe'), 'formula_add'); nb.type = 'button';
+        nb.onclick = e => { e.stopPropagation(); e.preventDefault(); newRecipe(ctx, c, recipes, ctx.redraw); };
         rh.append(nb);
       }
-      k.append(rh);
-      if (formulas.e) k.append(bad(formulas.e));
+      rb.append(rh);
+      k.append(rb);
+      if (formulas.e) rb.append(bad(formulas.e));
       else {
         // two groups: in use (an irrigation program, a mixing program, a mixer now) and the library
         const inUse = [], library = [];
@@ -217,13 +225,13 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
           (users.length ? inUse : library).push(wrap);
         });
         const group = (title, items, empty) => {
-          k.append(el('div', 'cx-kind-label ir-group', `${title} · ${items.length}`));
+          rb.append(el('div', 'cx-kind-label ir-group', `${title} · ${items.length}`));
           const grid = el('div', 'ir-recipes');
           grid.append(...items);
           if (!items.length) grid.append(el('div', 'hint', empty));
-          k.append(grid);
+          rb.append(grid);
         };
-        if (!recipes.length) k.append(el('div', 'hint', 'FarmNet holds no recipe.'));
+        if (!recipes.length) rb.append(el('div', 'hint', 'FarmNet holds no recipe.'));
         else {
           group('In use', inUse, 'No program uses a recipe.');
           // the recipes no program uses, under those in use, folded (owner, 17 Dec 2026: "the same for the recipes")
@@ -234,9 +242,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
             lib.append(grid);
             lib.open = pref.get('fbc_fn_irr_library') === '1';
             lib.ontoggle = () => pref.set('fbc_fn_irr_library', lib.open ? '1' : '0');
-            k.append(lib);
+            rb.append(lib);
           }
-          if (ctx.may) k.append(el('div', 'hint ir-drag-hint', 'Drag a recipe onto a program on the clock to make it mix that recipe.'));
+          if (ctx.may) rb.append(el('div', 'hint ir-drag-hint', 'Drag a recipe onto a program on the clock to make it mix that recipe.'));
         }
       }
 
@@ -246,7 +254,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       const vol = ran.reduce((a, r) => a + (num(r.VLM) || 0), 0);
       const runs = el('details', 'ir-runs');
       const sum = el('summary', 'fc-head fc-subhead');
-      sum.append(el('h4', 'fc-sub', `Runs · ${ran.length} · ${vol.toFixed(2)} m³`), el('div', 'spacer'), seg);
+      sum.append(el('h4', 'fc-sub', `Runs · ${ran.length} · ${fmtNum(vol, 2)} m³`), el('div', 'spacer'), seg);
       seg.onclick = e => e.stopPropagation();   // choosing the span does not fold the list
       runs.append(sum);
       runs.open = pref.get('fbc_fn_irr_runs') === '1';
@@ -271,6 +279,17 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
   }, { commands: true, quiet });
 }
 
+// is a program on? One rule for the clock row and the ✕ (heart-test 18 Dec 2026, they used to differ for a sun-cycle program
+// whose on/off is not DIY): a sun cycle by its on/off periods when they are DIY, else by its one EN; only a sun cycle whose
+// periods could not be read counts as "on" (unknown, never deleted by a guess)
+const programOn = (par, sun) => {
+  if (!par) return true;
+  if (isSunCycle(par)) {
+    if (!sun || sun.e) return true;
+    return linked(sun.en) ? enNowOf(par, sun.en).some(Boolean) : Number(diyV(par.EN)) !== 0;
+  }
+  return Number(diyV(par.EN)) !== 0;
+};
 const mins = s => { const n = num(s); return n === null ? '' : n >= 60 ? `${Math.round(n / 6) / 10} min` : `${n} s`; };
 
 // ═══ The water's way ════════════════════════════════════════════════════════
@@ -279,6 +298,32 @@ const mins = s => { const n = num(s); return n === null ? '' : n >= 60 ? `${Math
 const FULL_DEFAULT = 300;
 const fullKey = (farm, t) => `fbc_fn_full_${farm.id}_${t.id}`;
 const fullOf = (farm, t) => { const n = num(pref.get(fullKey(farm, t))); return n && n > 0 ? n : FULL_DEFAULT; };
+
+// a folded block with its open state remembered on this computer
+function fold(key, title, ...kids) {
+  const d = el('details', 'ir-fold');
+  d.append(el('summary', 'fc-head fc-subhead', title));
+  d.append(...kids);
+  d.open = pref.get(key) === '1';
+  d.ontoggle = () => pref.set(key, d.open ? '1' : '0');
+  return d;
+}
+
+// "what is running now, and the next start", read from what is already on the page
+function nowStrip(s, programs, params, suns, running) {
+  const box = el('div', 'ir-now');
+  const runs = (s.valve?.runList || []).filter(x => Number(x?.VID) !== -1);
+  const now = el('div', 'ir-now-item');
+  now.append(el('span', 'hint', 'Running now'));
+  if (runs.length) now.append(...runs.map(x => el('span', 'pill ok', `${String(x.PN ?? '').trim() || 'a program'}${x.VN ? ' → ' + x.VN : ''}`)));
+  else now.append(el('b', null, 'nothing'));
+  const nx = programs.map((p, j) => ({ p, on: programOn(params[j]?.v || null, suns?.[j]) }))
+    .filter(x => x.on && x.p.NX && x.p.NX !== '----').sort((a, b) => String(a.p.NX).localeCompare(String(b.p.NX)))[0];
+  const next = el('div', 'ir-now-item');
+  next.append(el('span', 'hint', 'Next start'), nx ? el('b', null, `${nx.p.NM} · ${short(nx.p.NX)}`) : el('b', null, 'none planned'));
+  box.append(now, next);
+  return box;
+}
 
 function waterPath(farm, s, colourOf, redraw) {
   const tanks = s.tankList || [];
@@ -393,8 +438,8 @@ function mixerView(f, colourOf) {
     const row = el('div', 'ir-meas');
     const off = v !== null && t !== null ? Math.abs(v - t) : null;
     const warn = off !== null && off > (n === 'EC' ? 0.2 : 0.3);
-    row.append(el('span', 'hint', label), el('b', warn ? 'ir-off' : null, `${v === null ? '—' : v.toFixed(2)}${u ? ' ' + u : ''}`),
-      el('span', 'hint', t === null ? '' : `target ${t.toFixed(2)}`));
+    row.append(el('span', 'hint', label), el('b', warn ? 'ir-off' : null, `${v === null ? '—' : fmtNum(v, 2)}${u ? ' ' + u : ''}`),
+      el('span', 'hint', t === null ? '' : `target ${fmtNum(t, 2)}`));
     const w = el('div'); w.append(row, gauge(scale, t, v));
     return w;
   };
@@ -553,8 +598,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
 
   // on or off, as each row's switch says (below), and each program's valves: two programs on one valve share its records
   const onOf = j => {
-    const pj = params[j]?.v || null, enj = suns?.[j]?.en;
-    return !pj ? true : isSunCycle(pj) && linked(enj) ? enNowOf(pj, enj).some(Boolean) : Number(diyV(pj.EN)) !== 0;
+    return programOn(params[j]?.v || null, suns?.[j]);
   };
   const ons = programs.map((_, j) => onOf(j));
   const vids = programs.map((_, j) => valveIdsOf(params[j]?.v || null));

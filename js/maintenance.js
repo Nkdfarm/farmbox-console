@@ -72,8 +72,7 @@ function paint() {
   const rows = el('div', 'asset-list');
   data.assets.forEach(a => rows.append(assetRow(a, may)));
   if (!data.assets.length) {
-    rows.append(el('div', 'empty',
-      'No equipment yet. Add the pumps, filters, dosing units and controllers, ' +
+    rows.append(emptyState('No equipment yet. Add the pumps, filters, dosing units and controllers, ' +
       'then give each one its routine.'));
   }
   list.append(rows);
@@ -175,9 +174,7 @@ function editAsset(a) {
 
   d.body.append(field('Name', name));
   d.body.append(field('What it is', type));
-  // save_asset never updates the code of an existing asset: shown, not editable (heart-test 17 Dec 2026)
-  if (a) code.readOnly = true;
-  d.body.append(field('Code', code, a ? 'Fixed once made. Used in task titles and on the label.' : 'Used in task titles and on the label.'));
+  d.body.append(field('Code', code, 'Used in task titles and on the label.'));
   d.body.append(field('Meter reads in', meter, 'Leave empty when nothing counts up.'));
   d.body.append(field('Meter now', value));
 
@@ -186,16 +183,16 @@ function editAsset(a) {
   const save = el('button', 'btn btn-primary', 'Save');
   save.onclick = async () => {
     if (!name.value.trim()) { toast('It needs a name', 'bad'); return; }
-    // the database keeps what it has when these are emptied (heart-test 17 Dec 2026): say so rather than "Saved" with nothing changed
-    if (a?.meter_unit && !meter.value.trim()) { toast('The meter unit cannot be emptied once set.', 'bad'); meter.value = a.meter_unit; return; }
-    if (a && a.meter_value != null && value.value === '') { toast('Meter now cannot be emptied: give the reading.', 'bad'); value.value = a.meter_value; return; }
+    // save_asset keeps the old code when it is sent empty (an asset always has one): say so rather than "Saved" (migration 0308)
+    if (a && !code.value.trim()) { toast('Equipment needs a code: give one.', 'bad'); code.value = a.code || ''; return; }
     busy(save, true, 'Saving…');
     try {
       await rpc('save_asset', { p: {
         id: a?.id ?? null, farm_id: farm.id, name: name.value.trim(),
         type: type.value, code: code.value.trim(),
         meter_unit: meter.value.trim(),
-        meter_value: value.value === '' ? null : Number(value.value) } });
+        // an emptied reading goes as '' (it clears it); null would keep the old one (migration 0308)
+        meter_value: value.value === '' ? '' : Number(value.value) } });
       d.close();
       toast('Saved', 'ok');
       await load();
@@ -206,7 +203,7 @@ function editAsset(a) {
 
 let maintProcs = null, maintProcsFarm = null;   // the Maintenance procedures a routine may run, read again each time the editor opens
 async function editRule(asset, r) {
-  const d = drawer((r ? 'Routine' : 'New routine') + ' on ' + asset.name, 'What has to be done, and how often');
+  const d = drawer((r ? 'Routine' : 'Add a routine') + ' on ' + asset.name, 'What has to be done, and how often');
   {
     // read at each opening (a procedure approved or archived since is seen at once); the last list of this farm stands in when the read fails
     const had = maintProcsFarm === farm.id && maintProcs?.length;

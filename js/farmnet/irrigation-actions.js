@@ -12,7 +12,7 @@
 //   deletedList   the programs and recipes deleted here, with Restore — made again, a program switched off
 // The function decides: every block here is said first in the console, and checked again on FarmNet.
 import { rpc } from '../api.js';
-import { el, drawer, toast, busy, confirmDrawer, confirmPop, farmLocal } from '../ui.js';
+import { el, drawer, toast, busy, confirmDrawer, confirmPop, farmLocal, loading, emptyState } from '../ui.js';
 import { askNow, bad, num, soft, sourcesOf } from './shell.js';
 import * as W from './windows-plan.js';
 import { runCommand, tagCmd } from '../registry.js';
@@ -152,12 +152,12 @@ export function historyOf(ctx, c, kind, obj, close) {
     if (!box.open || loaded) return;
     loaded = true;
     const list = el('div', 'ir-history-list'); box.append(list);
-    list.append(el('div', 'hint', 'Reading…'));
+    list.append(loading('Reading…'));
     let rows;
     try { rows = await listOf(ctx, c, kind, obj.ID, 30); }
     catch (e) { list.replaceChildren(bad(`The history could not be read: ${e.message}`)); return; }
     list.textContent = '';
-    if (!rows?.length) { list.append(el('div', 'hint', 'Nothing kept yet: a state is kept each time it is changed here.')); return; }
+    if (!rows?.length) { list.append(emptyState('Nothing kept yet: a state is kept each time it is changed here.')); return; }
     rows.forEach(s => {
       const r = el('div', 'fc-param');
       r.append(el('span', null, `${when(s.at)} · before it was ${WHAT[s.action] || s.action} · ${s.by}`), el('span', 'hint', s.name || ''));
@@ -196,7 +196,7 @@ export function deletedList(ctx, c, presentPrograms, presentRecipes) {
       seen.add(key);
       return !(s.kind === 'program' ? presentPrograms : presentRecipes).has(Number(s.object_id));
     });
-    if (!gone.length) { list.append(el('div', 'hint', 'Nothing deleted here.')); return; }
+    if (!gone.length) { list.append(emptyState('Nothing deleted here.')); return; }
     gone.forEach(s => {
       const r = el('div', 'fc-param');
       r.append(el('span', null, `${s.kind === 'program' ? 'Program' : 'Recipe'} "${s.name}"`), el('span', 'hint', `deleted ${when(s.at)} by ${s.by}`));

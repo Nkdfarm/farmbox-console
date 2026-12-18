@@ -11,7 +11,7 @@
 //                       range (save_crop_range), or put it back to the starting value. The assistant keeps the recipes and
 //                       programs it proposes inside these ranges; it never changes them.
 import { rpc } from '../api.js';
-import { el, drawer, field, pref, toast, busy, loading } from '../ui.js';
+import { el, drawer, field, pref, toast, busy, loading, fmtNum, emptyState } from '../ui.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { treeOf } from './programs.js';
 import { ask, bad } from './shell.js';
@@ -19,7 +19,7 @@ import { ask, bad } from './shell.js';
 const FROM = { farm: 'the farm\'s own', library: 'the crop library', starting: 'starting value' };
 const STAGE = { all: 'Every stage', germination: 'Germination', nursery: 'Nursery', transplant: 'Transplant', vegetative: 'Vegetative',
   flowering: 'Flowering', harvest_window: 'Harvest', cleanup: 'Cleanup' };
-const span = r => (r ? `${Number(r.min).toFixed(1)}–${Number(r.max).toFixed(1)}` : '—');
+const span = r => (r ? `${fmtNum(r.min, 1)}–${fmtNum(r.max, 1)}` : '—');
 
 // a folded section, open as it was left on this computer; its content is read the first time it opens
 function folded(key, title, load) {
@@ -107,7 +107,7 @@ function editValve(ctx, c, v, mine, systems, redraw) {
   const whole = new Set(mine.filter(l => !l.position_id).map(l => l.system_id));
   const pos = new Set(mine.filter(l => l.position_id).map(l => l.position_id));
   const boxes = [];
-  if (!systems.length) d.body.append(el('div', 'hint', 'This FarmBox has no zone in Farm setup yet.'));
+  if (!systems.length) d.body.append(el('div', 'hint', 'This unit has no zone in Farm setup yet.'));
   systems.forEach(s => {
     const sec = el('div', 'vz-zone');
     const lab = el('label', 'vz-zone-head');
@@ -163,7 +163,7 @@ export function rangesSection(ctx) {
       const crops = data?.crops || [];
       box.replaceChildren(el('div', 'hint', 'The range in force for each crop of the plan and its stages. Starting values come from an extension guide '
         + '(Oklahoma State University Extension, HLA-6722, 2016) and are adjusted by the farm. The assistant keeps the recipes and programs it proposes inside them.'));
-      if (!crops.length) { box.append(el('div', 'hint', 'No crop is planned on this FarmBox.')); return; }
+      if (!crops.length) { box.append(emptyState('No crop is planned on this unit.')); return; }
       const t = el('table', 'table cr-table');
       const head = el('tr');
       ['Crop', 'Stage', 'EC mS/cm', 'pH', 'From', ''].forEach(h => head.append(el('th', null, h)));

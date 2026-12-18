@@ -198,7 +198,7 @@ function checkValue(s, v, at, inner) {
 }
 
 // ── running ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-// onOperation(record): P4's operation log. record = { name, family, label, revert, actor, group, page, args, summary,
+// onOperation(record): P4's operation log. record = { name, family, label, revert, actor, group, page, source, farm_id, args, summary,
 // status ('done' | 'failed' | 'refused'), error, result, at (ISO), ms }. A hook that throws never costs the command.
 let onOperation = () => {};
 export function setOperationHook(fn) { onOperation = typeof fn === 'function' ? fn : () => {}; }
@@ -207,7 +207,12 @@ export async function runCommand(name, args, { actor = 'human', group = null, so
   const c = COMMANDS.get(name);
   const t0 = Date.now();
   const page = typeof location !== 'undefined' ? (location.hash || '').split('?')[0] || null : null;
-  const base = { name, family: c?.family ?? null, label: c?.label ?? null, revert: c?.revert ?? null, actor, group, page, args: args ?? {}, at: new Date(t0).toISOString() };
+  // source and farm_id (D5 Undo, 18 Dec 2026): who pressed it from where, and the FarmBox the page ran it on (ctx.farm,
+  // an object or a function as the catalogue's run reads it) — what undo.js needs to find the line the server wrote
+  let farmId = null;
+  try { const f = typeof ctx?.farm === 'function' ? ctx.farm() : ctx?.farm; farmId = f?.id ?? null; } catch { farmId = null; }
+  const base = { name, family: c?.family ?? null, label: c?.label ?? null, revert: c?.revert ?? null, actor, group, page, source,
+    farm_id: farmId, args: args ?? {}, at: new Date(t0).toISOString() };
   const tell = rec => { try { onOperation(Object.freeze(rec)); } catch (e) { console.warn('registry: the operation hook failed', e); } };
   const refuse = msg => { tell({ ...base, summary: null, status: 'refused', error: msg, result: null, ms: 0 }); throw new Error(msg); };
   if (!c) refuse(`"${name}" is not a command`);

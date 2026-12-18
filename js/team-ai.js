@@ -8,7 +8,7 @@
 //     also change (chips, starting from what their job gives), the address to send them and what their AI asked;
 //   * a job's Change… window has "Their own AI may read" and "… may also change": the chips everybody of the job
 //     starts from;
-//   * the page itself keeps one line: who has AI access, What was asked, Stop all.
+//   * the page itself keeps one line: who has AI access, What was asked, Stop all (on Farm setup › AI since 18 Dec 2026).
 // What was asked shows the writes in their own colour; each opens to the rows it added, changed or removed
 // (Check) and can be undone (Undo), refused when somebody changed a row since.
 // Everything is saved with the window's own Save. The database decides who may (mcp_team's may_edit).
@@ -250,7 +250,8 @@ export function aiLine(AI, done) {
   asked.onclick = () => openAsked(AI, null);
   row.append(asked);
   if (AI.people.some(p => p.ai_access)) {
-    const stop = el('button', 'btn btn-sm btn-ghost team-danger', 'Remove all');
+    // the one destructive button: far right, red, alone behind a divider (B10, 18 Dec 2026)
+    const stop = el('button', 'btn btn-sm btn-danger team-ai-removeall', 'Remove all');
     stop.onclick = async () => {
       if (!await confirmDrawer('Remove all AI access?',
         'Everybody of this farm and its sister units is unticked now, and their AIs are signed out. You can tick them again later.',
@@ -259,7 +260,7 @@ export function aiLine(AI, done) {
       try { const n = await rpc('mcp_stop_all', { p_farm: AI.farm_id }); toast(`AI access removed for ${n} ${n === 1 ? 'person' : 'people'}`, 'ok'); await done(); }
       catch (e) { busy(stop, false); toast(say(e), 'bad'); }
     };
-    row.append(stop);
+    row.append(el('span', 'team-ai-sep'), stop);
   }
   c.append(row);
   return c;

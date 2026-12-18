@@ -1,6 +1,6 @@
 // Asking the team for an opinion on a photo, and the list of photos waiting for mine (split from viewer.js, 16 Nov 2026)
 import { rpc } from '../api.js';
-import { el, drawer, toast, busy, confirmDrawer, once, avatar, emptyState } from '../ui.js';
+import { el, drawer, toast, busy, confirmDrawer, once, avatar, emptyState, loading } from '../ui.js';
 import { day, whoAmI, signedUrl, errWord, riskSelect } from './parts.js';
 
 export async function askOpinion(photo, kind, ctx, question = '') {
@@ -35,7 +35,7 @@ export async function askOpinion(photo, kind, ctx, question = '') {
 export async function openOpinions(farm, onChange) {
   const d = drawer('Asked for your opinion', 'Photos the team sent you, newest first');
   const paint = async () => {
-    d.body.textContent = ''; d.body.append(el('div', 'hint', 'Reading…'));
+    d.body.textContent = ''; d.body.append(loading());
     let rows = [];
     try { rows = await rpc('dg_my_requests', { p_farm: farm.id }); } catch (e) { d.body.textContent = ''; d.body.append(el('div', 'note bad', errWord(e))); return; }
     d.body.textContent = '';

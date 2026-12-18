@@ -31,7 +31,7 @@ export function notesOf(o) {
   const notes = [];
   if (o.source === 'assistant') notes.push('the assistant’s card');
   if (o.source === 'mcp') notes.push('through the person’s AI connection');
-  if (o.source === 'ai-access') notes.push('undone on Team › AI access');
+  if (o.source === 'ai-access') notes.push('undone on Farm setup › AI');
   if (o.source === 'farmnet') notes.push('sent to FarmNet');
   if (o.source === 'ai-build' || (o.source === 'farmnet' && o.actor === 'ai')) notes.push('built by the AI, validated by the person');   // a build's FarmNet steps keep source farmnet (P5)
   if (o.revert_of) notes.push('puts back an earlier change');
@@ -105,13 +105,20 @@ export async function revertOne(o, farm) {
   return rpc('revert_operation', { p_op: o.id, p_page: here() });
 }
 
+// E2: the button says it is working and is off while its call runs (a small local copy of ui.js busy(): the Timeline's
+// check stubs ui.js with a handful of names)
+function busy(b, on) {
+  if (on) { if (!b._busyLabel) b._busyLabel = b.textContent || ' '; b.disabled = true; b.textContent = 'Working…'; }
+  else { b.disabled = false; if (b._busyLabel) { b.textContent = b._busyLabel.trim() ? b._busyLabel : b.textContent; b._busyLabel = null; } }
+}
+
 async function revert(o, b, ctx) {
-  b.disabled = true;
+  busy(b, true);
   try {
     const d = await checked(o);
-    if (!d) { b.disabled = false; return; }
+    if (!d) { busy(b, false); return; }
     const what = o.source === 'farmnet' ? farmnetUndo(o)?.text : `It puts back ${rowsText(d) || 'the rows it touched'} as they were before.`;
-    if (!(await confirmDrawer('Put this back?', `${titleOf(o)}. ${what || ''}`, 'Put it back'))) { b.disabled = false; return; }
+    if (!(await confirmDrawer('Put this back?', `${titleOf(o)}. ${what || ''}`, 'Put it back'))) { busy(b, false); return; }
     await revertOne(o, ctx.farm);
     toast('Put back: ' + titleOf(o), 'ok');
   } catch (e) { toast(say(e), 'bad'); }
@@ -120,15 +127,15 @@ async function revert(o, b, ctx) {
 
 // ── a group (an AI build): newest step first, stopping at the first one that cannot be put back ──────────────────
 export async function revertGroup(id, b, ctx) {
-  b.disabled = true;
+  busy(b, true);
   let left;
   try {
     // every step of the build, from the server (not the loaded, filtered page), newest first
     const gr = await rpc('operation_group', { p_group: id }, { quiet: true });
     left = (gr.steps || []).filter(s => s.status === 'done' && !s.revert_of && s.command !== 'revert');
-  } catch (e) { toast(say(e), 'bad'); b.disabled = false; return; }
+  } catch (e) { toast(say(e), 'bad'); busy(b, false); return; }
   if (!left.length) { toast('Nothing of it is left to put back', ''); after(ctx); return; }
-  if (!(await confirmDrawer('Put the whole build back?', `${left.length} step${left.length === 1 ? '' : 's'}, newest first. It stops at the first step that cannot be put back (one changed since) and says which; the steps before it stay put back.`, 'Put it back'))) { b.disabled = false; return; }
+  if (!(await confirmDrawer('Put the whole build back?', `${left.length} step${left.length === 1 ? '' : 's'}, newest first. It stops at the first step that cannot be put back (one changed since) and says which; the steps before it stay put back.`, 'Put it back'))) { busy(b, false); return; }
   try {
     if (!left.some(s => s.source === 'farmnet')) {
       const r = await rpc('revert_group', { p_group: id, p_page: here() });
@@ -164,12 +171,12 @@ export function undoneBy(o) {
   }
 }
 async function compensate(o, b, ctx) {
-  b.disabled = true;
+  busy(b, true);
   let c;
   try { c = (await rpc('operation_detail', { p_op: o.id }, { quiet: true })).compensate; }   // still the newest, still today?
-  catch (e) { toast(say(e), 'bad'); b.disabled = false; return; }
+  catch (e) { toast(say(e), 'bad'); busy(b, false); return; }
   if (!c) { toast('Not any more: something was started, paused or stopped since, or it is over', ''); after(ctx); return; }
-  if (!(await confirmDrawer(c.label + '?', `${titleOf(o)}. ${c.text}`, c.label))) { b.disabled = false; return; }
+  if (!(await confirmDrawer(c.label + '?', `${titleOf(o)}. ${c.text}`, c.label))) { busy(b, false); return; }
   try {
     await runCommand(c.command, c.args, { actor: 'human', source: 'timeline', ctx: { farm: farmOfOp(o, ctx.farm) } });
     toast(`${c.label}: sent to FarmNet`, 'ok');

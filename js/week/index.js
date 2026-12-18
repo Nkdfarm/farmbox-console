@@ -6,7 +6,9 @@ import { resetManual, weeks, EMPTY_FILTERS, FILTER_KEY, today, mondayOf, firstOf
          shift, S } from './state.js';
 import { paintBody } from './views.js';
 import { paint } from './paint.js';
+import { planTheWeek } from './people.js';
 
+export const PLAN_ASK = 'fbc_plan_the_week';
 export async function renderWeek(container, currentFarm) {
   // another farm: its people are not this farm's, so no spotlight or half-made manual choice carries over (0.7.112)
   // 0.7.162: nor its weeks (units, holidays) or its filters by person, zone, crop or unit — they would hide every task
@@ -21,7 +23,11 @@ export async function renderWeek(container, currentFarm) {
   // (heart-test 17 Dec 2026) the Week view keeps S.day on the week's Monday, so a board left on "this week" over a
   // Monday midnight kept showing last week: it also moves on when the week on screen was the week of the earlier day
   { const t = today(); if (!S.week || (setOn && setOn !== t && (S.day === setOn || (S.span === 'week' && S.week === mondayOf(setOn))))) { S.day = t; S.week = mondayOf(t); S.month = firstOfMonth(t); } setOn = t; }
+  // Team's plan card sends here (B5): the week it was looking at, and the Plan the week choices open
+  const ask = sessionStorage.getItem(PLAN_ASK);
+  if (ask) { sessionStorage.removeItem(PLAN_ASK); S.span = 'week'; S.week = mondayOf(ask); S.day = S.week; }
   await load();
+  if (ask && S.mount === container && container.isConnected) planTheWeek();
   // who is doing what stays current (0.7.182): the weeks on screen are read again every minute while the board is in
   // view and nobody is in the middle of something (a window open, Assign manually, a drag); openFast redraws only on a change
   clearInterval(refreshTimer);

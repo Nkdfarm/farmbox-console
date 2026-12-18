@@ -11,7 +11,7 @@
 // that way). Sister units are read together unless one is switched off.
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc, URL_BASE } from './api.js';
-import { loading, el, pageHead, drawer, toast, cropAvatar, pref, confirmDrawer, farmDate, ymd, parseYmd, addDays, shortDay, emptyState } from './ui.js';
+import { loading, el, pageHead, drawer, toast, busy, cropAvatar, pref, confirmDrawer, farmDate, ymd, parseYmd, addDays, shortDay, emptyState, fmtDate, fmtNum } from './ui.js';
 
 const SPAN_KEY = 'fbc_basket_span', PROP_KEY = 'fbc_basket_proposed', UNITS_KEY = 'fbc_basket_units';
 const SPANS = [[28, '4 weeks'], [91, '3 months'], [182, '6 months']];
@@ -20,10 +20,10 @@ const BACK = 14;   // the window opens two weeks back: the last harvests weighed
 let farm = null, mount = null, data = null, offset = 0, clients = null;
 const span = () => Number(pref.get(SPAN_KEY)) || 91;
 const withProposals = () => pref.get(PROP_KEY) !== 'off';
-const dayName = s => parseYmd(s).toLocaleDateString(undefined, { weekday: 'short' });
-const longDay = s => parseYmd(s).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-const kgText = n => { n = Number(n || 0); return n >= 100 ? `${Math.round(n).toLocaleString()} kg` : `${n.toFixed(n >= 10 ? 0 : 1)} kg`; };
-const basketText = n => { n = Number(n || 0); return n < 1 ? `${Math.round(n * 1000)} g` : `${n.toFixed(n >= 10 ? 0 : 2)} kg`; };
+const dayName = s => fmtDate(s, { weekday: 'short', day: undefined, month: undefined, year: false });
+const longDay = s => fmtDate(s, { weekday: 'long', month: 'long' });
+const kgText = n => { n = Number(n || 0); return n >= 100 ? `${fmtNum(Math.round(n))} kg` : `${fmtNum(n, n >= 10 ? 0 : 1)} kg`; };
+const basketText = n => { n = Number(n || 0); return n < 1 ? `${Math.round(n * 1000)} g` : `${fmtNum(n, n >= 10 ? 0 : 2)} kg`; };
 
 // the window on screen (warm() reads the same)
 export function basketRange(off = 0) {
@@ -99,7 +99,7 @@ function paint() {
   const subs = data.subscriptions || {};
   if (Number(subs.clients) && Number(subs.clients) !== Number(clients) && data.may_edit) {
     const use = el('button', 'btn btn-sm btn-ghost', `Use the ${subs.clients} subscriptions`);
-    use.title = `Office › Customers has ${subs.clients} active basket subscriptions (${Number(subs.kg || 0).toFixed(1)} kg a harvest day together)`;
+    use.title = `Office › Orders › Customers has ${subs.clients} active basket subscriptions (${fmtNum(Number(subs.kg || 0), 1)} kg a harvest day together)`;
     use.onclick = () => { inp.value = subs.clients; inp.dispatchEvent(new Event('input')); inp.dispatchEvent(new Event('change')); use.remove(); };
     cl.append(use);
   }
@@ -123,7 +123,7 @@ function paint() {
   prop.title = 'Batches the planner proposed and nobody has validated yet, drawn lighter';
 
   mount.append(pageHead(null,
-    'Each harvest day crop by crop — weighed behind, forecast ahead — and one client\'s basket. Click a day.', cl));
+    'Each harvest day crop by crop, weighed and forecast. Click a day.', cl));
   const bar = el('div', 'bk-bar');
   bar.append(now, back, fwd, el('b', 'bk-range', `${shortDay(data.from)} – ${shortDay(data.to)}`), el('div', 'spacer'), prop, seg);
   const units = data.units || [];
@@ -161,9 +161,10 @@ function shopCard() {
   head.append(el('div', 'sec-title', 'Direct-selling app link'), el('div', 'spacer'),
               el('span', 'pill ' + (s.key_set ? 'ok' : ''), s.key_set ? `key •••• ${s.last4 || ''}` : 'no key yet'));
   if (s.may_make) {
-    const b = el('button', 'btn btn-sm', s.key_set ? 'New key' : 'Make a key');
+    const b = el('button', 'btn btn-sm', s.key_set ? 'New key' : 'Add a key');
     b.onclick = async () => {
       if (s.key_set && !await confirmDrawer('A new shop key?', 'The key the app uses now stops working at once.', 'Make a new key')) return;
+      busy(b, true, 'Working…');
       try {
         const r = await rpc('shop_new_key', { p_farm: farm.id });
         // closed any way (✕, Escape, outside): the card shows the new key's last four, and the button says "New key" —
@@ -175,6 +176,7 @@ function shopCard() {
         const done = el('button', 'btn', 'Close'); done.onclick = d.close;
         d.footer.append(copy, el('div', 'spacer'), done);
       } catch (e) { toast(e.message, 'bad'); }
+      finally { busy(b, false); }
     };
     head.append(b);
   }
@@ -314,7 +316,7 @@ function openBasket(day) {
     const g = Number(crop.grams_per_unit || 0);
     if (per != null && g > 0 && crop.sell_unit && crop.sell_unit !== 'kg') {
       const pcs = per * 1000 / g;
-      perBox.append(el('div', 'hint', `≈ ${pcs >= 10 ? Math.round(pcs) : pcs.toFixed(1)} ${crop.sell_unit}${pcs >= 1.5 ? (crop.sell_unit === 'bunch' ? 'es' : 's') : ''}`));
+      perBox.append(el('div', 'hint', `≈ ${pcs >= 10 ? fmtNum(Math.round(pcs)) : fmtNum(pcs, 1)} ${crop.sell_unit}${pcs >= 1.5 ? (crop.sell_unit === 'bunch' ? 'es' : 's') : ''}`));
     }
     const share = el('div', 'bk-share');
     const bar = el('i'); bar.style.width = (100 * r.kg / total) + '%'; bar.style.background = colourOf(r.id);

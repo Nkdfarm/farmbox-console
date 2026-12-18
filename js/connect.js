@@ -1,6 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // Connections — FarmNet, sensors and cameras (migration 0130, console 0.7.142)
 //
+// Its own rail entry until 17 Dec 2026; since then tabs of Farm setup (design review A5): Devices (with the fixed
+// cameras, camerapage.js) and Counting always, Heat map, Crop growth and FarmNet & sensors once a camera or a sensor
+// has sent something (app.js asks). The old #/connect/… addresses open them (moved.js).
 // Five pages, all fed by the `ingest` endpoint (a device's key in X-Device-Key):
 //   FarmNet & sensors  the latest of every metric per zone (ok · watch · alarm
 //                      against the limits), the curves, the irrigation cycles,
@@ -17,11 +20,11 @@
 // Until a device sends something every page says how to connect one.
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc, URL_BASE } from './api.js';
-import { loading, el, pageHead, drawer, field, selectBox, toast, busy, confirmDrawer, cropAvatar, pref, icon, farmDate, ymd, ago, farmWhen, once, emptyState } from './ui.js';
+import { loading, el, pageHead, drawer, field, selectBox, toast, busy, confirmDrawer, cropAvatar, pref, icon, farmDate, ymd, ago, farmWhen, once, emptyState, fmtNum, fmtDate } from './ui.js';
 
-const niceDay = s => s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) : '—';
+const niceDay = s => s ? fmtDate(String(s).slice(0, 10), { weekday: 'short' }) : '—';
 const daysAgo = n => { const t = farmDate(); return ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() - n)); };
-const fmt = (v, dp = 1) => v == null ? '—' : Number(v).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+const fmt = (v, dp = 1) => fmtNum(v, dp);
 const ZONE_HUES = [205, 145, 28, 285, 350, 55, 180, 320];
 const KINDS = [['climate', 'Climate'], ['water', 'Water'], ['irrigation', 'Irrigation'], ['substrate', 'Slab'],
                ['light', 'Light'], ['dosing', 'Dosing'], ['outside', 'Outside']];
@@ -45,11 +48,11 @@ function notConnected(what, lists) {
   box.append(el('h3', null, `No ${what} yet`));
   box.append(el('p', 'hint', 'This page fills itself as soon as a device sends data. Three steps:'));
   const ol = el('ol');
-  ol.append(el('li', null, 'Register the device on Connections › Devices & API (controller, sensor, gateway or camera) and place it in a zone, bay or area.'),
+  ol.append(el('li', null, 'Register the device on Farm setup › Devices (controller, sensor, gateway or camera) and place it in a zone, bay or area.'),
             el('li', null, 'Press New key and give the key to whoever connects it (the FarmNet or camera integration). It is shown once.'),
             el('li', null, `The device posts to the ingest endpoint — ${lists}. Nothing is ever sent back to the device.`));
   box.append(ol);
-  const a = el('a', 'btn btn-sm', 'Open Devices & API'); a.href = '#/connect/devices';
+  const a = el('a', 'btn btn-sm', 'Open Devices & API'); a.href = '#/farm/devices';
   box.append(a);
   return box;
 }
@@ -72,7 +75,7 @@ function paintFarmnet(mount, farm, d, hours) {
     seg.append(b);
   });
   const status = el('span', 'hint', d.devices ? `${d.devices} device${d.devices === 1 ? '' : 's'} · last data ${ago(d.last_seen_at)}` : '');
-  mount.append(pageHead(null, 'Readings from FarmNet and the sensors, zone by zone, against the limits. Read only.', status, seg));
+  mount.append(pageHead(null, 'Readings from FarmNet and the sensors, zone by zone, against the limits.', status, seg));
 
   const latest = d.latest || [];
   if (!latest.length && !(d.irrigation || []).length) {
@@ -87,7 +90,7 @@ function paintFarmnet(mount, farm, d, hours) {
   if ((d.alarms || []).length) {
     const al = el('div', 'cx-alarms');
     d.alarms.forEach(a => {
-      const x = el('a', 'cx-alarm'); x.href = '#/dashboard/issues';
+      const x = el('a', 'cx-alarm'); x.href = '#/dashboard/decide/issues';
       x.append(icon('alert'), el('b', null, a.title), el('span', 'hint', ` ${ago(a.created_at)}`));
       x.title = a.detail || '';
       al.append(x);
@@ -116,7 +119,7 @@ function paintFarmnet(mount, farm, d, hours) {
         const lim = l.limits || {};
         // a reading older than 6 h is dimmed and says so: a sensor that stopped must not look live (heart-test 17 Dec 2026)
         const old = l.at && Date.now() - new Date(l.at).getTime() > 6 * 3600 * 1000;
-        if (old) v.style.opacity = '0.5';
+        if (old) v.classList.add('is-old');
         v.title = `${m.label}: ${fmt(l.value, m.decimals ?? 1)} ${m.unit || ''} · ${ago(l.at)}${old ? ' (old reading, the sensor may have stopped)' : ''}` +
           `\nwatch ${lim.low_watch ?? '—'} – ${lim.high_watch ?? '—'} · alarm ${lim.low_alarm ?? '—'} – ${lim.high_alarm ?? '—'}`;
         v.onclick = () => { fnMetric = l.metric; paintChart(); chartBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
@@ -233,7 +236,7 @@ function paintHeatmap(mount, farm, d, back) {
     b.onclick = () => { pref.set('fbc_hm_span', String(n)); renderHeatmap(mount, farm); };
     seg.append(b);
   });
-  mount.append(pageHead(null, 'Minutes of people per area and hour from the cameras, against the task minutes planned. Counts only, never who.', el('span', 'hint', d.cameras ? `${d.cameras} camera${d.cameras === 1 ? '' : 's'} · last ${ago(d.last_seen_at)}` : ''), seg));
+  mount.append(pageHead(null, 'Minutes of people per area and hour from the cameras, against the minutes planned. Counts only, never who.', el('span', 'hint', d.cameras ? `${d.cameras} camera${d.cameras === 1 ? '' : 's'} · last ${ago(d.last_seen_at)}` : ''), seg));
   const areas = d.areas || [];
   if (!areas.length) { mount.append(notConnected('camera presence', 'the "presence" list: people minutes per area and 15-minute slot')); return; }
 
@@ -290,7 +293,7 @@ export async function renderGrowth(mount, farm) {
 }
 function paintGrowth(mount, farm, d) {
   mount.textContent = '';
-  mount.append(pageHead(null, 'What the cameras see of each batch against the plan. Apply moves the batch\'s harvest and tasks; Dismiss drops it.',
+  mount.append(pageHead(null, 'What the cameras see of each batch against the plan.',
     el('span', 'hint', d.cameras ? `${d.cameras} camera${d.cameras === 1 ? '' : 's'} · last ${ago(d.last_seen_at)}` : '')));
   const rows = d.latest || [];
   if (!rows.length) { mount.append(notConnected('growth estimates', 'the "growth" list, one estimate per position')); return; }
@@ -372,7 +375,7 @@ function paintCounting(mount, farm, d, back) {
     b.onclick = () => { pref.set('fbc_ct_span', String(n)); renderCounting(mount, farm); };
     seg.append(b);
   });
-  mount.append(pageHead(null, 'What the cameras count per position: plants, heads, fruit, flowers, trusses and gaps. Plants and heads are compared with the places the position holds.',
+  mount.append(pageHead(null, 'What the cameras count per position: plants, heads, fruit, flowers, trusses and gaps.',
     el('span', 'hint', d.cameras ? `${d.cameras} camera${d.cameras === 1 ? '' : 's'} · last ${ago(d.last_seen_at)}` : ''), seg));
   const pos = d.positions || [];
   if (!pos.length) { mount.append(notConnected('counts', 'the "counts" list, one count per position and object')); return; }
@@ -381,7 +384,7 @@ function paintCounting(mount, farm, d, back) {
   objs.forEach(o => {
     const n = pos.filter(p => p.object === o).reduce((a, p) => a + Number(p.count), 0);
     const t = el('div', 'tile'); const b = el('div', 'tile-body');
-    b.append(el('div', 'tile-value', n.toLocaleString()), el('div', 'tile-label', OBJ[o] || o), el('div', 'tile-sub', 'latest count, all positions'));
+    b.append(el('div', 'tile-value', fmtNum(n)), el('div', 'tile-label', OBJ[o] || o), el('div', 'tile-sub', 'latest count, all positions'));
     t.append(b); tiles.append(t);
   });
   mount.append(tiles);
@@ -403,8 +406,8 @@ function paintCounting(mount, farm, d, back) {
     const tr = el('tr');
     const av = el('td'); if (p.crop) av.append(cropAvatar({ name: p.crop, category: p.category, photo_url: p.photo_url }, 'xs'));
     tr.append(av, el('td', null, p.crop || '—'), el('td', null, [p.zone, p.system, p.position].filter(Boolean).join(' · ') || '—'),
-              el('td', null, OBJ[p.object] || p.object), el('td', 'num', Number(p.count).toLocaleString()),
-              el('td', 'num', p.places ? Number(p.places).toLocaleString() : '—'),
+              el('td', null, OBJ[p.object] || p.object), el('td', 'num', fmtNum(p.count)),
+              el('td', 'num', p.places ? fmtNum(p.places) : '—'),
               el('td', 'num ' + (p.fill_pct != null && p.fill_pct < 90 ? 'warn' : ''), p.fill_pct != null ? `${fmt(p.fill_pct, 0)}%` : '—'),
               el('td', 'hint', farmWhen(p.at)));
     tb.append(tr);
@@ -432,7 +435,7 @@ function paintDevices(mount, farm, d) {
   if (setup) setup.onclick = () => boxSetup(mount, farm);
   const acts = add && setup ? el('div', 'row') : null;
   if (acts) acts.append(setup, add);
-  mount.append(pageHead(null, 'Everything that sends data, each with its own key. Nothing here sends a command to a device.', acts || add || setup));
+  mount.append(pageHead(null, 'Everything that sends data, each with its own key.', acts || add || setup));
 
   const card = el('div', 'card');
   const devs = d.devices || [];
@@ -457,7 +460,7 @@ function paintDevices(mount, farm, d) {
       const act = el('td', 'row');
       if (d.may_edit) {
         const ed = el('button', 'btn btn-sm btn-ghost', 'Edit'); ed.onclick = () => editDevice(mount, farm, d, v);
-        const nk = el('button', 'btn btn-sm', v.key_set ? 'New key' : 'Make a key'); nk.onclick = () => newKey(mount, farm, v);
+        const nk = el('button', 'btn btn-sm', v.key_set ? 'New key' : 'Add a key'); nk.onclick = () => newKey(mount, farm, v);
         // a box gets its key from a setup code, typed in its installer (a key shown here would have to be copied by hand)
         if (v.kind === 'box') act.append(ed); else act.append(ed, nk);
       }
@@ -469,8 +472,16 @@ function paintDevices(mount, farm, d) {
   }
   mount.append(card);
 
+  // for the integrator (A5, 17 Dec 2026): the limits, how to send data and the metric codes, folded into one block —
+  // open where it was left on this device
+  const fold = el('details', 'card card-pad cx-integrator');
+  fold.open = pref.get('fbc_cx_integrator') === '1';
+  fold.ontoggle = () => pref.set('fbc_cx_integrator', fold.open ? '1' : null);
+  fold.append(el('summary', 'sec-title', 'For the integrator — limits, sending data, metric codes'));
+  mount.append(fold);
+
   // limits
-  const lim = el('div', 'card card-pad');
+  const lim = el('div', 'cx-block');
   lim.append(el('div', 'sec-title', 'Limits'), el('p', 'hint', 'A reading outside the watch range shows amber; outside the alarm range it shows red and opens an issue (one while it lasts). The standard limits apply until the farm sets its own.'));
   const t = el('table', 'table');
   t.innerHTML = '<thead><tr><th>Metric</th><th>Unit</th><th class="num">Alarm below</th><th class="num">Watch below</th><th class="num">Watch above</th><th class="num">Alarm above</th><th></th></tr></thead>';
@@ -485,16 +496,16 @@ function paintDevices(mount, farm, d) {
     if (d.may_edit) { const b = el('button', 'btn btn-sm btn-ghost', 'Set'); b.onclick = () => editLimit(mount, farm, m); a.append(b); }
     tr.append(a); tb.append(tr);
   });
-  t.append(tb); lim.append(t); mount.append(lim);
+  t.append(tb); lim.append(t); fold.append(lim);
 
   // how to send data
-  const api = el('div', 'card card-pad cx-api');
-  api.append(el('div', 'sec-title', 'Sending data (for the integrator)'));
+  const api = el('div', 'cx-block cx-api');
+  api.append(el('div', 'sec-title', 'Sending data'));
   api.append(el('p', 'hint', 'One HTTPS POST per batch of data, as often as every minute. The key goes in a header; anything the device already knows (zone, bay, time) can be left out.'));
   const pre = el('pre', 'cx-code');
   pre.textContent =
 `POST ${URL_BASE}/functions/v1/ingest
-X-Device-Key: fbd_…            (Make a key, above — shown once)
+X-Device-Key: fbd_…            (Add a key, above — shown once)
 Content-Type: application/json
 
 {
@@ -516,7 +527,7 @@ GET ${URL_BASE}/functions/v1/ingest     → the metric codes`;
   const codes = el('div', 'cx-codes');
   (d.metrics || []).forEach(m => codes.append(el('span', 'chip', `${m.code}${m.unit ? ' · ' + m.unit : ''}`)));
   api.append(el('div', 'hint', 'Metric codes:'), codes);
-  mount.append(api);
+  fold.append(api);
 }
 
 function editDevice(mount, farm, d, v) {

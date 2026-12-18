@@ -86,7 +86,7 @@ export function dayRow(d, openFirst, latest = false) {
     const has = z => z.traps.length || z.photos.length || (z.cases || []).length || z.item?.task?.status === 'done' || robotIn(z, rbDay).length;
     const full = zones.filter(has), empty = zones.filter(z => !has(z));
     if (S.zoneFilter && !full.length) body.append(emptyState(`Nothing photographed or counted in ${zoneName(S.zoneFilter)} that day.`));
-    else if (!full.length && !rbDay.length && !(robotNames() && String(d.day) === String(S.over.today))) body.append(el('div', 'hint', S.cropFilter ? 'No zone with this crop.' : 'Nothing photographed that day.'));
+    else if (!full.length && !rbDay.length && !(robotNames() && String(d.day) === String(S.over.today))) body.append(emptyState(S.cropFilter ? 'No zone with this crop.' : 'Nothing photographed that day.'));
     full.forEach(z => { const b = zoneBand(z, day, latest && !S.zoneFilter); if (S.zoneFilter) b.open = true;
       b.dataset.unit = z.unit_id || z.zone_id || z.name;
       if (was.has(b.dataset.unit) && was.get(b.dataset.unit) !== b.open) b.open = was.get(b.dataset.unit);

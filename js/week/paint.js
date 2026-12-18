@@ -13,11 +13,11 @@ export function paint() {
   // a task by hand, once or every n days (FarmBox 0262): the Admin and the Farm manager
   let nb = null;
   if (S.data?.may_add_tasks) {
-    nb = el('button', 'btn btn-primary', '+ New task');
+    nb = el('button', 'btn btn-primary', '+ Add a task');
     nb.onclick = () => newTask(S.span === 'day' ? S.day : null);
   }
   // the head through pageHead (19 Nov 2026): its buttons go to the shell's actions row like every page's
-  S.mount.append(pageHead(null, 'Every task of the FarmBox, day by day: what, where, who. Click a task to open it, change who does it or mark it done.',
+  S.mount.append(pageHead(null, 'Every task of the unit, day by day: what, where, who.',
     nb, planButton()));
 
   const layout = el('div', 'tk-layout');

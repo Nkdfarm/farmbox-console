@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast } from './api.js';
 import { loading, el, table, pageHead, drawer, field, input, selectBox, num, toast, busy, sowingLine, cropAvatar,
-         systemLabel, mediumLabel, systemsFor, nurseryField, emptyState } from './ui.js';
+         systemLabel, mediumLabel, systemsFor, nurseryField, emptyState, fmtNum, fmtDate } from './ui.js';
 import { editCrop, TRACK_SUBJECTS, trackingLine } from './crop-edit.js';
 import { tagCmd } from './registry.js';
 
@@ -350,7 +350,7 @@ async function openPlan(full) {
       const lbl = el('label', 'cropdb-pos');
       const cb = el('input'); cb.type = 'checkbox'; cb.value = p.id;
       cb.onchange = () => { cb.checked ? chosen.add(p.id) : chosen.delete(p.id); };
-      lbl.append(cb, el('span', null, ` ${p.code}`), el('span', 'hint', ` · ${Number(p.capacity || 0).toLocaleString('en-ZA')} places`));
+      lbl.append(cb, el('span', null, ` ${p.code}`), el('span', 'hint', ` · ${fmtNum(p.capacity || 0)} places`));
       posBox.append(lbl);
     });
   };
@@ -365,7 +365,7 @@ async function openPlan(full) {
 
   const cancel = el('button', 'btn', 'Cancel');
   cancel.onclick = d.close;
-  const go = el('button', 'btn btn-primary', 'Create the batches');
+  const go = el('button', 'btn btn-primary', 'Add the batches');
   go.onclick = async () => {
     if (!chosen.size) { toast('Tick at least one position', 'bad'); return; }
     busy(go, true, 'Planning…');
@@ -388,7 +388,7 @@ async function openPlan(full) {
             (clash ? ` · ${clash} not validated: another batch holds the position then` : '') +
             (refused.length ? ` · ${refused.length} refused — ${refused.join('; ')}` : ''), refused.length || clash ? 'bad' : 'ok');
       await reload();
-    } catch (e) { busy(go, false, 'Create the batches'); toast(e.message, 'bad'); await reload(); }
+    } catch (e) { busy(go, false, 'Add the batches'); toast(e.message, 'bad'); await reload(); }
   };
   d.footer.append(cancel, go);
 }
@@ -450,7 +450,7 @@ async function openCrop(row) {
       { key: 'phase', label: 'Phase' },
       { key: 'air', label: 'Air °C' },
       { key: 'rh', label: 'RH %' },
-      { key: 'ec', label: 'EC' },
+      { key: 'ec', label: 'EC (mS/cm)' },
       { key: 'ph', label: 'pH' },
     ], c.targets));
   }
@@ -531,7 +531,7 @@ function openArchive() {
         b.append(el('div', 'hint', [r.code, r.variety].filter(Boolean).join(' · ')));
         return b; } },
     { key: 'category', label: 'Category', fmt: catLabel },
-    { key: 'archived_at', label: 'Since', fmt: v => v ? new Date(v).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '—' },
+    { key: 'archived_at', label: 'Since', fmt: v => v ? fmtDate(v) : '—' },
     { key: 'reason', label: 'Why' },
     { key: 'batches', label: 'Live batches', align: 'right', fmt: v => v || '—' },
     { key: 'id', label: '', fmt: (v, r) => {

@@ -1,5 +1,5 @@
 // the task chip, its drop targets and the task row
-import { el, subFamilyHue, icon, toast, avatar, subFamilyTag, farmWhen } from '../ui.js';
+import { el, subFamilyHue, icon, toast, avatar, subFamilyTag, farmWhen, fmtKg } from '../ui.js';
 import { rpc } from '../api.js';
 import { FAM_ICON, PRIO, manual, stateOf, hhmm, hrs, longDate, onTask, stateMark, reasonText,
          shortDay, S } from './state.js';
@@ -179,7 +179,7 @@ export function taskRow(task) {
   tr.append(cell(st));
   const what = el('div');
   what.append(el('b', null, task.title));
-  what.append(el('div', 'hint', [task.area, task.crop, hrs(task.minutes) + ' h', task.harvest_kg != null ? `${Number(task.harvest_kg)} kg harvested` : null].filter(Boolean).join(' · ')));
+  what.append(el('div', 'hint', [task.area, task.crop, hrs(task.minutes) + ' h', task.harvest_kg != null ? `${fmtKg(Number(task.harvest_kg))} harvested` : null].filter(Boolean).join(' · ')));
   const pos = positionsLine(task); if (pos) what.append(pos);
   tr.append(cell(what));
   tr.append(cell(subFamilyTag(task.category || task.family)));

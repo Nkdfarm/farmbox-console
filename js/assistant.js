@@ -12,7 +12,7 @@
 //
 // The compact band (19 Nov 2026, owner): the head is the conversation's title (no avatar, no gear, no
 // prepared questions); the question box has the voice button, the units as one small line, "New chat", "To check" and Send; the
-// settings of the cards are in Settings › Assistant. One conversation per person and FarmBox across pages since P2 (20 Nov 2026), each question stamped with its page; "To check" asks what on the page needs checking.
+// settings of the cards are in Farm setup › AI. One conversation per person and FarmBox across pages since P2 (20 Nov 2026), each question stamped with its page; "To check" asks what on the page needs checking.
 //
 // The band (19 Nov 2026): the answers on the left two thirds, the question on the right third, with the page and the units
 // on screen as chips that go with the question (a click drops one). A click on its grip opens or closes it; a drag
@@ -239,7 +239,7 @@ function drawAnswer(text, cards, plan) {
 const words = text => splitShape(text).text;   // what is read aloud and shown in the closed band: no tag
 
 // ── what waits for a manager (0276) ─────────────────────────────────────────
-let mode = 'chat';   // 'chat' | 'waiting'  (the cards' settings are in Settings › Assistant since 19 Nov 2026)
+let mode = 'chat';   // 'chat' | 'waiting'  (the cards' settings are in Farm setup › AI since 18 Dec 2026)
 let paintSeq = 0;    // a slow answer for a view that has been left must not draw under the one now shown
 const backBtn = () => { const b = el('button', 'btn btn-sm btn-ghost', '← Back to the conversation'); b.onclick = () => { mode = 'chat'; paint(); }; return b; };
 
@@ -280,7 +280,7 @@ function paint() {
   const c = convo();
   list.textContent = '';
   if (!c.view.length && !sending) {
-    list.append(el('div', 'ai-hello', ctx.farm() ? 'Ask, or tell it what to set up. Changes come as cards: nothing happens until you press Do it.' : 'Choose a FarmBox first.'));
+    list.append(el('div', 'ai-hello', ctx.farm() ? 'Ask, or tell it what to set up. Changes come as cards: nothing happens until you press Do it.' : 'Choose a unit first.'));
   }
   c.view.forEach((v, i) => list.append(item(v, i, c.view)));
   list.scrollTop = list.scrollHeight;
@@ -395,8 +395,8 @@ function impactBlock(imp) {
     li.append(el('b', null, mark + ' '), `${verb} ${g.n} ${noun(g.table, g.n)}`);
     // a sister unit of the site (0300): the site's own rows, named with their unit so the person sees where they land
     if (g.scope === 'sister') li.append(el('span', 'ai-impact-ex', ' — on ' + ((g.units || []).join(', ') || 'a sister unit') + (g.units?.length ? ', a sister unit' : '')));
-    else if (g.scope === 'other') li.append(el('span', 'ai-impact-warn', ' — in another FarmBox'));
-    else if (g.scope === 'unknown') li.append(el('span', 'ai-impact-warn', ' — of a FarmBox that cannot be told'));
+    else if (g.scope === 'other') li.append(el('span', 'ai-impact-warn', ' — in another unit'));
+    else if (g.scope === 'unknown') li.append(el('span', 'ai-impact-warn', ' — of a unit that cannot be told'));
     else if (g.scope === 'shared') li.append(el('span', 'ai-impact-warn', ' — shared by the franchise'));
     const ex = g.scope === 'other' || g.scope === 'unknown' ? '' : example(g);
     if (ex) li.append(el('span', 'ai-impact-ex', ' (' + ex + ')'));
@@ -405,7 +405,7 @@ function impactBlock(imp) {
   if (groups.length) box.append(list);
   if (imp.truncated) box.append(el('div', 'ai-impact-line', 'More changes than can be listed here.'));
   (imp.conflicts || []).forEach(c => box.append(el('div', 'ai-impact-conflict', '! ' + (typeof c === 'string' ? c : (c.rule ? c.rule + ' · ' : '') + (c.text || c.message || JSON.stringify(c))))));
-  if (imp.needsManager) box.append(el('div', 'ai-impact-warn', 'This is more than the limit set for this FarmBox: a manager will decide it.'));
+  if (imp.needsManager) box.append(el('div', 'ai-impact-warn', 'This is more than the limit set for this unit: a manager will decide it.'));
   return box;
 }
 
@@ -527,7 +527,7 @@ async function sendNow(text, opts) {
   const c = convo(), key = ckey();
   const f = ctx.farm();
   text = (text ?? input.value).trim();
-  if (!f) { if (opts.voice && !input.value.trim()) input.value = text; toast('Choose a FarmBox first', 'bad'); return null; }
+  if (!f) { if (opts.voice && !input.value.trim()) input.value = text; toast('Choose a unit first', 'bad'); return null; }
   if (!text && !files.length) return null;
   if (mode !== 'chat') { mode = 'chat'; paint(); }
   if (closed()) setFrac(AUTO);   // a question slides the band open to a fifth of the screen (owner, 19 Nov 2026)
@@ -717,12 +717,34 @@ function paintShapes() {
     b.setAttribute('aria-pressed', String(on));
   });
 }
+// Who may build (B12, 18 Dec 2026): Plan and Build are shown only where the AI permissions (Farm setup › AI) let it build at
+// least one family; the same read the build itself makes (ai-build-ui.js). A read that fails shows them, as before.
+const mayBuildBy = new Map();   // farm id → boolean
+function paintBuildChips() {
+  if (!shapeRow) return;
+  const f = ctx?.farm?.();
+  const may = f ? mayBuildBy.get(f.id) !== false : true;
+  shapeRow.querySelectorAll('.ai-shape[data-build-only]').forEach(b => { b.style.display = may ? '' : 'none'; });
+  if (!may && (shapePick === 'plan' || shapePick === 'build')) { shapePick = null; paintShapes(); }
+  const help = shapeRow.querySelector('.ai-shape-help');
+  if (help) help.textContent = SHAPE_CHIPS.filter(c => !c.hidden && (may || !BUILD_ONLY.has(c.shape))).map(c => `${c.label}: ${c.short}`).join(' · ');
+}
+function loadBuildPerm() {
+  const f = ctx?.farm?.();
+  if (!f || mayBuildBy.has(f.id)) { paintBuildChips(); return; }
+  rpc('ai_permissions', { p_farm: f.id }, { quiet: true }).then(P => {
+    mayBuildBy.set(f.id, !P || (P.families || []).some(x => x.build && !x.always_off));
+  }).catch(() => { /* unreadable: keep the chips, as before */ }).finally(paintBuildChips);
+}
+const BUILD_ONLY = new Set(['plan', 'build']);
+
 function shapeChips() {
   const row = el('div', 'ai-shapes');
   row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'The shape of the answer (none ticked: the assistant chooses)');
   SHAPE_CHIPS.filter(c => !c.hidden).forEach(c => {
     const b = el('button', 'ai-shape', c.label);
     b.type = 'button'; b.dataset.shape = c.shape;
+    if (BUILD_ONLY.has(c.shape)) b.dataset.buildOnly = '1';
     b.title = c.title + ' — for the next question; untick for the assistant to choose (a short answer for a plain question)';
     b.onclick = () => { shapePick = shapePick === c.shape ? null : c.shape; paintShapes(); input?.focus(); };
     row.append(b);
@@ -742,8 +764,19 @@ function shapeChips() {
   const report = el('button', 'ai-shape ai-report-chip', 'Report');
   report.type = 'button';
   report.title = 'Report a problem or an idea: the AI writes it up with a picture of the screen and the last operations; you check it before it is sent';
-  report.onclick = () => { if (!sending) openReport({ origin: 'manual' }); };
-  row.append(el('div', 'spacer'), report, follow);
+  report.onclick = () => { menu.style.display = 'none'; more.setAttribute('aria-expanded', 'false'); if (!sending) openReport({ origin: 'manual' }); };
+  // the rest behind "More" (B12): Report and Follow the page
+  const more = el('button', 'ai-shape ai-more', 'More');
+  more.type = 'button'; more.title = 'Report a problem or an idea; follow the page or keep the last one';
+  more.setAttribute('aria-haspopup', 'true'); more.setAttribute('aria-expanded', 'false');
+  const menu = el('div', 'ai-more-menu');
+  menu.style.cssText = 'flex:0 0 100%;display:none;gap:4px;justify-content:flex-end';
+  menu.append(report, follow);
+  more.onclick = () => { const open = menu.style.display === 'none'; menu.style.display = open ? 'flex' : 'none'; more.setAttribute('aria-expanded', String(open)); };
+  // one short line saying what each chip does (kept in step with the chips shown by paintBuildChips)
+  const help = el('div', 'hint ai-shape-help');
+  help.style.cssText = 'flex:0 0 100%';
+  row.append(el('div', 'spacer'), more, help, menu);
   return row;
 }
 
@@ -808,7 +841,7 @@ export function initAssistant(context) {
   shapeRow = shapeChips();
   buildRow = el('div', 'row ai-build-row'); buildRow.hidden = true;
   inn.append(shapeRow, buildRow, input, row, fileIn);
-  paintShapes();
+  paintShapes(); paintBuildChips(); loadBuildPerm();
   band.replaceChildren(out, inn);
   outEl = out; innEl = inn;
 
@@ -851,7 +884,7 @@ export function initAssistant(context) {
 }
 
 // signed in (or another person on this tab): their own height on this screen, their conversation
-export function assistantReady() { mode = 'chat'; ctxOff = { page: false, units: false }; prune(); loadFrac(); paint(); }
+export function assistantReady() { mode = 'chat'; ctxOff = { page: false, units: false }; prune(); loadFrac(); paint(); loadBuildPerm(); }
 // another page or another choice of units: the chips follow, and what was dropped comes back
 // one conversation across pages (P2): the answers on screen stay as they are; only the chips follow the page
 let shownKey = '';
@@ -866,5 +899,5 @@ export function assistantRouteChanged() {
 // sign-out: nothing of the last person's conversations stays in this tab (0.7.162)
 // the dashboard's "To decide" tile for cards that wait for a manager opens them here
 export function showAssistantWaiting() { mode = 'waiting'; setOpen(true); }
-export function forgetAssistant() { closeReport(); abandonBuild(); mic?.destroy(); mode = 'chat'; convos.clear(); synced.clear(); followPage = true; if (band) { setFrac(0, false); paint(); } }
-export function assistantFarmChanged() { closeReport(); abandonBuild(); mic?.cancel(); mode = 'chat'; if (band) paint(); }
+export function forgetAssistant() { closeReport(); abandonBuild(); mic?.destroy(); mode = 'chat'; convos.clear(); synced.clear(); mayBuildBy.clear(); followPage = true; if (band) { setFrac(0, false); paint(); } }
+export function assistantFarmChanged() { closeReport(); abandonBuild(); mic?.cancel(); mode = 'chat'; if (band) paint(); loadBuildPerm(); }

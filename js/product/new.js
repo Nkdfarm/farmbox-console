@@ -6,7 +6,7 @@ import { kindBox, PHOTO_KIND, errText, shrink } from './fields.js';
 
 // ── a product of our own ──
 export function openNewProduct(farm, products, onCreated, onOpenExisting) {
-  const d = drawer('New product', 'A product of our own: give it a name, or just add the photos of its label — the AI reads them');
+  const d = drawer('Add a product', 'A product of our own: give it a name, or just add the photos of its label — the AI reads them');
   const name = input({ placeholder: 'as on the label (empty: the AI reads it from the photos)' });
   const supplier = input({ placeholder: 'optional' });
   const kind = kindBox('chemical', []);
@@ -41,7 +41,7 @@ export function openNewProduct(farm, products, onCreated, onOpenExisting) {
   };
   pick.onchange = paintPicked;
   const gallery = el('button', 'btn btn-sm', 'From the gallery');
-  gallery.title = 'Choose photos the farm already sent from the phone (Office › Gallery)';
+  gallery.title = 'Choose photos the farm already sent from the phone (Scouting › Gallery)';
   gallery.onclick = async () => {
     const chosen = await pickFromGallery(farm, { tag: 'label', multiple: true });
     if (chosen.length) { fromGallery = chosen; paintPicked(); }

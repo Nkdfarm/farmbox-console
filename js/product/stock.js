@@ -66,7 +66,7 @@ export function stockBlock(ctx, pr) {
     const a1 = el('div', 'row lb-acts'); a1.append(total, el('span', 'spacer'), add);
     const a2 = el('div', 'row lb-acts'); a2.append(field('Counted, ' + unit, cnt), field('Why', why), el('span', 'spacer'), fix);
     w.append(el('div', 'pd-hlabel', 'Add stock'), f, a1, el('div', 'pd-hlabel', 'After a count'), a2);
-    w.append(el('div', 'hint', 'Office › Stock shows the same movements: one line for this product, whatever the pack.'));
+    w.append(el('div', 'hint', 'Office › Buy & stock shows the same movements: one line for this product, whatever the pack.'));
   }
   return w;
 }

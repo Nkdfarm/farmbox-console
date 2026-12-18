@@ -4,7 +4,7 @@
 // control and the priorities. Read from FarmNet when it opens and every 30 s while it is open. NOTHING here writes: the only
 // FarmNet actions asked are zones, climate_status, climate_params, sources, source_real and source_history (the last three
 // through wind.js); the mode chips are a status display, not buttons.
-import { el, drawer } from '../ui.js';
+import { el, drawer, fmtNum, fmtTime, loading } from '../ui.js';
 import { askNow as ask, soft, bad } from '../farmnet/shell.js';
 import { deviceOf, typeByName, typeOfDevice, val, optName, isDiy, hms } from './params.js';
 import { readWind, windSection, hasWind } from './wind.js';
@@ -67,7 +67,7 @@ async function readVents(unit, cache) {
 
 // ── showing ──────────────────────────────────────────────────────────────────
 const dec = p => (Number.isInteger(p?.D) && p.D > 0 ? Math.min(p.D, 3) : null);
-const num2 = (x, p) => (dec(p) ? x.toFixed(dec(p)) : String(Math.round(x * 100) / 100));
+const num2 = (x, p) => (dec(p) ? fmtNum(x, dec(p)) : fmtNum(Math.round(x * 100) / 100, (String(Math.round(x * 100) / 100).split('.')[1] || '').length));
 // a parameter as text: its option name, or its number and unit
 function pshow(p) {
   if (!p) return '—';
@@ -236,7 +236,7 @@ function open(title, subtitle, read, paint, opts = {}) {
   d.box.classList.add('fvd-drawer');
   const stamp = el('span', 'hint', 'Reading FarmNet…');
   d.footer.append(stamp, el('div', 'spacer'), el('span', 'hint', 'Read only · refreshed every 30 s while open'));
-  d.body.append(el('div', 'hint', 'Reading FarmNet…'));
+  d.body.append(loading('Reading FarmNet…'));
   const draw = () => {
     if (closed || my !== seq || !last) return;
     const keep = d.body.scrollTop;
@@ -245,7 +245,7 @@ function open(title, subtitle, read, paint, opts = {}) {
     d.body.replaceChildren(...nodes);
     d.body.scrollTop = keep;
     // "Read" only for a reading that came: a failed one says so, with the time it was tried
-    stamp.textContent = (last.e || last.error || (last.we && !last.m) ? 'Not read · tried ' : 'Read ') + new Date().toLocaleTimeString('en-GB', { timeZone: 'Africa/Johannesburg' });
+    stamp.textContent = (last.e || last.error || (last.we && !last.m) ? 'Not read · tried ' : 'Read ') + fmtTime(new Date());
   };
   const run = async force => {
     if (closed || my !== seq || (busy && !force && Date.now() - busyAt < 45000)) return;   // a read older than 45 s is abandoned: its late answer is dropped by gen
@@ -262,7 +262,7 @@ function open(title, subtitle, read, paint, opts = {}) {
       if (h) h.textContent = t;
       if (sb) sb.textContent = st || '';
     }
-    last = null; d.body.replaceChildren(el('div', 'hint', 'Reading FarmNet…')); run(true);
+    last = null; d.body.replaceChildren(loading('Reading FarmNet…')); run(true);
   };
   run(true);
   timer = setInterval(() => { if (!document.hidden) run(false); }, EVERY);

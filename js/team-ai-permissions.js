@@ -9,7 +9,7 @@
 // The database decides (public.ai_permissions / save_ai_permission); the assistant function reads the same.
 // ═════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
-import { el, toast, farmWhen } from './ui.js';
+import { el, toast, farmWhen, loading } from './ui.js';
 
 const say = e => String(e?.message || e).replace(/^\d+ /, '');
 const missing = e => /PGRST202|Could not find the function|does not exist/i.test(say(e));   // 0285 not applied yet
@@ -33,7 +33,7 @@ export function aiPermissionsCard(farm) {
     'What the console’s AI may propose (a card or a plan) and build (stage it, for the person who asked to validate), family by family.'));
   head.append(text);
   const body = el('div', 'team-ai-perms-body');
-  body.append(el('div', 'hint', 'Reading…'));
+  body.append(loading('Reading…'));
   c.append(head, body);
 
   const paint = P => {

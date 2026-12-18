@@ -1,7 +1,7 @@
 // Scouting page: shared state S, constants, small helpers, robot helpers, zone filters, the read queue
 import { rpc } from './zapi.js';
 import { robotStrip } from '../robot.js';
-import { el, parseNoon as parse, readNote } from '../ui.js';
+import { el, parseNoon as parse, readNote, fmtDate } from '../ui.js';
 import { reload } from './index.js';
 
 // the page's shared state (was the module-level `let`s of scouting.js): one object so every part can assign to it
@@ -22,7 +22,7 @@ const RANK = { red: 3, orange: 2, green: 1 };
 export const worst = list => list.reduce((a, d) => (RANK[d] || 0) > (RANK[a] || 0) ? d : a, null);
 const DOT_WORD = { red: 'Severe, or a trap over the limit', orange: 'A case open, or a trap on watch', green: 'Improving under treatment, or resolved recently' };
 export const dotEl = d => { const s = el('span', 'dot' + (d ? ' ' + d : ' none')); if (d) s.title = DOT_WORD[d]; return s; };
-export const longDay = s => parse(s).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+export const longDay = s => fmtDate(String(s).slice(0, 10), { weekday: 'long', month: 'long' });
 export const MEASURE_WORD = { diameter: 'Ø', length: 'L', width: 'W', height: 'H' };
 
 // what the robot sent (0188): that day's rows, and those naming a zone band

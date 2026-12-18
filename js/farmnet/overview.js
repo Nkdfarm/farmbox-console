@@ -1,6 +1,6 @@
 // FarmNet shared helpers: the plan of each farm's bays (Farm view), live values and history, and the centre and mixer buttons (Irrigation, Mixing). The Overview tab itself is gone (17 Dec 2026).
 import { lineChart } from '../connect.js';
-import { el } from '../ui.js';
+import { el, fmtNum } from '../ui.js';
 import { pause, resume, startIrrigation, startMixing, stop } from './commands.js';
 import { tagCmd } from '../registry.js';
 import { GROUPS, NO_SENSOR, ask, bad, btn, colour, isReplay, fnTime, nowLocal, num } from './shell.js';
@@ -114,7 +114,7 @@ export function liveVals(list, real) {
   list.forEach(p => {
     const r = real.find(x => x.id === p.id);
     const n = num(r?.value);
-    const s = n === null || NO_SENSOR(n) ? '—' : n.toFixed(Math.min(Math.max(p.dec, 0), 3));
+    const s = n === null || NO_SENSOR(n) ? '—' : fmtNum(n, Math.min(Math.max(p.dec, 0), 3));
     const v = el('div', 'cx-val');
     v.title = [GROUPS[p.group], ...p.path, p.label].filter(Boolean).join(' › ');
     v.append(el('span', 'cx-v', s), el('span', 'cx-u', s === '—' ? '' : (r?.unit || p.unit)), el('span', 'cx-l', `${p.label} · ${p.path[p.path.length - 1] || ''}`));

@@ -10,7 +10,7 @@
 // close with its outcome.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, select } from './api.js';
-import { el, drawer, field, input, selectBox, toast, busy, num, farmDay, farmToday, farmDate, confirmDrawer, ymd, once, addDays, parseYmd, shortDay, emptyState } from './ui.js';
+import { el, drawer, field, input, selectBox, toast, busy, num, farmDay, farmToday, farmDate, confirmDrawer, ymd, once, addDays, parseYmd, shortDay, emptyState, fmtDate } from './ui.js';
 import { openViewer, photoTitle, tagChips } from './viewer.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -92,7 +92,7 @@ export async function openCase(id, onChange, f) {
 
     // withholding: the one thing nobody may miss
     const wait = (det.programs || []).map(p => p.harvest_after).filter(Boolean).sort().pop();
-    if (wait && wait >= farmToday()) d.body.append(el('div', 'note warn', `Do not harvest ${c.crop || 'this crop'} in ${c.zone || 'this zone'} before ${new Date(wait + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} — the withholding period of the last treatment.`));
+    if (wait && wait >= farmToday()) d.body.append(el('div', 'note warn', `Do not harvest ${c.crop || 'this crop'} in ${c.zone || 'this zone'} before ${fmtDate(wait, { weekday: 'long', month: 'long' })} — the withholding period of the last treatment.`));
     if (c.detail) d.body.append(el('p', 'hint', c.detail));
 
     // the curve

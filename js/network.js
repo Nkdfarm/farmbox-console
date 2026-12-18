@@ -12,7 +12,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast } from './api.js';
 import { loading, el, table, pageHead, card, drawer, field, input, selectBox,
-         toast, busy, num } from './ui.js';
+         toast, busy, num, fmtKg } from './ui.js';
 
 let data = null, mount = null, onPick = null, reloadFarms = null;
 
@@ -28,7 +28,7 @@ async function load() {
   const here = mount;
   await openFast([['farm_network', {}]], {
     show: ([d]) => { data = d; paint(); },
-    waiting: () => { mount.textContent = ''; mount.append(loading('Reading every FarmBox…')); },
+    waiting: () => { mount.textContent = ''; mount.append(loading('Reading every unit…')); },
     failed: e => { mount.textContent = ''; mount.append(el('div', 'note bad', e.message)); },
     stillHere: () => here.isConnected && mount === here,
   });
@@ -48,27 +48,29 @@ function paint() {
   mount.append(pageHead(null,
     `${farms.length} unit${farms.length === 1 ? '' : 's'} · ` +
     `${pos ? Math.round(100 * occ / pos) : 0}% of ${num(pos)} positions growing · ` +
-    `${num(kg, 1)} kg harvested this month.`,
+    `${fmtKg(kg)} harvested this month.`,
     data.is_franchisor ? add : null));
 
   if (!data.is_franchisor) {
     mount.append(el('div', 'note',
-      'You are seeing the FarmBoxes you belong to. The franchisor sees every one.'));
+      'You are seeing the units you belong to. The franchisor sees every one.'));
   }
 
   if (data.alerts.length) {
     const a = card(`Worth a call · ${data.alerts.length}`);
     a.append(table([
-      { key: 'farm', label: 'FarmBox' },
+      { key: 'farm', label: 'Unit' },
       { key: 'kind', label: 'What' },
       { key: 'detail', label: 'Detail' },
-    ], data.alerts));
+    // a row opens its farm, like the units' rows (C7, 17 Dec 2026). An alert names its farm only (farm_network):
+    // the unit of that name below, when there is exactly one
+    ], data.alerts, { onRow: onPick ? r => { const hit = farms.filter(f => f.name === r.farm); if (hit.length === 1) onPick(hit[0].id); } : null }));
     mount.append(a);
   }
 
   mount.append(card('Every unit',
     table([
-      { key: 'name', label: 'FarmBox', fmt: (v, r) => {
+      { key: 'name', label: 'Unit', fmt: (v, r) => {
           const b = el('div');
           b.append(el('b', null, v));
           b.append(el('div', 'hint', [r.town, r.country].filter(Boolean).join(', ')));
@@ -85,7 +87,7 @@ function paint() {
           box.title = `${r.occupied} of ${r.positions} positions`;
           return box; } },
       { key: 'harvest_kg_month', label: 'Harvest, month', align: 'right',
-        fmt: v => num(v, 1) + ' kg' },
+        fmt: v => fmtKg(v) },
       { key: 'completion_pct', label: 'Work done, 28 d', align: 'right', fmt: (v, r) =>
           v == null ? '—' : el('span', v >= 90 ? 'up' : v < 70 ? 'down' : null,
                                `${v}% of ${r.tasks_28d}`) },
@@ -102,11 +104,11 @@ function paint() {
           v == null ? 'never' : v === 0 ? 'today' : `${v} d ago` },
     ], farms, {
       onRow: r => onPick && onPick(r.id),
-      empty: 'No FarmBoxes visible to you.',
+      empty: 'No unit visible to you.',
     })));
 
   mount.append(el('p', 'hint',
-    'Click a unit to open it: the whole console switches to that FarmBox, ' +
+    'Click a unit to open it: the whole console switches to that unit, ' +
     'with the same rights its manager has.'));
 }
 

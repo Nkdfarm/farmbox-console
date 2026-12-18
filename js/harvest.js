@@ -6,30 +6,39 @@
 // batches still standing with their expected date and kg, and the yields
 // learned so far beside the library figure (§10.7). A cut nobody typed on
 // the phone can still be recorded here.
+// Since 17 Dec 2026 (design review A3) the page opens with the yield against plan (yield.js, was Dashboard › Yield):
+// the chart, the crops and the finished batches on top, the cuts below. Each keeps its own period.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast } from './api.js';
+import { renderYield } from './yield.js';
+import { periodPicker, periodRange, periodValue } from './period.js';
+import { printHarvestList } from './print.js';
+import { exportHarvests } from './export.js';
 import { loading, el, table, pageHead, drawer, field, input, selectBox, toast, busy, num, shortDate, pref, ymd, addDays,
          mondayOf, subFamilyTag, farmDate, systemLabel } from './ui.js';
 
 const PERIOD_KEY = 'fbc_harvest_period';
-const PERIODS = [['week', 'This week'], ['month', 'This month'], ['quarter', '3 months'], ['year', 'This year']];
+const VALID = ['week', '4weeks', 'season', 'custom'];
+// older stored choices → the nearest new one (C5)
+const LEGACY = { month: '4weeks', quarter: 'season', year: 'season' };
 
 let farm = null, data = null, mount = null;
-let period = PERIODS.some(p => p[0] === pref.get(PERIOD_KEY)) ? pref.get(PERIOD_KEY) : 'month';
+const currentPeriod = () => periodValue(PERIOD_KEY, VALID, LEGACY, '4weeks');
 
 // the same arguments the page uses, for warm()
-export function harvestRange(p = period) {
-  const t = farmDate();
-  if (p === 'week') { const m = mondayOf(t); return { p_from: ymd(m), p_to: ymd(addDays(m, 6)) }; }
-  if (p === 'quarter') return { p_from: ymd(addDays(t, -90)), p_to: ymd(t) };
-  if (p === 'year') return { p_from: `${t.getFullYear()}-01-01`, p_to: `${t.getFullYear()}-12-31` };
-  const first = new Date(t.getFullYear(), t.getMonth(), 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0);
-  return { p_from: ymd(first), p_to: ymd(last) };
+export function harvestRange(p = currentPeriod()) {
+  const r = periodRange(p, { key: PERIOD_KEY });
+  return { p_from: r.from, p_to: r.to };
 }
 
 export async function renderHarvest(container, currentFarm) {
-  farm = currentFarm; mount = container;
-  await load();
+  // the yield against plan on top (A3), the harvests below: each reads and draws in its own box. yield.js keeps no state
+  // of its own, so the copy every unit of a site loads of this module can share it
+  const top = el('div', 'hv-yield'), below = el('div', 'hv-cuts');
+  top.dataset.yd = 'embedded';
+  container.replaceChildren(top, below);
+  farm = currentFarm; mount = below;
+  await Promise.all([renderYield(top, currentFarm), load()]);
 }
 
 // last time's copy at once, the server's answer behind it (openFast, 0.7.108).
@@ -51,17 +60,23 @@ function paint() {
   mount.textContent = '';
   const t = data.totals || {};
 
-  const seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Period');
-  PERIODS.forEach(([v, label]) => {
-    const b = el('button', 'seg-btn', label);
-    b.setAttribute('aria-pressed', String(v === period));
-    b.onclick = () => { period = v; pref.set(PERIOD_KEY, v); load(); };
-    seg.append(b);
-  });
+  // one period for the whole page (browser check 18 Dec 2026): the chart against plan on top follows it too
+  const seg = periodPicker({ key: PERIOD_KEY, value: currentPeriod(), onPick: () => {
+    const top = mount.previousElementSibling;
+    return Promise.all([load(), top?.dataset.yd === 'embedded' ? renderYield(top, farm) : null]);
+  } });
   const rec = data.may_record ? el('button', 'btn btn-primary', 'Record a cut') : null;
   if (rec) rec.onclick = () => recordCut(null);
+  // Print and Export CSV (D6, D7, 18 Dec 2026): the harvest list and the cuts of the period on screen
+  const prt = el('button', 'btn btn-sm btn-ghost', 'Print');
+  prt.onclick = () => printHarvestList({ farm, data });
+  const csv = el('button', 'btn btn-sm btn-ghost', 'Export CSV');
+  csv.onclick = async () => {
+    busy(csv, true);
+    try { await exportHarvests(farm, data.from, data.to); } catch (e) { toast(e.message, 'error'); } finally { busy(csv, false); }
+  };
   mount.append(pageHead(null,
-    `${shortDate(data.from)} – ${shortDate(data.to)}. Weights are typed on the phone in the harvest task.`, seg, rec));
+    `${shortDate(data.from)} – ${shortDate(data.to)}.`, seg, prt, csv, rec));
 
   // ── the numbers ──
   const tiles = el('div', 'tiles');
@@ -146,8 +161,8 @@ function paint() {
 
 function cardWith(title, hint, body) {
   const c = el('div', 'card');
-  c.style.marginBottom = 'var(--space-4)';
-  const head = el('div', 'row'); head.style.padding = 'var(--space-3) var(--space-4)';
+  c.classList.add('sw-mb-4');
+  const head = el('div', 'row sw-head-pad');
   head.append(el('b', null, title));
   if (hint) head.append(el('span', 'hint', ' · ' + hint));
   c.append(head, body);
@@ -176,7 +191,10 @@ function recordCut(batch) {
     try {
       await rpc('record_harvest', { p: { crop_plan_id: pick.value, qty: v, unit: 'kg', final: final.value === 'true',
                                          waste_qty: parseFloat(waste.value) || null, date: date.value || null } });
-      d.close(); toast(`${kg(v)} recorded`, 'ok'); await load(true);
+      d.close(); toast(`${kg(v)} recorded`, 'ok');
+      // the yield on top counts it too
+      const top = mount.previousElementSibling;
+      await Promise.all([load(true), top?.dataset.yd === 'embedded' ? renderYield(top, farm, true) : null]);
     } catch (e) { busy(save, false, 'Record'); toast(e.message, 'bad'); }
   };
   d.footer.append(cancel, save);

@@ -13,7 +13,7 @@
 // The AI proposes: nothing here changes a procedure or the app by itself.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast, fn, api, URL_BASE } from './api.js';
-import { loading, el, table, pageHead, drawer, toast, busy, farmDay, farmTime, farmDayOf, farmToday } from './ui.js';
+import { loading, el, table, pageHead, drawer, toast, busy, farmDay, farmTime, farmDayOf, farmToday, fmtDate, fmtDateTime } from './ui.js';
 
 const STATUS = { new: ['New', 'warn'], accepted: ['Accepted', 'info'], done: ['Done', 'ok'], rejected: ['Rejected', ''] };
 const KIND = { procedure: 'Procedure', app_bug: 'App bug', app_idea: 'App idea', equipment: 'Equipment', safety: 'Safety', other: 'Other' };
@@ -40,8 +40,7 @@ async function load(fresh = false) {
 
 const when = t => {
   // on the farm's clock; the year only when it is not this year's
-  const thisYear = farmDayOf(t).slice(0, 4) === farmToday().slice(0, 4);
-  return farmDay(t, thisYear ? {} : { year: 'numeric' }) + ' ' + farmTime(t);
+  return fmtDateTime(t);   // the farm's clock, the year only when it is not this year's
 };
 const count = (r, k) => (r.media || []).filter(m => m.kind === k).length;
 const mediaWords = r => [[count(r, 'audio'), 'voice note'], [count(r, 'photo'), 'photo'], [count(r, 'video'), 'video']]
@@ -77,14 +76,14 @@ function paint() {
   }
   mount.append(pageHead(null,
     rows.length
-      ? `${n('new')} to decide · ${n('accepted')} accepted · ${n('done')} done · ${n('rejected')} rejected. What people on the phone said should change in a task, a procedure or the app.`
-      : 'What people on the phone say should change in a task, a procedure or the app: a note, a voice note, photos or a short video, sent from the 💬 button on a task.',
+      ? `${n('new')} to decide · ${n('accepted')} accepted · ${n('done')} done · ${n('rejected')} rejected.`
+      : 'What people on the phone say should change: a note, a voice note, photos or a video.',
     rows.length ? copyAll : null, sw));
 
   if (!data.on) mount.append(el('div', 'note warn fbk-note',
-    'The feedback is switched off for this FarmBox: the phone app shows no 💬 button.' + (data.may_switch ? '' : ' A manager switches it on.')));
+    'The feedback is switched off for this unit: the phone app shows no 💬 button.' + (data.may_switch ? '' : ' A manager switches it on.')));
   else if (!data.ai_ready) mount.append(el('div', 'note warn fbk-note',
-    'No Groq API key yet: voice notes and videos are kept but not transcribed, and there is no summary. The franchisor pastes one in Settings › Integrations.'));
+    'No Groq API key yet: voice notes and videos are kept but not transcribed, and there is no summary. The franchisor pastes one in Farm setup › Settings › Integrations.'));
 
   const chips = el('div', 'chips fbk-chips');
   FILTERS.forEach(([v, label]) => {
@@ -147,7 +146,7 @@ function open(r) {
   const row = (k, v) => { if (v == null || v === '') return; const x = el('div'); x.append(el('span', 'hint', k), el('b', null, String(v))); facts.append(x); };
   row('Task', r.task);
   row('Where', r.area);
-  row('Planned for', r.planned_date);
+  row('Planned for', fmtDate(r.planned_date));
   row('Procedure', r.procedure ? `${r.procedure}${r.version ? ' · version ' + r.version : ''}` : null);
   row('Step', r.step_seq ? `${r.step_seq}${r.step_title ? ' — ' + r.step_title : ''}` : null);
   row('Family', r.family);
@@ -191,7 +190,7 @@ function open(r) {
 
   // the AI's state, and asking again
   const aiLine = { queued: 'The AI is reading it — reload in a moment.', failed: 'The AI failed: ' + (r.ai_error || 'unknown reason'),
-    no_key: 'Not read by the AI: no Groq API key (Settings › Integrations).', nothing: 'Photos only: nothing to transcribe or summarise.' }[r.ai_status];
+    no_key: 'Not read by the AI: no Groq API key (Farm setup › Settings › Integrations).', nothing: 'Photos only: nothing to transcribe or summarise.' }[r.ai_status];
   if (aiLine || r.ai_status === 'done') {
     const line = el('div', 'fbk-ai');
     line.append(el('span', 'hint', aiLine || `Read by ${r.ai_model || 'the AI'}${r.ai_at ? ' · ' + when(r.ai_at) : ''}`));
@@ -239,7 +238,7 @@ function open(r) {
     act('Save the answer', r.status);
     sec('Decision', st, reply, acts);
   } else {
-    sec('Decision', st, r.reply ? el('p', 'fbk-text', r.reply) : el('p', 'hint', 'A manager of this FarmBox decides and may answer.'));
+    sec('Decision', st, r.reply ? el('p', 'fbk-text', r.reply) : el('p', 'hint', 'A manager of this unit decides and may answer.'));
   }
 
   const prompt = el('button', 'btn btn-primary', 'Copy as prompt');

@@ -5,7 +5,8 @@
 // A shared inbox of photos: somebody on the floor, in the store or in a tunnel takes a photo on the phone (Naked Brain ›
 // Gallery); the person at the desk finds it here and uses it where a photo belongs — a product's label first.
 //
-//   renderGallery(container, farm) — Office › Gallery: a grid by day (the farm's day), thumbnails signed in one request,
+//   renderGallery(container, farm) — the whole gallery (Office › Gallery until 17 Dec 2026; since then openGallery, a side
+//     window opened from Scouting's "Gallery…" — design review A12): a grid by day (the farm's day), thumbnails signed in one request,
 //     filters: tag · person · from/to · unused · to tidy (90 days unused) · archived; "More" pages with `before`.
 //     A click opens the photo full size: tag and note editable, Archive, Delete (never while it is used), where it is
 //     used, who took it and when. The farm and its sister units are seen together
@@ -16,7 +17,7 @@
 // 404 (PGRST202): "The gallery is not available yet", not an error.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, api, URL_BASE } from './api.js';
-import { el, toast, busy, drawer, confirmDrawer, field, input, selectBox, loading, pageHead, farmToday, parseYmd, addDays, ymd, FARM_TZ, farmDayOf, emptyState } from './ui.js';
+import { el, toast, busy, drawer, confirmDrawer, field, input, selectBox, loading, pageHead, farmToday, parseYmd, addDays, ymd, FARM_TZ, farmDayOf, emptyState, fmtTime, fmtDate, fmtDateTime, fmtLocalDay, fmtNum } from './ui.js';
 
 const BUCKET = 'farm-gallery';
 const TAGS = [['label', 'Label'], ['equipment', 'Equipment'], ['pest', 'Pest'], ['delivery', 'Delivery'], ['receipt', 'Receipt'], ['crop', 'Crop'], ['other', 'Other']];
@@ -29,14 +30,14 @@ const errText = e => String(e?.message || e).replace(/^\d+ /, '');
 const gone = e => e?.status === 404 || e?.body?.code === 'PGRST202' || /PGRST202|could not find the function/i.test(String(e?.message || ''));
 const tzOf = farm => farm?.timezone || FARM_TZ;
 const dayOf = farmDayOf;
-const clock = (ts, z) => ts ? new Date(ts).toLocaleTimeString('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit' }) : '';
-const stamp = (ts, z) => ts ? new Date(ts).toLocaleString('en-GB', { timeZone: z, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+const clock = (ts, z) => ts ? fmtTime(ts) : '';
+const stamp = (ts, z) => ts ? fmtDateTime(ts) : '—';
 const bigDay = (k, z) => {
   const today = farmToday(z), yest = ymd(addDays(parseYmd(today), -1));
-  const long = parseYmd(k).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const long = fmtLocalDay(parseYmd(k), { weekday: 'long', month: 'long', year: 'numeric' });
   return k === today ? 'Today · ' + long : k === yest ? 'Yesterday · ' + long : long;
 };
-const size = n => n == null ? null : n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+const size = n => n == null ? null : n >= 1048576 ? fmtNum(n / 1048576, 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
 const encPath = path => path.split('/').map(encodeURIComponent).join('/');
 
 // one request signs every file of the list for an hour (as Unfiled photos does, for the evidence bucket)
@@ -200,11 +201,22 @@ function makeGrid(farm, o = {}) {
   return { root, reload: () => load(), rerender: render };
 }
 
-// ── Office › Gallery ──
+// ── the whole gallery in a side window (Scouting's "Gallery…", and the old #/office/gallery): one at a time — on a site
+// with both units on, each unit's Scouting would open its own ──
+let galleryOpen = null;
+export function openGallery(farm) {
+  if (galleryOpen) return galleryOpen;
+  const d = drawer('Farm gallery', 'The photos sent from the phones (Naked Brain › Gallery)', { onClose: () => { galleryOpen = null; } });
+  d.box.classList.add('fg-drawer');
+  galleryOpen = d;
+  renderGallery(d.body, farm);
+  return d;
+}
+
+// ── the gallery itself ──
 export async function renderGallery(container, farm) {
   container.textContent = '';
-  container.append(pageHead(null, 'The farm\'s photos, sent from the phone (Naked Brain › Gallery): find one here and use it where a photo belongs — a product\'s label first. '
-    + 'Unused photos are never deleted by themselves; after 90 days unused they show under "To tidy".'));
+  container.append(pageHead(null, 'The farm\'s photos, sent from the phone.'));
   const grid = makeGrid(farm, { onOpen: p => openPhoto(farm, p, { onEdited: grid.rerender, onReload: grid.reload }) });
   container.append(grid.root);
   grid.reload();
@@ -264,7 +276,7 @@ function openPhoto(farm, ph, cb = {}) {
         };
         li.append(a);
       } else li.append(name);
-      li.append(el('span', 'hint', ` · ${[u.at ? stamp(u.at, z).slice(0, 10) : null, u.by].filter(Boolean).join(' · ')}`));
+      li.append(el('span', 'hint', ` · ${[u.at ? fmtDate(u.at) : null, u.by].filter(Boolean).join(' · ')}`));
       ul.append(li);
     });
     used.append(ul);

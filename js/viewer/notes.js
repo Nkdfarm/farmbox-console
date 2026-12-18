@@ -30,7 +30,7 @@ export function teamNotes(photo, ctx, mayWrite, onAsked, hooks = {}) {
 
   const askAi = async n => {
     if (asking.has(n.id)) return;
-    if (ctx.aiReady === false) { toast('Paste an Anthropic API key in Settings › Integrations first', 'bad'); return; }
+    if (ctx.aiReady === false) { toast('Paste an Anthropic API key in Farm setup › Settings › Integrations first', 'bad'); return; }
     asking.add(n.id); paint();
     try {
       const res = await fn('photo-chat', { kind, id: photo.id, note_id: n.id, brief: true });
@@ -47,7 +47,7 @@ export function teamNotes(photo, ctx, mayWrite, onAsked, hooks = {}) {
   const moreDetail = async a => {
     const key = 'more:' + a.id;
     if (asking.has(key)) return;
-    if (ctx.aiReady === false) { toast('Paste an Anthropic API key in Settings › Integrations first', 'bad'); return; }
+    if (ctx.aiReady === false) { toast('Paste an Anthropic API key in Farm setup › Settings › Integrations first', 'bad'); return; }
     asking.add(key); paint();
     const said = firstSentence(a.body);
     try {

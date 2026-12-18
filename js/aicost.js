@@ -12,16 +12,16 @@
 // zone opinions were: they kept their own tokens).
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
-import { el, drawer, num, toast, shortDay, farmWhen, emptyState } from './ui.js';
+import { el, drawer, num, toast, shortDay, farmWhen, emptyState, loading, fmtNum, fmtDate } from './ui.js';
 
 const KIND = { 'scout-photo': 'Plant photo read by the AI', 'trap-species': 'Trap photo: the species', 'zone-opinion': 'A zone\'s AI opinion', 'greenhouse-opinion': 'The whole greenhouse: the AI\'s report',
                assistant: 'The assistant', 'photo-note': 'AI note on the phone', 'photo-chat': 'Chat about a photo' };
 const SUB = { health: 'plant health', growth: 'growth', trap: 'trap', code: 'the position on a card' };
 const kindName = r => r.fn === 'photo-note' ? `AI note on the phone · ${SUB[r.kind] || r.kind || ''}` : (KIND[r.fn] || r.fn);
-const usd = (v, dp = 2) => v == null ? '—' : '$' + Number(v).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+const usd = (v, dp = 2) => v == null ? '—' : '$' + fmtNum(v, dp);
 // the farm's money beside the dollars, when the price book has a rate
 const local = (j, v, dp = 2) => (j.fx_per_usd && j.currency && j.currency !== 'USD' && v != null)
-  ? ` · ${j.currency} ${Number(v * j.fx_per_usd).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp })}` : '';
+  ? ` · ${j.currency} ${fmtNum(Number(v * j.fx_per_usd), dp)}` : '';
 const both = (j, v, dp = 2) => usd(v, dp) + local(j, v, dp);
 
 export function aiSpendLine(farmId) {
@@ -31,14 +31,14 @@ export function aiSpendLine(farmId) {
   const title = el('b', null, 'Spent this month');
   text.append(title, hint);
   r.append(text);
-  if (!farmId) { hint.textContent = 'No FarmBox open.'; return r; }
+  if (!farmId) { hint.textContent = 'No unit open.'; return r; }
   const open = el('button', 'btn btn-sm', 'Spend by day');
   open.title = 'Every day, by kind of call, the last calls and what a photo costs';
   open.onclick = () => openAiCost(farmId);
   r.append(open);
   rpc('ai_cost', { p_farm: farmId, p_days: 31 }).then(j => {
     const m = j.this_month || {};
-    const month = new Date(String(j.today).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { month: 'long' });
+    const month = fmtDate(String(j.today).slice(0, 10), { day: undefined, month: 'long', year: false });
     title.textContent = `Spent in ${month}: ${both(j, m.usd)}`;
     hint.textContent = j.since
       ? `${m.calls || 0} call${m.calls === 1 ? '' : 's'} to Claude, ${m.photos || 0} photo${m.photos === 1 ? '' : 's'} · today ${usd(j.day?.usd)}` +
@@ -104,7 +104,7 @@ export function openAiCost(farmId) {
   const d = drawer('What the AI costs', 'Every call to Claude, with the tokens the API counted');
   d.box.classList.add('sump-drawer');
   const read = async () => {
-    d.body.textContent = ''; d.body.append(el('div', 'hint', 'Reading…'));
+    d.body.textContent = ''; d.body.append(loading('Reading…'));
     try { paint(await rpc('ai_cost', { p_farm: farmId, p_days: days })); }
     catch (e) { d.body.textContent = ''; d.body.append(el('div', 'note bad', e.message)); }
   };

@@ -19,12 +19,13 @@
 // on a change of unit or FarmBox, and on a page change when the copy is over a minute old.
 // ═════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
-import { el, toast, confirmDrawer, drawer, farmWhen, farmDayOf, farmToday, pref } from './ui.js';
+import { el, toast, confirmDrawer, drawer, farmWhen, farmDayOf, farmToday, pref, shortDay } from './ui.js';
 import { getCommand, ACTORS_LOGGED } from './registry.js';
 import { glyphOf, glyphSvg, glyphLabel } from './op-glyphs.js';
 import { visibleOps, buildItems, flatOps, markerStops, nearestStop, afterMarker, revertPlan, revertUnits, conflictsOf, countToday } from './op-history.js';
 import { FAMILY, titleOf, notesOf, actionsOf, revertOne, conflictText, say, missing, here, onOperation, notifyOperations } from './op-actions.js';
 import { navigate, locate, highlight } from './ai-build-ui.js';
+import { canonical } from './moved.js';   // an old page in the log is where that page is now (17 Dec 2026)
 
 const LIMIT = 200, STEP_MS = 1500, STALE_MS = 60000;
 const ROUTE = /^#\/[a-z0-9_/-]*$/;
@@ -63,7 +64,8 @@ export function initStrip(context) {
   root.classList.add('tls-strip');   // its own prefix: tl- is the crop planner's
   onOperation(() => { clearTimeout(again); again = setTimeout(() => read(true), 900); });
   // the person opens another page during a replay: the replay stops (its own navigate sets play.hash first)
-  window.addEventListener('hashchange', () => { if (play && route() !== play.hash) stopPlay(); });
+  // (an old address in the log opens where its page is now: app.js rewrites it, so both are compared as they are now)
+  window.addEventListener('hashchange', () => { if (play && canonical(route()) !== canonical(play.hash)) stopPlay(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && (pop || tip)) { closePop(); hideTip(); } });
   document.addEventListener('pointerdown', e => { if (pop && !pop.contains(e.target) && !e.target.closest?.('.tls-node')) closePop(); }, true);
   paint();
@@ -122,7 +124,7 @@ async function read(fresh = false) {
   refilter();
 }
 function refilter() {
-  const chrono = visibleOps(ops, { all: opts.all, thisPage: opts.thisPage, route: route(), pagesOf });
+  const chrono = visibleOps(ops, { all: opts.all, thisPage: opts.thisPage, route: route(), pagesOf, canon: canonical });
   items = buildItems(chrono, { dayOf, expanded, folded });
   flat = flatOps(items);
   if (marker != null && marker >= flat.length) marker = null;
@@ -216,6 +218,12 @@ function options() {
   };
   box.append(toggle('All', 'All', 'all', 'Every line, routine records too (runs, orders, issues, prices); off: setup changes only'),
     toggle('This page', 'Page', 'thisPage', 'Only the changes made from, or for, the page on screen'));
+  // more: the whole log, with its filters, on Dashboard › History (design review A8, 17 Dec 2026)
+  const more = el('a', 'tls-toggle tls-more');
+  more.href = '#/dashboard/timeline';
+  more.append(el('span', 'tls-long', 'More…'), el('span', 'tls-short', 'More'));
+  more.title = 'The whole history, with its filters (person, actor, family, day, FarmNet): Dashboard › History';
+  box.append(more);
   const after = afterMarker(items, posOf());
   const will = revertPlan(after).filter(x => x.will).length;
   if (will) {   // read only for this person, or nothing after the marker that can be put back: no button
@@ -324,7 +332,6 @@ function anchorFor(track, p) {
   const all = [...track.querySelectorAll('.tls-li[data-at]')].filter(x => Number(x.dataset.at) === p);
   return all[0] || null;    // document order: a group's box comes before its first step
 }
-const shortDay = d => { const [y, mo, da] = String(d).split('-').map(Number); return new Date(y, mo - 1, da).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }); };
 
 // ── the marker (Fusion's rollback bar) ─────────────────────────────────────────────────────────────────────────────
 function markerEl(track) {
@@ -444,7 +451,7 @@ function openPop(o, anchor) {
   if (o.status === 'waiting') pop.append(el('div', 'hint', 'Waits for a manager: nothing was applied, nothing to put back.'));
   const acts = el('div', 'tls-pop-acts');
   actionsOf(o, { farm: farmFor(o.farm_id), after: () => { closePop(); read(); } }).forEach(n => acts.append(n));
-  const tl = el('a', 'btn btn-sm btn-ghost', 'Open in Timeline');
+  const tl = el('a', 'btn btn-sm btn-ghost', 'Open in History');
   tl.href = '#/dashboard/timeline';
   tl.onclick = () => closePop();
   acts.append(tl);
@@ -552,7 +559,7 @@ async function startPlay() {
     const o = list[i], t0 = Date.now();
     const page = ROUTE.test(o.page || '') ? o.page : pagesOf(o.command)[0];
     try {
-      if (page && page !== route()) { me.hash = page; await navigate(page); }
+      if (page && canonical(page) !== canonical(route())) { me.hash = page; await navigate(page); }
       if (me.stop) break;
       selId = o.id; markSel();
       const n = root.querySelector(`.tls-node[data-op="${o.id}"]`) || liAt(i)?.querySelector('.tls-node, .tls-ghead');

@@ -7,9 +7,9 @@
 // open questions for the team, each with a "Team answer" that saves when you
 // click away.
 //
-// Franchisor only: the database refuses anybody else (42501), app.js sends a
-// non-franchisor who opens #/roadmap to the dashboard, and this page draws
-// nothing for them either.
+// Franchisor only: the database refuses anybody else (42501), app.js shows the
+// tab (Company › Roadmap since 17 Dec 2026; #/roadmap opens it) to the franchisor
+// alone, and this page draws nothing for anybody else either.
 //
 // Every change shows at once and is undone with a toast if the server refuses
 // (the saved row, which carries the real id of a new one, replaces the guess).
@@ -18,7 +18,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
 import { el, loading, pageHead, drawer, confirmDrawer, field, input, selectBox,
-         toast, emptyState, isFranchisor, farmToday } from './ui.js';
+         toast, emptyState, isFranchisor, farmToday, fmtTime } from './ui.js';
 
 const PERIODS = ['May–Sep 2026', 'Q4 2026', 'Q1 2027', 'Q2 2027', 'Q3 2027', 'Q4 2027'];
 const LANES = [
@@ -115,7 +115,7 @@ function paintBoard() {
     seg.append(b);
   }
   const span = years === '2026' ? 'May – Dec 2026' : years === '2027' ? 'Jan – Dec 2027' : 'May 2026 – Dec 2027';
-  const head = pageHead(null, `${span} · tech, funding, resources · click a block to edit it, drag it to move it.`, seg);
+  const head = pageHead(null, `${span} · tech, funding, resources.`, seg);
   root.append(head);
 
   const legend = el('div', 'rm-legend');
@@ -295,7 +295,7 @@ function openBlock(id, preset) {
   const existing = id ? byId(id) : null;
   if (id && (!existing || isTmp(id))) return;
   const b = existing || { lane: 'tech', col: nowCol(), status: 'planned', when: '', text: '', note: '', ...preset };
-  const d = drawer(existing ? 'Edit block' : 'Add block', `${LANES.find(l => l.id === b.lane)?.name || ''} · ${PERIODS[b.col]}`);
+  const d = drawer(existing ? 'Edit block' : 'Add a block', `${LANES.find(l => l.id === b.lane)?.name || ''} · ${PERIODS[b.col]}`);
 
   const text = el('textarea');
   text.rows = 3; text.value = b.text || ''; text.placeholder = 'e.g. Heart 1.0: AI manual, build mode';
@@ -325,9 +325,9 @@ function openBlock(id, preset) {
     } else createBlock({ ...body, lane: l, col: c });
   };
   if (existing) {
-    const del = el('button', 'btn btn-danger', 'Delete');
+    const del = el('button', 'btn btn-danger', 'Delete…');
     del.onclick = async () => {
-      if (await confirmDrawer('Delete this block?', `"${existing.text}" is removed from the roadmap.`, 'Delete', true)) { d.close(); removeBlock(id); }
+      if (await confirmDrawer('Delete this block?', `"${existing.text}" is deleted from the roadmap. This cannot be undone.`, 'Delete', true)) { d.close(); removeBlock(id); }
     };
     d.footer.append(del);
   }
@@ -353,13 +353,13 @@ function paintQuestions() {
     return;
   }
   const root = el('div', 'rm-page');
-  const add = el('button', 'btn btn-primary', '+ Add question');
+  const add = el('button', 'btn btn-primary', '+ Add a question');
   add.onclick = () => openQuestion(null);
-  root.append(pageHead(null, "Before we commit. Write the team's answer under each question: it saves when you click away.", add));
+  root.append(pageHead(null, "Before we commit. Write the team's answer under each question.", add));
 
   const list = qSorted();
   const grid = el('div', 'rm-qs');
-  if (!list.length) root.append(emptyState('No open questions. Add one with + Add question.'));
+  if (!list.length) root.append(emptyState('No open questions. Add one with + Add a question.'));
   list.forEach((q, i) => {
     const card = el('article', 'rm-q');
     card.dataset.qid = q.id;
@@ -401,7 +401,7 @@ async function saveAnswer(id, ta, savedEl) {
   try {
     const row = await rpc('roadmap_save_question', { p_q: { id, answer: ta.value } });
     if (row?.updated_at) q.updated_at = row.updated_at;
-    savedEl.textContent = 'Saved · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    savedEl.textContent = 'Saved · ' + fmtTime(new Date());
   } catch (e) {
     q.answer = prev;
     if (ta.isConnected) ta.value = prev || '';
@@ -414,7 +414,7 @@ function openQuestion(id) {
   const existing = id ? qById(id) : null;
   if (id && (!existing || isTmp(id))) return;
   const q = existing || { tag: '', title: '', context: '' };
-  const d = drawer(existing ? 'Edit question' : 'Add question');
+  const d = drawer(existing ? 'Edit question' : 'Add a question');
   const tag = input({ value: q.tag || '', placeholder: 'e.g. Funding' });
   const title = el('textarea');
   title.rows = 3; title.value = q.title || ''; title.placeholder = 'e.g. How much do we raise, and what comes first?';
@@ -433,9 +433,9 @@ function openQuestion(id) {
     if (existing) await updateQuestion(id, body); else await createQuestion(body);
   };
   if (existing) {
-    const del = el('button', 'btn btn-danger', 'Delete');
+    const del = el('button', 'btn btn-danger', 'Delete…');
     del.onclick = async () => {
-      if (await confirmDrawer('Delete this question?', `"${existing.title}" and its team answer are removed.`, 'Delete', true)) { d.close(); removeQuestion(id); }
+      if (await confirmDrawer('Delete this question?', `"${existing.title}" and its team answer are deleted. This cannot be undone.`, 'Delete', true)) { d.close(); removeQuestion(id); }
     };
     d.footer.append(del);
   }

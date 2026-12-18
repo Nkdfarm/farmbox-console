@@ -12,7 +12,7 @@
 // table, and the harvest week in the crop's colour, readable from the path.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc } from './api.js';
-import { toast, cropHue, escapeHtml } from './ui.js';
+import { toast, cropHue, escapeHtml, fmtDate, fmtNum } from './ui.js';
 
 const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
 // sha384 of that exact file: the page opens in the console's origin, so a changed file must not run
@@ -20,7 +20,7 @@ const QR_SRI = 'sha384-lQXOAyZwHXE55JFyrOMB7nY2Wv+m5ZWNtJcHrd1rceRQXAYNLak8ukN5T
 const SCAN_URL = 'https://brain.nkd.farm/#/lot/';
 
 const day = s => { if (!s) return null; const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
-const nice = s => s ? day(s).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—';
+const nice = s => s ? fmtDate(String(s).slice(0, 10)) : '—';
 // ISO week, as the farm counts them
 function isoWeek(s) {
   const d = day(s); if (!d) return null;
@@ -53,7 +53,7 @@ function label(l) {
   const start = l.nursery === 'external'
     ? (l.received ? `Seedlings in ${nice(l.received)}` : 'Seedlings bought in')
     : (l.sow ? `Sown ${nice(l.sow)}` : null);
-  const plants = l.plants ? `${Math.round(Number(l.plants)).toLocaleString('en-ZA')} plants` : '';
+  const plants = l.plants ? `${fmtNum(Math.round(Number(l.plants)))} plants` : '';
   return `<div class="lab" style="--h:${hue}">
     <div class="band"></div>
     <div class="qr" data-url="${escapeHtml(SCAN_URL + l.id)}"></div>

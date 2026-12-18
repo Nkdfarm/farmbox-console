@@ -1,5 +1,5 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// Roadmap › Presentations — the decks made in Claude Slides, for the franchisor (migration 0294)
+// Company › Presentations (Roadmap › Presentations until 17 Dec 2026) — the decks made in Claude Slides, for the franchisor (migration 0294)
 //
 // A list of decks (a thumbnail of the first slide, the title, the slide count); a click plays one full screen with
 // its click steps (slideplayer.js). The decks live in the database and their pictures in the private bucket
@@ -8,7 +8,7 @@
 // needs a connection. Decks are edited in Claude Slides and brought here by scripts/import-deck.py.
 // ═══════════════════════════════════════════════════════════════════════════
 import { api, rpc, URL_BASE } from './api.js';
-import { el, loading, pageHead, emptyState, toast, isFranchisor } from './ui.js';
+import { el, loading, pageHead, emptyState, toast, isFranchisor, fmtDate } from './ui.js';
 import { cleanSlide, slideBox, loadFaces, playDeck } from './slideplayer.js';
 
 const BUCKET = 'presentations';
@@ -40,7 +40,7 @@ export async function renderPresentations(container) {
   }
   if (!container.isConnected) return;
   const root = el('div', 'rm-page');
-  root.append(pageHead(null, 'Decks made in Claude Slides. Click one to present it full screen: → or a click for the next step, ← back, N for the notes, Esc to close.'));
+  root.append(pageHead(null, 'Decks made in Claude Slides. Click one to present it.'));
   if (!decks?.length) { root.append(emptyState('No presentation yet. They are brought in from Claude Slides with scripts/import-deck.py.')); container.replaceChildren(root); return; }
   const list = el('div', 'pz-list');
   for (const d of decks) {
@@ -52,7 +52,7 @@ export async function renderPresentations(container) {
     try { thumb.append(slideBox(d, cleanSlide(d.first || '', f => urls.get(`${d.id}/${f}`)), 240).host); } catch { /* no thumbnail */ }
     const txt = el('div', 'pz-txt');
     txt.append(el('h3', null, d.title), el('span', null, `${d.slides} slide${d.slides === 1 ? '' : 's'}` +
-      (d.imported_at ? ` · brought in ${new Date(d.imported_at).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Johannesburg' })}` : '')));
+      (d.imported_at ? ` · brought in ${fmtDate(d.imported_at)}` : '')));
     row.append(thumb, txt, el('span', 'pz-go', 'Present ▸'));
     row.onclick = () => present(d.id, row);
     list.append(row);

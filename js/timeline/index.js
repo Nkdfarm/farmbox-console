@@ -92,7 +92,7 @@ export function paint() {
     'to change the harvest. Click a bar for the batch, an empty day to plan one there; Shift-click to select several. ' +
     'Each zone has its kg per week (forecast green, harvested orange) and its number of positions (whole or half rows). ' +
     'Steady harvest… picks zones to plan together: every position is replanted on a fixed weekly rhythm for an even harvest, ' +
-    'and changing a steady zone\'s positions plans its group again at once (with Undo). A FarmBox may keep several steady groups: ' +
+    'and changing a steady zone\'s positions plans its group again at once (with Undo). A unit may keep several steady groups: ' +
     '＋ Steady group… starts another, each with its own colour, crops, rhythm and Undo. Nothing is planted until it is validated.'); }
   else { const bar = el('div', 'tl-nav'); bar.append(...controls); S.mount.append(bar); }
 
@@ -104,22 +104,30 @@ export function paint() {
     const suc = tagCmd(el('button', 'btn btn-sm', 'Succession…'), 'plan_succession');
     suc.title = 'The same crop planted again and again — every week, say — for a steady harvest';
     suc.onclick = () => succession();
-    act.append(suc);
+    const planMenu = [suc];
     if (!S.steadyMode) {
       const st = tagCmd(el('button', 'btn btn-sm tl-steady-btn', steadyGroups().length ? '＋ Steady group…' : 'Steady harvest…'), 'steady_apply');
       st.title = 'Pick zones to plan together for an even harvest every week — different crops may be mixed. ' +
         'Each group has its own rhythm; the zones of an existing group are changed from its own bar.';
       st.onclick = () => startSteady(null);
-      act.append(st);
+      planMenu.push(st);
     }
     const lb = el('button', 'btn btn-sm', 'Labels…');
     lb.title = 'Print the labels of the batches transplanted in a week, or of the bars selected';
     lb.onclick = () => openLabels();
-    act.append(lb);
+    planMenu.push(lb);
     const cv = el('button', 'btn btn-sm btn-ghost tl-clear', 'Cancel validated…');
     cv.title = 'Cancel the validated batches of this unit or of a steady group — and plan the steady groups again';
     cv.onclick = () => openCancelValidated();
-    act.append(cv);
+    planMenu.push(cv);
+    // one "Plan…" menu for the four planning buttons (B4, 18 Dec 2026): the same buttons, the same handlers
+    const pm = el('details', 'tl-plan-menu');
+    pm.append(el('summary', 'btn btn-sm', 'Plan…'));
+    const panel = el('div', 'tl-plan-panel');
+    planMenu.forEach(b => { b.classList.add('tl-plan-item'); panel.append(b); });
+    panel.addEventListener('click', () => { pm.open = false; });
+    pm.append(panel);
+    act.append(pm);
     if (proposed.length) {
       const rev = proposed.reduce((a, b) => a + Number(b.revenue || 0), 0);
       act.append(el('span', 'pill', `${proposed.length} proposed · ${money(rev, cur)}`));
@@ -127,7 +135,7 @@ export function paint() {
       const ok = el('button', 'btn btn-sm btn-accent', `Validate ${S.selected.size ? 'selected ' + S.selected.size : proposed.length + ' on screen'}`);
       ok.title = 'Validates the proposals in the dates on screen. Choose a longer span (6 months, Year) to include the ones further ahead.';
       ok.onclick = () => validate(ok, S.selected.size ? [...S.selected] : proposed.map(b => b.id));
-      const no = tagCmd(el('button', 'btn btn-sm', S.selected.size ? `Remove selected ${S.selected.size}` : `Discard ${proposed.length} on screen`), 'cancel_crop_plan');
+      const no = tagCmd(el('button', 'btn btn-sm', S.selected.size ? `Remove selected ${S.selected.size}` : `Remove ${proposed.length} on screen`), 'cancel_crop_plan');
       no.onclick = () => discard(S.selected.size ? [...S.selected] : proposed.map(b => b.id));
       act.append(ok, no);
     } else if (S.selected.size) {

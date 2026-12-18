@@ -1,5 +1,5 @@
 // the people column: faces, drag and drop of people and tasks, auto-assign
-import { el, busy, toast, avatar, confirmDrawer, emptyState } from '../ui.js';
+import { el, busy, toast, avatar, confirmDrawer, emptyState, drawer } from '../ui.js';
 import { rpc } from '../api.js';
 import { rangeOnScreen, mayPlanNow, mondaysOnScreen, alsoBy, load } from './index.js';
 import { tasksOnScreen, isOpenTask } from './data.js';
@@ -37,15 +37,9 @@ export function paintPeople() {
   if (S.spotlight && !list.some(p => p.id === S.spotlight)) S.spotlight = null;
 
   const may = mayPlanNow();
-  const head = el('div', 'tk-people-head');
-  const bm = el('button', 'btn btn-sm' + (manual.on ? ' btn-accent' : ''), 'Assign manually');
-  bm.disabled = !may;
-  bm.onclick = () => { resetManual(!manual.on); paintPeople(); paintBody(); };
-  const ba = el('button', 'btn btn-sm btn-primary', 'Assign automatically');
-  ba.disabled = !may;
-  ba.onclick = () => autoAssign(ba, from, to);
-  head.append(bm, ba);
-  S.peopleCol.append(head);
+  // the two buttons are one entry, "Plan the week" (B5, 18 Dec 2026): it is at the top of the page and opens the choices;
+  // while Assign manually is on, its Validate and Discard stay here
+  // (the column's own button went: the one at the top of the page opens the same choices — browser check 18 Dec 2026)
   if (!may) S.peopleCol.append(el('div', 'hint', 'Only a manager assigns the work.'));
   if (manual.on) {
     const who = manual.worker ? (list.find(p => p.id === manual.worker)?.name || 'Chosen') : null;
@@ -77,7 +71,7 @@ export function paintPeople() {
         await load();
       } catch (e) { busy(ok, false, 'Validate'); toast(e.message, 'bad'); }
     };
-    const no = el('button', 'btn btn-sm', 'Discard');
+    const no = el('button', 'btn btn-sm', 'Cancel');
     no.onclick = () => { resetManual(false); paintPeople(); paintBody(); };
     acts.append(ok, no);
     S.peopleCol.append(acts);
@@ -268,8 +262,37 @@ export function planButton() {
     wrap.append(el('span', 'pill ' + (plan.status === 'draft' ? 'warn' : 'ok'),
       (plan.status === 'validated' ? 'Validated' : plan.status === 'locked' ? 'Locked' : 'Draft') + ' · ' + pct + '% loaded'));
   } else wrap.append(el('span', 'pill warn', 'Week not drafted'));
-  const b = el('button', 'btn', 'Plan the week…');
-  b.onclick = planDrawer;
+  const b = el('button', 'btn', 'Plan the week');
+  b.onclick = planTheWeek;
   wrap.append(b);
   return wrap;
+}
+
+// ── "Plan the week": the one entry (B5, 18 Dec 2026) ───────────────────────
+// Automatically, by hand, or review the plan: the same three things as before, the same calls (auto_assign after its
+// confirmation, change_people after Validate, the Friday plan's draft / validate), and a person still validates.
+export function planTheWeek() {
+  const may = mayPlanNow();
+  const [from, to] = rangeOnScreen();
+  const d = drawer('Plan the week', 'Choose how the work gets its people. Nothing is final until a person validates it.');
+  const choice = (title, text, label, cls, go, off) => {
+    const c = el('div', 'card card-pad plan-choice');
+    c.append(el('b', null, title), el('div', 'hint', text));
+    const b = el('button', 'btn ' + cls, label);
+    b.disabled = !!off;
+    b.onclick = () => { d.close(); go(b); };
+    c.append(b);
+    d.body.append(c);
+  };
+  const days = from === to ? shortDay(from) : shortDay(from) + ' – ' + shortDay(to);
+  choice('Automatically', `The planner proposes a name against every open task of ${days} from the roster, who is away and who is responsible for what. You confirm before it replaces the names.`,
+    'Assign automatically', 'btn-primary', b => autoAssign(b, from, to), !may);
+  choice('Manually', 'Pick a person, click the tasks to give them (or take names off), then Validate.',
+    'Assign manually', '', () => { resetManual(true); paintPeople(); paintBody(); }, !may);
+  choice('Review the plan', 'The week\'s roster, load and what the planner could not settle; draft it again and validate the week.',
+    'Open the plan', '', () => planDrawer());
+  if (!may) d.body.append(el('div', 'hint', 'Only a manager assigns the work.'));
+  const close = el('button', 'btn', 'Close');
+  close.onclick = d.close;
+  d.footer.append(close);
 }

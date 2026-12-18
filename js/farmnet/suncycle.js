@@ -41,7 +41,7 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
   const isNew = !p;
   if (isNew) fresh = true;
   let prog = p;   // a new program gets its number from FarmNet at Save
-  const d = drawer(isNew ? 'New sun-cycle program' : (p.NM || `Program ${p.ID}`), `${c.name} · sun cycle · FarmNet runs it by itself`, {
+  const d = drawer(isNew ? 'Add a sun-cycle program' : (p.NM || `Program ${p.ID}`), `${c.name} · sun cycle · FarmNet runs it by itself`, {
     guard: () => (dirty() ? confirmDrawer('Leave without saving?', 'The values you changed are not sent to FarmNet.', 'Leave') : true),
     onClose: () => { if (after) after(); },
   });
@@ -359,7 +359,7 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
       d.footer.append(cancel);
     }
     const made = !!prog;
-    const go = tagCmd(el('button', 'btn btn-primary', made ? 'Save → FarmNet' : 'Make it on FarmNet'), made ? 'diy_edit' : 'program_add', prog?.ID); go.type = 'button';
+    const go = tagCmd(el('button', 'btn btn-primary', made ? 'Save → FarmNet' : 'Add it on FarmNet'), made ? 'diy_edit' : 'program_add', prog?.ID); go.type = 'button';
     go.onclick = async () => {
       if (cancel) cancel.disabled = true;   // not while a Save is running (verifier)
       const res = await saveSun(ctx, c, prog, plan, sun, out, go, sourceIds, programs);

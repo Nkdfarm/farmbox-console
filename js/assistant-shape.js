@@ -9,10 +9,10 @@
 
 // the chips of the question box: none ticked = auto. Build (P5, creation mode) asks for a plan of commands with Build it
 export const SHAPE_CHIPS = [
-  { shape: 'answer', label: 'Answer', title: 'A short answer: a few lines' },
-  { shape: 'brief', label: 'Brief', title: 'An overview in coloured blocks, with the figures' },
-  { shape: 'plan', label: 'Plan', title: 'A plan, step by step: what is new, changed, removed or checked' },
-  { shape: 'build', label: 'Build', title: 'Build it: a plan of commands, staged for you to validate' },
+  { shape: 'answer', label: 'Answer', title: 'A short answer: a few lines', short: 'a few lines' },
+  { shape: 'brief', label: 'Brief', title: 'An overview in coloured blocks, with the figures', short: 'coloured blocks with the figures' },
+  { shape: 'plan', label: 'Plan', title: 'A plan, step by step: what is new, changed, removed or checked', short: 'a plan, step by step' },
+  { shape: 'build', label: 'Build', title: 'Build it: a plan of commands, staged for you to validate', short: 'stages the changes for you to validate' },
 ];
 
 // the bare form the model sometimes writes (<<plan>>) too (AI stress test 9 Dec 2026, bug 15); the same as assistant/talk.ts

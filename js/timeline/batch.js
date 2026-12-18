@@ -1,6 +1,6 @@
 // the batch drawer, labels, planning here, propose, validate and discard
 import { drawer, el, nurseryLine, money, field, selectBox, busy, toast, once, confirmDrawer,
-         farmDate } from '../ui.js';
+         farmDate, fmtNum, fmtKg } from '../ui.js';
 import { rpc, mergeValidated, rpcInChunks } from '../api.js';
 import { printLabels } from '../labels.js';
 import { nice, DAY, dn, ds, span, S } from './state.js';
@@ -11,7 +11,7 @@ import { tagCmd } from '../registry.js';
 // ── one batch ────────────────────────────────────────────────────────────────
 export function openBatch(b, sys, p) {
   const cur = S.data.currency || 'ZAR';
-  const d = drawer(b.crop, `${sys.name} · ${p.code} · ${Number(p.capacity || 0).toLocaleString()} places`);
+  const d = drawer(b.crop, `${sys.name} · ${p.code} · ${fmtNum(p.capacity || 0)} places`);
   const facts = el('div', 'set-group');
   const row = (k, v) => { if (v == null || v === '') return; const r = el('div', 'set-row'); r.append(el('span', null, k), el('span', null, String(v))); facts.append(r); };
   row('State', { proposed: 'Proposed — not planted until validated', validated: 'Validated', active: 'Growing', harvested: 'Harvested' }[b.status] || b.status);
@@ -27,7 +27,7 @@ export function openBatch(b, sys, p) {
   row('In the position', `${nice(b.stay_from)} → ${nice(b.stay_to)}`);
   row('Harvest', `${nice(b.harvest_start)} – ${nice(b.harvest_end)}`);
   if (b.harvested_kg) row('Harvested', b.harvested_kg + ' kg');
-  if (b.yield) row('Expected', `${Math.round(b.yield).toLocaleString()} kg · ${money(b.revenue, cur)}` + (b.revenue_per_day ? ` · ${money(b.revenue_per_day, cur)}/day` : ''));
+  if (b.yield) row('Expected', `${fmtKg(Math.round(b.yield), 0)} · ${money(b.revenue, cur)}` + (b.revenue_per_day ? ` · ${money(b.revenue_per_day, cur)}/day` : ''));
   if (b.customer) row('For', b.customer + ' (an order — Office › Orders)');
   if (b.rotation_warn) facts.append(el('div', 'note warn', 'Rotation: ' + b.rotation_warn + '. Nothing stops it; a different family is better for the position.'));
   if (b.over) facts.append(el('div', 'note warn', 'The harvest window has ended and no last cut is recorded, so the position is still held. Record the last cut on Grow › Harvest (or the harvest task) to free it.'));

@@ -24,12 +24,13 @@ export function photosBlock(ctx) {
       x.onclick = async () => {
         if (!await confirmDrawer('Remove this photo?', 'It goes from this product for your unit and its sister units. The log keeps a line that it was removed.'
           + (ph.bucket === 'farm-gallery' ? ' The photo stays in the gallery.' : ''), 'Remove', true)) return;
+        busy(x, true, '…');
         try {
           const r = await rpc('remove_product_photo', { p_farm: farm.id, p_photo: ph.id });
           // a photo picked from the gallery answers removed_path null: its file stays in the gallery, nothing to delete
           if (r.removed_path) api('/storage/v1/object/product-labels/' + encPath(r.removed_path), { method: 'DELETE' }).catch(() => {});
           took(r);
-        } catch (e) { toast(errText(e), 'bad'); }
+        } catch (e) { busy(x, false, '✕'); toast(errText(e), 'bad'); }
       };
       fig.append(x);
     }
@@ -48,7 +49,7 @@ export function photosBlock(ctx) {
     add.onclick = () => pick.click();
     // the farm gallery (0.7.286): photos the phones sent, tagged "label" first; the same file is linked, not copied
     const gal = el('button', 'btn btn-sm', 'From the gallery');
-    gal.title = 'Choose photos the farm already sent from the phone (Office › Gallery)';
+    gal.title = 'Choose photos the farm already sent from the phone (Scouting › Gallery)';
     gal.onclick = async () => {
       const chosen = await pickFromGallery(farm, { tag: 'label', multiple: true });
       if (!chosen.length) return;

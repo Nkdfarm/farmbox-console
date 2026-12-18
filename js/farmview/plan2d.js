@@ -3,7 +3,7 @@
 // top of it for what is read (the crop of each bay, its scouting, each tank's level; the climate is in the strip above). Everything that
 // is read opens its page: a bay's crop → Grow › Crop planner on that zone, its scouting → Scouting on that zone, a
 // value → FarmNet, a camera → FarmNet › Cameras. Each piece carries data-layer="…" so the page's Layers menu hides it.
-import { el, farmToday, shortDay, toast } from '../ui.js';
+import { el, farmToday, shortDay, toast, fmtNum } from '../ui.js';
 import { cachedRpc, select } from '../api.js';
 import { spotName } from '../site/fb1.js';
 
@@ -15,7 +15,7 @@ const svgEl = (tag, attrs = {}, cls) => {
   return n;
 };
 const title = (n, text) => { const t = document.createElementNS(NS, 'title'); t.textContent = text; n.append(t); return n; };
-const fmt = (n, dp = 0) => n == null ? '—' : Number(n).toFixed(dp);
+const fmt = (n, dp = 0) => fmtNum(n, dp);
 
 export function drawPlan(slot, fv) {
   const { site, X, Y, M, width, planHeight } = fv;
@@ -183,9 +183,9 @@ export function drawPlan(slot, fv) {
   // the recipe the day tank holds (data.js: the mixing program that fills the Day Tank names it — "NFT and E&B" on
   // 9 Dec 2026), which the NFT and EBB programs draw from the Day Tank
   const dayRecipe = (q, state) => {
-    const r = state.dayRecipe, one = n => n == null ? '—' : Number(n).toFixed(Math.max(1, (String(n).split('.')[1] || '').length));
-    return { line: !r ? 'no recipe' : `EC ${one(r.ec)} · pH ${one(r.ph)}`,
-      note: r ? ` · recipe ${r.name}: EC ${r.ec ?? '—'}, pH ${r.ph ?? '—'}` : ' · no Day Tank recipe in FarmNet' };
+    const r = state.dayRecipe, one = n => n == null ? '—' : fmtNum(n, Math.max(1, (String(n).split('.')[1] || '').length));
+    return { line: !r ? 'no recipe' : `EC ${one(r.ec)} mS/cm · pH ${one(r.ph)}`,
+      note: r ? ` · recipe ${r.name}: EC ${r.ec ?? '—'} mS/cm, pH ${r.ph ?? '—'}` : ' · no Day Tank recipe in FarmNet' };
   };
   site.equipment.forEach(q => {
     eg.append(title(q.r ? svgEl('circle', { cx: X(q.s), cy: Y(q.d), r: M(q.r) }, 'fv-eq-shape is-' + q.kind)
@@ -228,7 +228,7 @@ export function drawPlan(slot, fv) {
       if (q.kind === 'disinfection') {
         const d = state.disi[0];
         val.textContent = !d ? '—' : `UV ${d.uv}`;
-        sub.textContent = !d ? 'not in FarmNet' : [d.run ? 'running' : 'idle', d.ec?.v != null ? `EC ${d.ec.v}` : '', d.ph?.v != null ? `pH ${d.ph.v}` : ''].filter(Boolean).join(' · ');
+        sub.textContent = !d ? 'not in FarmNet' : [d.run ? 'running' : 'idle', d.ec?.v != null ? `EC ${d.ec.v} mS/cm` : '', d.ph?.v != null ? `pH ${d.ph.v}` : ''].filter(Boolean).join(' · ');
         node.classList.toggle('is-on', !!d?.run);
         if (d) node.querySelector('.fv-eq-name').textContent = d.name;
       } else if (q.kind === 'mixer') {

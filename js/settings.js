@@ -3,17 +3,15 @@
 //
 // What belongs to this browser (the theme, the folded menu, the calendar's
 // view, the page it opens on), who is signed in, which version is running, and
-// the two Notion syncs. A setting that belongs to a FarmBox lives on Farm setup,
+// (the Notion syncs and the other farm-wide settings are on Farm setup › Settings since 18 Dec 2026). A setting that belongs to a FarmBox lives on Farm setup,
 // not here: this panel is about the console, not the farm.
 // ═══════════════════════════════════════════════════════════════════════════
-import { cardSettings } from './assistant-settings.js';
-import { readAllOn, setReadAll } from './assistant-local.js';
 import { api, fn, select, rpc } from './api.js';
-import { el, toast, drawer, confirmDrawer, busy, icon, avatar, input, pref, emptyState } from './ui.js';
+import { el, toast, drawer, confirmDrawer, busy, icon, avatar, input, pref, emptyState, isFranchisor, fmtDateTime, fmtDate } from './ui.js';
 import { VERSION, checkForUpdate, updateNow } from './update.js';
 import { setCalendarView, calendarView } from './dashboard.js';
 import { familiesRow } from './families.js';
-import { aiSpendLine, aiModelLine } from './aicost.js';
+import { renderNotifySettings } from './notify.js';
 import { size, sizeChoice, setSizeChoice, pointer, standalone, kioskOn, setKiosk, wallZoom, onSize } from './screen.js';
 
 const THEME_KEY = 'fbc_theme';
@@ -59,30 +57,52 @@ export function openSettings(ctx) {
     { onClose: () => { if (touched.page) ctx.refresh?.(); } });
   d.box.classList.add('settings');
   d.body.append(
-    section('FarmBox', farmBox(ctx, d)),
+    section('Unit', farmBox(ctx, d)),
     section('Appearance', appearance()),
     section('Layout', layout(ctx, touched)),
-    section('Notion', notion(ctx)),
-    section('Task families', (() => { const l = el('div', 'set-list'); l.append(familiesRow()); return l; })()),
-    section('Task feedback', taskFeedback(ctx)),
-    section('Assistant', (() => {
-      const box = el('div', 'set-list');
-      box.append(row('Read every answer aloud', 'On this device, typed questions and To check too. An answer to a spoken question is always read; any answer has its own speaker button. The first reading downloads the voice, about 450 MB.',
-        switchBox(readAllOn(), on => setReadAll(on), 'Read every answer aloud')), cardSettings(ctx.farmId));
-      return box;
-    })()),
-    section('Automatic AI scan', aiScan(ctx)),
-    section('Integrations', integrations(ctx)),
     section('Account', account(ctx, d)),
     section('Version', version()),
     section('Version log', versionLog()),
     section('This screen', screenInfo()),
     section('This device', device()),
+    section('Alerts on this device', (() => { const b = el('div'); renderNotifySettings(b); return b; })()),   // D8, 18 Dec 2026
+    farmLink(d),
   );
   const close = el('button', 'btn', 'Close');
   close.onclick = d.close;
   d.footer.append(close);
 }
+
+// the farm-wide settings moved to Farm setup › Settings (B2, 18 Dec 2026); the page has no gate of its own here: each
+// control on it asks the database who may change it, exactly as it did in this panel
+function farmLink(d) {
+  const p = el('p', 'hint set-farm-link');
+  p.append('Farm-wide settings: ');
+  const a = el('a', null, 'Farm setup › Settings');
+  a.href = '#/farm/settings';
+  a.onclick = () => d.close();
+  p.append(a);
+  return p;
+}
+
+// ── the farm-wide settings, as a page (Farm setup › Settings, 18 Dec 2026) ─────────────────────────────────────────
+// The sections that were in the gear: they belong to the FarmBox, not to this device. The Assistant and its cost are on
+// Farm setup › AI (ai-place.js). ctx here is the page's own (app.js); the sections want the panel's names.
+export function renderFarmSettings(container, farm, ctx = {}) {
+  container.textContent = '';
+  const sctx = { farmId: farm?.id, isFranchisor: isFranchisor(), refresh: () => {}, farms: [], ...ctx.panel };
+  const page = el('div', 'settings-page');
+  page.append(
+    section('Notion', notion(sctx)),
+    section('Task families', (() => { const l = el('div', 'set-list'); l.append(familiesRow()); return l; })()),
+    section('Task feedback', taskFeedback(sctx)),
+    section('Automatic AI scan', aiScan(sctx)),
+    section('Integrations', integrations(sctx)),
+  );
+  container.append(page);
+}
+
+export { row, switchBox };
 
 function section(title, body) {
   const s = el('section', 'set-sec');
@@ -129,7 +149,9 @@ function switchBox(on, onChange, label) {
     const next = b.getAttribute('aria-checked') !== 'true';
     b.setAttribute('aria-checked', String(next));
     // a change the server refused puts the switch back: it used to read "on" while the server still said off
+    b.disabled = true;   // E2: one change at a time
     try { await onChange(next); } catch { b.setAttribute('aria-checked', String(!next)); }
+    b.disabled = false;
   };
   return b;
 }
@@ -141,11 +163,11 @@ function farmBox(ctx, d) {
   const list = el('div', 'set-list');
   const farms = ctx.farms || [];
   if (!farms.length) {
-    list.append(el('div', 'note', 'This account can open no FarmBox yet.'));
+    list.append(el('div', 'note', 'This account can open no unit yet.'));
     return list;
   }
   const pick = el('select');
-  pick.setAttribute('aria-label', 'FarmBox');
+  pick.setAttribute('aria-label', 'Unit');
   farms.forEach(f => {
     const o = el('option', null,
       f.site ? f.name : `${f.name} · ${f.code}` + (f.status === 'setup' ? ' · in setup' : ''));
@@ -157,14 +179,14 @@ function farmBox(ctx, d) {
   pick.onchange = () => {
     ctx.switchFarm(pick.value);
     const f = farms.find(x => x.id === pick.value);
-    toast(`Now showing ${f?.name || 'that FarmBox'}`, 'ok');
+    toast(`Now showing ${f?.name || 'that unit'}`, 'ok');
     d.close();
   };
   const f = el('div', 'field');
   f.append(pick);
   list.append(row('Farm', farms.length < 2
-    ? 'This account has access to one FarmBox only.'
-    : 'Every page shows this FarmBox. Remembered on this device.', f));
+    ? 'This account has access to one unit only.'
+    : 'Every page shows this unit. Remembered on this device.', f));
   return list;
 }
 
@@ -208,10 +230,10 @@ function taskFeedback(ctx) {
   const r = el('div', 'set-row');
   r.append(text);
   list.append(r);
-  if (!ctx.farmId) { hint.textContent = 'No FarmBox open.'; return list; }
+  if (!ctx.farmId) { hint.textContent = 'No unit open.'; return list; }
   const words = st => (st.on
-    ? 'On — every task on the phone has a 💬 button: a note, a voice note, photos or a short video saying what should change. They are listed in Dashboard › Feedback.'
-    : 'Off — the phone shows no 💬 button.') + (st.may_switch ? '' : ' A manager of this FarmBox switches it.');
+    ? 'On — every task on the phone has a 💬 button: a note, a voice note, photos or a short video saying what should change. They are listed in Dashboard › To decide.'
+    : 'Off — the phone shows no 💬 button.') + (st.may_switch ? '' : ' A manager of this unit switches it.');
   rpc('task_feedback_state', { p_farm: ctx.farmId }).then(st => {
     hint.textContent = words(st);
     if (!st.may_switch) return;
@@ -239,7 +261,7 @@ function aiScan(ctx) {
   const r = el('div', 'set-row');
   r.append(text);
   list.append(r);
-  if (!ctx.farmId) { hint.textContent = 'No FarmBox open.'; return list; }
+  if (!ctx.farmId) { hint.textContent = 'No unit open.'; return list; }
   const capHint = el('small', null, '');
   const capText = el('div', 'set-text');
   capText.append(el('b', null, 'Most photos a day'), capHint);
@@ -247,9 +269,9 @@ function aiScan(ctx) {
   capRow.append(capText);
   const words = st => (!st.ai_ready ? 'No Anthropic API key yet (Integrations, below): nothing can be sent. '
     : st.on ? 'On — a plant-health photo with no AI note goes to the AI when its full photo arrives (the last 14 days too). Growth and trap photos are read only when somebody asks, here or on the phone; a photo already read on the phone is left alone. The AI proposes: it opens no case and tags nothing. '
-            : 'Off — a photo goes to the AI only when somebody presses Ask the AI. ') + (st.may_switch ? '' : 'A manager of this FarmBox switches it.');
+            : 'Off — a photo goes to the AI only when somebody presses Ask the AI. ') + (st.may_switch ? '' : 'A manager of this unit switches it.');
   const capWords = st => `Sent today: ${st.used_today} of ${st.cap}` + (st.waiting ? ` · ${st.waiting} waiting` : '') +
-    '. Over the number, photos wait for the next day. What a photo costs is under the Anthropic key, below.';
+    '. Over the number, photos wait for the next day. What a photo costs is on Farm setup › AI.';
   const paint = st => { hint.textContent = words(st); capHint.textContent = capWords(st); };
   rpc('ai_scan_state', { p_farm: ctx.farmId }).then(st => {
     paint(st);
@@ -264,7 +286,7 @@ function aiScan(ctx) {
       } catch (e) { toast(e.message, 'bad'); throw e; }
     }, 'Automatic AI scan'));
     const cap = el('input'); cap.type = 'number'; cap.min = 1; cap.max = 500; cap.step = 1; cap.value = st.cap;
-    cap.setAttribute('aria-label', 'Most photos a day'); cap.style.width = '5.5em';
+    cap.setAttribute('aria-label', 'Most photos a day'); cap.classList.add('set-cap');
     cap.onchange = async () => {
       const n = Math.round(Number(cap.value));
       if (!(n >= 1 && n <= 500)) { toast('Between 1 and 500 photos a day', 'bad'); cap.value = st.cap; return; }
@@ -286,7 +308,7 @@ function integrations(ctx) {
     const r = el('div', 'set-row');
     r.append(text);
     const help = el('div', 'hint');
-    help.style.padding = '0 var(--space-4) var(--space-3)';
+    help.className = 'hint set-help';
     help.append(document.createTextNode(def.help));
     const a = el('a', null, def.link[0]);
     a.href = def.link[1];
@@ -296,7 +318,7 @@ function integrations(ctx) {
     list.append(r, help);
     // what the key has spent this month, under the key itself, with the days behind a click (0.7.193, owner 2 Oct 2026:
     // "in the settings page where we add the Anthropic key, total spent per month and a click to open the full spend per day")
-    if (def.name === 'anthropic') list.append(aiModelLine(), aiSpendLine(ctx?.farmId));
+    if (def.name === 'anthropic') { const h = el('div', 'hint', 'What the AI costs, by month and by day: Farm setup › AI.'); h.classList.add('set-help'); list.append(h); }
     return { def, r, status };
   });
 
@@ -309,9 +331,8 @@ function integrations(ctx) {
     if (!st?.may_edit) return;
     const k = input({ type: 'password', placeholder: k0?.set ? 'Paste a new key to replace it' : def.placeholder,
                       autocomplete: 'off' });
-    k.className = 'key-ctl';
+    k.className = 'key-ctl key-in';
     k.spellcheck = false;
-    k.style.maxWidth = '220px';
     const save = el('button', 'btn btn-sm btn-primary key-ctl', 'Save');
     save.onclick = async () => {
       const v = k.value.trim();
@@ -329,10 +350,11 @@ function integrations(ctx) {
       const rm = el('button', 'btn btn-sm key-ctl', 'Remove');
       rm.onclick = async () => {
         if (!await confirmDrawer(`Remove the ${def.label}?`, 'The key is deleted from the server. To use the service again somebody pastes a key here.', 'Remove', true)) return;
+        busy(rm, true, 'Removing…');
         try {
           paint(await rpc('set_integration_key', { p_name: def.name, p_value: '' }));
           toast(`${def.label} removed`, 'ok');
-        } catch (e) { toast(e.message, 'bad'); }
+        } catch (e) { busy(rm, false, 'Remove'); toast(e.message, 'bad'); }
       };
       r.append(rm);
     }
@@ -359,7 +381,7 @@ function layout(ctx, touched) {
 
   const pick = el('select');
   pick.setAttribute('aria-label', 'Start page');
-  [['dashboard', 'Dashboard'], ['week', 'Tasks'], ['grow', 'Grow'], ['ipm', 'Scouting'], ['office', 'Office'],
+  [['dashboard', 'Dashboard (Farm view)'], ['dashboard/today', 'Dashboard (Today)'], ['week', 'Tasks'], ['grow', 'Grow'], ['ipm', 'Scouting'], ['office', 'Office'],
    ['maintenance', 'Maintenance'], ['farmnet', 'FarmNet'], ['connect', 'Connections'], ['farm', 'Farm setup']].forEach(([v, label]) => {
     const o = el('option', null, label);
     o.value = v;
@@ -380,7 +402,7 @@ function notion(ctx) {
   const list = el('div', 'set-list');
   if (!ctx.isFranchisor) {
     list.append(el('div', 'note',
-      'Only a franchisor admin can run the Notion syncs: they change data every FarmBox shares.'));
+      'Only a franchisor admin can run the Notion syncs: they change data every unit shares.'));
   }
 
   list.append(syncCard(ctx, {
@@ -430,8 +452,7 @@ function syncCard(ctx, o) {
     if (!raw) { last.textContent = 'Not run from this device yet.'; return; }
     try {
       const x = JSON.parse(raw);
-      last.textContent = 'Last run ' + new Date(x.at).toLocaleString(undefined,
-        { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      last.textContent = 'Last run ' + fmtDateTime(x.at);
       last.title = x.summary;
     } catch { last.textContent = ''; }
   };
@@ -568,7 +589,7 @@ function version() {
       btn.textContent = 'Check again';
       btn.onclick = paint;
     } else if (info.version === VERSION) {
-      status.textContent = `Up to date · released ${info.released ?? '—'}` + (info.note ? ` · ${info.note}` : '');
+      status.textContent = `Up to date · released ${fmtDate(info.released)}` + (info.note ? ` · ${info.note}` : '');
       btn.className = 'btn btn-sm';
       btn.textContent = 'Check again';
       btn.onclick = paint;
@@ -605,8 +626,7 @@ function versionLog() {
         const t = el('div', 'set-text');
         const head = el('b');
         head.append(el('span', 'rel-v' + (r.version === VERSION ? ' current' : ''), r.version), ' ' + r.title);
-        const when = new Date(String(r.released).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-ZA',
-          { day: 'numeric', month: 'short', year: 'numeric' });
+        const when = fmtDate(String(r.released).slice(0, 10), { year: 'numeric' });
         t.append(head, el('small', null, r.summary ?? ''),
           el('small', 'rel-meta', when + (r.old_version ? ` · was ${r.old_version}` : '')));
         it.append(t);
@@ -672,7 +692,7 @@ function device() {
     setTimeout(() => location.reload(), 700);
   };
   list.append(row('Reset preferences',
-    'Theme, menu, zoom, calendar view, start page and the last FarmBox chosen. Your account and the farm’s data are not touched.',
+    'Theme, menu, zoom, calendar view, start page and the last unit chosen. Your account and the farm’s data are not touched.',
     reset));
 
   const fresh = el('button', 'btn btn-sm', 'Reload');

@@ -1,9 +1,9 @@
-// FarmNet › Cameras (8 Dec 2026): every fixed camera of the farm on one page. A strip of cards on top, one large 16:9
+// Farm setup › Devices › Cameras (FarmNet › Cameras from 8 to 17 Dec 2026; design review A13): every fixed camera of the farm on one page. A strip of cards on top, one large 16:9
 // viewer, previous / next (buttons and the arrow keys) and a mini plan with the camera's dot and field of view.
 // The live picture reuses cameras.js: door() asks the platform for a pass (camera-pass) and hands it to the gate at
 // cam.nkd.farm, then the player is an iframe of player(c). One stream at a time; it is dropped when the tab is hidden or
 // the page is left. Cameras whose src is null (FarmBox1's, not installed yet) show a plain "Not connected yet" panel.
-// #/farmnet/cameras/D1 opens camera D1 (ctx.arg).
+// #/farm/devices/cameras/D1 opens camera D1 (ctx.arg; the old #/farmnet/cameras/D1 of Farm view's links opens it too).
 import { el, pageHead, emptyState } from './ui.js';
 import { SITES } from './site/fb1.js';
 import { CAMERAS, door, player } from './cameras.js';
@@ -36,7 +36,7 @@ export async function renderCameraPage(view, farm, ctx) {
   if (!list.length) { view.append(emptyState('No fixed camera is set up for this farm yet.')); return; }
   let at = Math.max(0, list.findIndex(c => c.id === ctx?.arg));
 
-  view.append(pageHead('Cameras', `${list.length} fixed camera${list.length === 1 ? '' : 's'}${site ? ' · ' + site.name : ''}. The live picture opens only for the one you look at.`));
+  view.append(pageHead(null, `${list.length} fixed camera${list.length === 1 ? '' : 's'}${site ? ' · ' + site.name : ''}`));
   const strip = el('div', 'fvcp-strip');
   const stage = el('div', 'fvcp-stage');
   view.append(strip, stage);
@@ -69,7 +69,7 @@ export async function renderCameraPage(view, farm, ctx) {
 
   const go = i => {
     at = (i + list.length) % list.length;
-    history.replaceState(null, '', '#/farmnet/cameras/' + list[at].id);
+    history.replaceState(null, '', '#/farm/devices/cameras/' + list[at].id);
     paint();
   };
 
@@ -126,7 +126,7 @@ export async function renderCameraPage(view, farm, ctx) {
     main.append(facts);
     // no existing RPC gives Vision's readings per camera (camera_counts_view is per position): a link instead
     const link = el('a', 'fvcp-link', 'Counting, growth and heat maps');
-    link.href = '#/connect/counting';
+    link.href = '#/farm/counting';
     const read = el('p', 'hint fvcp-read', 'What Vision reads is kept per position, not per camera: ');
     read.append(link);
     main.append(read);

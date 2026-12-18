@@ -1,15 +1,18 @@
 // FarmNet Sensors and Alarms pages, the Commands page, the command log card
 import { el, toast, icon, pref, emptyState } from '../ui.js';
 import { history, liveVals } from './overview.js';
-import { GROUPS, MAX_PINS, ask, bad, card, fnTime, nice, page, pinsOf, range, secs, setPins, soft, sourcesOf, spanPicker, table, commandLog } from './shell.js';
+import { GROUPS, MAX_PINS, ask, bad, card, fnTime, nice, page, pinsOf, range, secs, setPins, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // ═══ Sensors ════════════════════════════════════════════════════════════════
 const SENSOR_SPANS = [[360, '6 h'], [1440, '24 h'], [4320, '3 days']];
 let sensorFind = '';   // the search survives the redraw a tick causes
 const sensorOpen = new Set(['general']);   // so do the groups left open
+// The page of the last read, kept so that the next read changes the values in place instead of drawing the page again
+// (E1, 18 Dec 2026: no flicker on a slow FarmNet). Used only when the same sensors, span and list are on screen.
+let kept = null;   // { key, k, row, charts, lc }
 export async function renderFnSensors(mount, farm, _app, quiet) {
   const go = () => renderFnSensors(mount, farm, null, true);
-  await page(mount, farm, 'Every signal source FarmNet has. Tick up to 8: they are read live here (this computer remembers the choice).', async (ctx, body) => {
+  await page(mount, farm, 'Every signal source FarmNet has. Tick up to 8 to read them live here.', async (ctx, body) => {
     const all = await sourcesOf(farm);
     const pins = pinsOf(farm, all);
     const cur = Number(pref.get('fbc_fn_sensor_span') ?? 1440);
@@ -18,6 +21,26 @@ export async function renderFnSensors(mount, farm, _app, quiet) {
       pins.length ? soft(ask(farm, 'source_real', { srcId: pins.map(p => p.id).join(',') })) : Promise.resolve({ v: [] }),
       history(farm, pins, span, 4),
     ]);
+
+    // the same page as on screen: update its values where they stand (the shell puts these same nodes back in the page)
+    const key = JSON.stringify([farm.id, pins.map(p => p.id), span, all.length, !!real.e, charts.length]);
+    if (kept && kept.key === key && !ctx.stale && mount.contains(kept.k)) {
+      if (pins.length && !real.e && kept.row) {
+        const fresh = liveVals(pins, real.v || []);
+        [...fresh.children].forEach((nv, i) => {
+          const ov = kept.row.children[i];
+          if (!ov) return;
+          [...nv.children].forEach((sp, j) => { if (ov.children[j] && ov.children[j].textContent !== sp.textContent) ov.children[j].textContent = sp.textContent; });
+          if (ov.title !== nv.title) ov.title = nv.title;
+        });
+      }
+      charts.forEach((ch, i) => {
+        const old = kept.charts[i];
+        if (old && old.outerHTML !== ch.outerHTML) { old.replaceWith(ch); kept.charts[i] = ch; }
+      });
+      body.append(kept.k, kept.lc);
+      return;
+    }
 
     const seg = el('div', 'seg');
     SENSOR_SPANS.forEach(([n, label]) => {
@@ -28,7 +51,8 @@ export async function renderFnSensors(mount, farm, _app, quiet) {
     const k = card(`Chosen · ${pins.length} of ${MAX_PINS}`, seg);
     if (!pins.length) k.append(el('div', 'hint', 'Nothing chosen: tick sensors below.'));
     else if (real.e) k.append(bad(real.e));
-    else k.append(liveVals(pins, real.v || []));
+    let row = null;
+    if (pins.length && !real.e) { row = liveVals(pins, real.v || []); k.append(row); }
     charts.forEach(ch => k.append(ch));
     if (pins.some(p => !p.unit)) k.append(el('div', 'hint', 'Sources without a unit (states, switches) are read live but not drawn.'));
     body.append(k);
@@ -77,6 +101,7 @@ export async function renderFnSensors(mount, farm, _app, quiet) {
     paint();
     lc.append(list);
     body.append(lc);
+    kept = ctx.stale ? null : { key, k, row, charts: [...charts], lc };
   }, { quiet });
 }
 
@@ -84,7 +109,7 @@ export async function renderFnSensors(mount, farm, _app, quiet) {
 const ALARM_SPANS = [[0, 'Today'], [6, '7 days'], [29, '30 days']];
 export async function renderFnAlarms(mount, farm, _app, quiet) {
   const go = () => renderFnAlarms(mount, farm, null, true);
-  await page(mount, farm, 'Alarms FarmNet raises now, and the ones it raised before. They are dealt with on FarmNet and at the farm.', async (ctx, body) => {
+  await page(mount, farm, 'Alarms FarmNet raises now, and the ones it raised before.', async (ctx, body) => {
     const { at, seg } = spanPicker('fbc_fn_alarm_span', ALARM_SPANS, go);
     const [now, past] = await Promise.all([soft(ask(farm, 'alarms_now')), soft(ask(farm, 'alarms_past', range(at)))]);
     const k = card('Now');
@@ -116,14 +141,7 @@ export async function renderFnAlarms(mount, farm, _app, quiet) {
   }, { quiet });
 }
 
-// ═══ Commands ═══════════════════════════════════════════════════════════════
-export async function renderFnCommands(mount, farm) {
-  await page(mount, farm, 'Every command sent to FarmNet from Naked Heart, done or not, with who sent it and FarmNet\'s answer.', async (ctx, body) => {
-    const log = await soft(commandLog(farm, 200));
-    body.append(logCard(ctx, log, 'Commands sent'));
-  });
-}
-
+// the Commands tab went on 18 Dec 2026 (A8): Dashboard › History filtered on FarmNet lists them
 export function logCard(ctx, log, title, ...right) {
   const k = card(title, ...right);
   if (log.e) { k.append(bad(log.e)); return k; }

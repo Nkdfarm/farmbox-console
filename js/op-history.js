@@ -23,8 +23,9 @@ const bySeq = (a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0);
 // a route belongs to a page when it is the page or one of its tabs (as the registry's listCommands reads it)
 export const onPage = (route, page) => !!route && !!page && (route === page || route.startsWith(page + '/') || page.startsWith(route + '/'));
 
-// opts: { all, thisPage, route, pagesOf(command) → the registry's pages of that command, or [] }
-export function visibleOps(ops, { all = false, thisPage = false, route = '', pagesOf = () => [] } = {}) {
+// opts: { all, thisPage, route, pagesOf(command) → the registry's pages of that command, or [], canon(route) → where an old
+// address is now (moved.js canonical: a line kept with #/office/stock belongs to #/office/buy/stock) }
+export function visibleOps(ops, { all = false, thisPage = false, route = '', pagesOf = () => [], canon = r => r } = {}) {
   const list = Array.isArray(ops) ? ops : [];
   const byId = new Map(list.map(o => [o.id, o]));
   return list.filter(o => {
@@ -33,7 +34,7 @@ export function visibleOps(ops, { all = false, thisPage = false, route = '', pag
     if (thisPage) {
       const orig = o.revert_of ? byId.get(o.revert_of) : null;
       const pages = [o.page, ...(pagesOf(o.command) || []), ...(orig ? [orig.page, ...(pagesOf(orig.command) || [])] : [])];
-      if (!pages.some(p => onPage(route, p))) return false;
+      if (!pages.some(p => onPage(canon(route), canon(p)))) return false;
     }
     return true;
   }).sort(bySeq);

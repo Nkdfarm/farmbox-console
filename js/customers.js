@@ -1,5 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// Office › Customers — the customer book (migration 0131, console 0.7.143)
+// The customer book (migration 0131, console 0.7.143) — Office › Customers until 17 Dec 2026; since then it opens from
+// Orders ("Customers…", design review A2), in a wide side window: the book exists for the orders to pick from
 //
 // Direct clients, super users who sell to their own circle, restaurants,
 // retailers, communities and market agents: contact, route, channel, a price
@@ -9,15 +10,28 @@
 // customer took in the last 90 days and when they last had a delivery.
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc } from './api.js';
-import { loading, el, pageHead, drawer, field, selectBox, toast, busy, pref, curSign, money as fmtMoney, emptyState } from './ui.js';
+import { loading, el, pageHead, drawer, field, selectBox, toast, busy, pref, curSign, money as fmtMoney, emptyState, fmtDate, fmtKg, fmtNum } from './ui.js';
 
 export const CUSTOMER_KINDS = [['direct', 'Direct client'], ['super_user', 'Super user'], ['restaurant', 'Restaurant'],
   ['retailer', 'Retailer'], ['community', 'Community'], ['market_agent', 'Market agent'], ['other', 'Other']];
 const kindLabel = k => (CUSTOMER_KINDS.find(x => x[0] === k) || [k, k])[1];
 const money = n => fmtMoney(Number(n || 0), farm);
-const nice = s => s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const nice = s => s ? fmtDate(s) : '—';
 
 let farm = null, mount = null, data = null, showInactive = false, kindFilter = '', q = '';
+
+// Orders' "Customers…" (and the old #/office/customers): the book in a side window, one at a time — on a site with both
+// units on, each unit's Orders would open its own. onClose: the orders read again (a customer added is in their list).
+let bookOpen = null;
+export function openCustomerBook(currentFarm, onClose) {
+  if (bookOpen) return bookOpen;
+  const d = drawer('Customers', 'The customer book — one for sister units; orders pick their customer from it',
+    { onClose: () => { bookOpen = null; onClose?.(); } });
+  d.box.classList.add('book-drawer');
+  bookOpen = d;
+  renderCustomers(d.body, currentFarm);
+  return d;
+}
 
 export async function renderCustomers(container, currentFarm) {
   farm = currentFarm; mount = container;
@@ -36,11 +50,11 @@ async function load(fresh = false) {
 
 function paint() {
   mount.textContent = '';
-  const add = data.may_edit ? el('button', 'btn btn-primary', 'New customer') : null;
+  const add = data.may_edit ? el('button', 'btn btn-primary', 'Add a customer') : null;
   if (add) add.onclick = () => editCustomer(null);
   const inact = el('button', 'btn btn-sm btn-ghost', showInactive ? 'Hide the inactive' : 'Show the inactive');
   inact.onclick = () => { showInactive = !showInactive; load(true); };
-  mount.append(pageHead(null, 'Who the farm sells to — one book for sister units; orders pick their customer from it.', inact, add));
+  mount.append(pageHead(null, 'Who the farm sells to: one book for sister units.', inact, add));
 
   const all = data.customers || [];
   // the kind chosen on another farm, or before its last customer went: its chip is not drawn here, so the list was empty
@@ -50,8 +64,8 @@ function paint() {
   const tiles = el('div', 'tiles cu-tiles');
   const tile = (v, l, s) => { const t = el('div', 'tile'); const b = el('div', 'tile-body'); b.append(el('div', 'tile-value', v), el('div', 'tile-label', l)); if (s) b.append(el('div', 'tile-sub', s)); t.append(b); return t; };
   tiles.append(tile(String(all.filter(c => c.active).length), 'Customers', `${all.filter(c => c.kind === 'super_user').length} super users`),
-               tile(String(sub.clients || 0), 'Basket subscriptions', `${Number(sub.kg || 0).toFixed(1)} kg a harvest day`),
-               tile(money(all.reduce((a, c) => a + Number(c.revenue_90d || 0), 0)), 'Delivered, 90 days', `${Math.round(all.reduce((a, c) => a + Number(c.kg_90d || 0), 0)).toLocaleString()} kg`),
+               tile(String(sub.clients || 0), 'Basket subscriptions', `${fmtKg(Number(sub.kg || 0))} a harvest day`),
+               tile(money(all.reduce((a, c) => a + Number(c.revenue_90d || 0), 0)), 'Delivered, 90 days', fmtKg(Math.round(all.reduce((a, c) => a + Number(c.kg_90d || 0), 0)), 0)),
                tile(String(all.reduce((a, c) => a + Number(c.orders_open || 0), 0)), 'Open orders'));
   mount.append(tiles);
 
@@ -75,7 +89,7 @@ function paint() {
     const s = q.trim().toLowerCase();
     const rows = all.filter(c => (!kindFilter || c.kind === kindFilter)
       && (!s || [c.name, c.route, c.phone, c.email, c.contact_person].some(x => String(x || '').toLowerCase().includes(s))));
-    if (!rows.length) { list.append(emptyState(all.length ? 'No customer matches.' : (data.may_edit ? 'The book is empty. "New customer" adds the first.' : 'The book is empty.'))); return; }
+    if (!rows.length) { list.append(emptyState(all.length ? 'No customer matches.' : (data.may_edit ? 'The book is empty. "Add a customer" adds the first.' : 'The book is empty.'))); return; }
     const t = el('table', 'table');
     t.innerHTML = '<thead><tr><th>Customer</th><th>Kind</th><th>Contact</th><th>Route</th><th>Basket</th><th class="num">kg · 90 d</th><th class="num">Revenue · 90 d</th><th>Last delivery</th><th></th></tr></thead>';
     const tb = el('tbody');
@@ -89,7 +103,7 @@ function paint() {
       tr.append(name, kind, el('td', 'hint', [c.contact_person, c.phone, c.email].filter(Boolean).join(' · ') || '—'),
                 el('td', null, c.route || '—'),
                 el('td', null, c.subscription_active ? `${Number(c.subscription_kg || 0)} kg` : '—'),
-                el('td', 'num', Math.round(Number(c.kg_90d || 0)).toLocaleString()), el('td', 'num', money(c.revenue_90d)),
+                el('td', 'num', fmtNum(Math.round(Number(c.kg_90d || 0)))), el('td', 'num', money(c.revenue_90d)),
                 el('td', 'hint', nice(c.last_delivery)));
       const act = el('td');
       if (data.may_edit) { const b = el('button', 'btn btn-sm btn-ghost', 'Edit'); b.onclick = () => editCustomer(c); act.append(b); }
@@ -101,7 +115,7 @@ function paint() {
 }
 
 export function editCustomer(c, onSaved) {
-  const d = drawer(c ? c.name : 'New customer', 'Contact, how they buy, and a basket subscription for a direct client');
+  const d = drawer(c ? c.name : 'Add a customer', 'Contact, how they buy, and a basket subscription for a direct client');
   const inp = (v, attrs = {}) => { const i = el('input', 'input'); Object.assign(i, attrs); i.value = v ?? ''; return i; };
   const kind = selectBox(CUSTOMER_KINDS, c?.kind || 'direct');
   const name = inp(c?.name, { placeholder: 'Name or business' });

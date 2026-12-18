@@ -57,7 +57,7 @@ async function failed(failure, plan) {
 export async function openReport({ origin = 'manual', kind = 'bug', failure = null, signature: sig = null, plan = null } = {}) {
   if (rep || !host) return;
   const farm = host.farm();
-  if (!farm) { toast('Choose a FarmBox first', 'bad'); return; }
+  if (!farm) { toast('Choose a unit first', 'bad'); return; }
   rep = { origin, kind, failure, signature: sig, plan, farm, note: '', draft: null, aiStatus: 'none', aiModel: null, aiError: '',
           shot: null, shotUrl: null, ops: [], facts: screenFacts(), request: host.lastQuestion?.() || '', busy: 'capture', big: false };
   const mine = rep;

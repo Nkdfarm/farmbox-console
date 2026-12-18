@@ -236,7 +236,7 @@ export function trapKit(K) {
   // ── every trap, worst first ──
   function trapList(spots) {
     const card = el('div', 'card');
-    card.style.marginTop = 'var(--space-4)';
+    card.classList.add('sw-mt-4');
     const head = el('div', 'card-pad row');
     head.append(el('div', 'sec-title', 'Every trap'), el('div', 'spacer'), el('span', 'hint', 'worst first'));
     card.append(head);

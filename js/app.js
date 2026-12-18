@@ -1,54 +1,84 @@
 // Boot, sign-in, farm switcher, router. Everything else is a page module.
 import { getSession, signIn, signInPin, BOX, signOut, me, select, rpc,
          connection, onConnection, newPage, reconnect, pruneData } from './api.js';
-import { el, toast, icon, avatar, pref, setPhotos, loading, setFarmTz, setMyRoles, closeAllDrawers } from './ui.js';
+import { el, toast, icon, avatar, pref, setPhotos, loading, setFarmTz, setMyRoles, closeAllDrawers, busy, fmtDate, fmtTime } from './ui.js';
 import { roleLabel } from './people.js';
-import { renderTeam } from './team.js';
-import { renderWeek, defaultWeek, nextWeek } from './week.js';
-import { renderFarm, holidayRange } from './farm.js';
-import { renderCrops } from './crops.js';
-import { renderDashboard, renderCropCalendar, calendarRange } from './dashboard.js';
-import { renderOverview } from './farmview/index.js';
-import { renderCameraPage } from './camerapage.js';
-import { renderProcedures } from './procedures.js';
-import { renderCropDb } from './cropdb.js';
-import { renderMaintenance } from './maintenance.js';
-import { renderPurchasing, renderStock } from './purchasing.js';
-import { renderPrices } from './prices.js';
-import { renderReports, reportRange } from './reports.js';
-import { renderNetwork } from './network.js';
-import { renderRoadmapBoard, renderRoadmapQuestions } from './roadmap.js';
-import { renderDevReports } from './dev-reports.js';
-import { renderPresentations } from './presentations.js';
-import { renderIssues } from './issues.js';
-import { renderOperations } from './operations.js';
-import { renderFeedback } from './feedback.js';
-import { renderScouting } from './scouting.js';
-import { renderIpmPrograms, renderIpmProducts } from './treatments.js';
 import { apiBusy } from './api.js';
-import { renderHarvest, harvestRange } from './harvest.js';
 import { watchForUpdates, VERSION, updateProgress, finishUpdate, checkForUpdate, updateNow } from './update.js';
 import { forgetPass } from './cameras.js';
-import { timelineRange } from './timeline.js';
-import { renderOrders } from './orders.js';
-import { renderCustomers } from './customers.js';
-import { renderYield, yieldRange } from './yield.js';
-import { hoursRange } from './hours.js';
-import { renderMoney, moneyRange } from './money.js';
-import { renderGallery } from './gallery.js';
-import { renderForecast } from './forecast.js';
-import { renderValidation } from './validation.js';
-import { renderBaskets, basketArgs } from './baskets.js';
-import { renderFarmnet, renderHeatmap, renderGrowth, renderCounting, renderDevices } from './connect.js';
 import { drop3d } from './farmnet3d.js';
-import { renderFnIrrigation, renderFnMixing, renderFnClimate, renderFnSensors, renderFnAlarms, renderFnCommands, forgetFarmnet } from './farmnet.js';
+import { forgetFarmnet } from './farmnet/shell.js';   // FarmNet's kept answers (farmnet.js re-exports it; the shell imports this anyway)
 import { initAssistant, assistantFarmChanged, forgetAssistant, assistantReady, assistantRouteChanged } from './assistant.js';
 import { initStrip, stripRouteChanged, forgetStrip } from './op-strip.js';
 import { liveOpen } from './live.js';
 import { loadCatalog } from './catalog.js';
 import { loadFamilies } from './families.js';
-import { openSettings, applyTheme, startPage } from './settings.js';
-import './screen.js';                           // the three sizes, touch, kiosk (13 Dec 2026)
+import { openSettings, applyTheme, startPage, renderFarmSettings } from './settings.js';
+import { moved } from './moved.js';             // the old addresses (MOVED_TAB, MOVED_SEC)
+import { kioskOn } from './screen.js';             // the three sizes, touch, kiosk (13 Dec 2026)
+import { renderToday, readCounts } from './today.js';   // Dashboard › Today and the rail's numbers (D1, D2, 18 Dec 2026)
+import { installJump } from './jump.js';        // search and jump, Ctrl+K (D3, 18 Dec 2026)
+import { installShortcuts } from './shortcuts.js';
+import { installNotify } from './notify.js';
+import { installUndo } from './undo.js';          // Saved · Undo for 10 s (D5, 18 Dec 2026)
+
+// ── the pages load on their first visit (E4, owner 17 Dec 2026) ───────────────────────────────────────────────────
+// Only the shell above is imported before the first screen (index.html preloads exactly it: check-console.mjs
+// --write-preload). Each page is `lazy(() => import('./x.js'), 'renderX')`: the same call as before, its module asked
+// the first time it is drawn — and the start page's as soon as the console starts (preloadStartPage). Every module
+// stays in sw.js's list, so offline (the farm box, the wall) nothing changes. A module that cannot load (a release
+// came out while this tab was open, and the new page asks the old ui.js for something new) offers the update.
+// check-console.mjs checks that each named export exists.
+class PageLoadError extends Error {}
+const lazy = (load, name) => {
+  const draw = async (...a) => {
+    let m;
+    try { m = await load(); } catch (err) { throw new PageLoadError(err?.message || String(err)); }
+    return m[name](...a);
+  };
+  draw.load = load;
+  return draw;
+};
+const renderTeam = lazy(() => import('./team.js'), 'renderTeam');
+const renderWeek = lazy(() => import('./week.js'), 'renderWeek');
+const renderFarm = lazy(() => import('./farm.js'), 'renderFarm');
+const renderCrops = lazy(() => import('./crops.js'), 'renderCrops');
+const renderCropCalendar = lazy(() => import('./dashboard.js'), 'renderCropCalendar');
+const renderOverview = lazy(() => import('./farmview/index.js'), 'renderOverview');
+const renderCameraPage = lazy(() => import('./camerapage.js'), 'renderCameraPage');
+const renderProcedures = lazy(() => import('./procedures.js'), 'renderProcedures');
+const renderCropDb = lazy(() => import('./cropdb.js'), 'renderCropDb');
+const renderMaintenance = lazy(() => import('./maintenance.js'), 'renderMaintenance');
+const renderPurchasing = lazy(() => import('./purchasing.js'), 'renderPurchasing');
+const renderPrices = lazy(() => import('./prices.js'), 'renderPrices');
+const renderNetwork = lazy(() => import('./network.js'), 'renderNetwork');
+const renderRoadmapBoard = lazy(() => import('./roadmap.js'), 'renderRoadmapBoard');
+const renderRoadmapQuestions = lazy(() => import('./roadmap.js'), 'renderRoadmapQuestions');
+const renderDevReports = lazy(() => import('./dev-reports.js'), 'renderDevReports');
+const renderPresentations = lazy(() => import('./presentations.js'), 'renderPresentations');
+const renderIssues = lazy(() => import('./issues.js'), 'renderIssues');
+const renderOperations = lazy(() => import('./operations.js'), 'renderOperations');
+const renderFeedback = lazy(() => import('./feedback.js'), 'renderFeedback');
+const renderScouting = lazy(() => import('./scouting.js'), 'renderScouting');
+const renderIpmPrograms = lazy(() => import('./treatments.js'), 'renderIpmPrograms');
+const renderIpmProducts = lazy(() => import('./treatments.js'), 'renderIpmProducts');
+const renderHarvest = lazy(() => import('./harvest.js'), 'renderHarvest');
+const renderOrders = lazy(() => import('./orders.js'), 'renderOrders');
+const renderMoney = lazy(() => import('./money.js'), 'renderMoney');
+const renderForecast = lazy(() => import('./forecast.js'), 'renderForecast');
+const renderValidation = lazy(() => import('./validation.js'), 'renderValidation');
+const renderBaskets = lazy(() => import('./baskets.js'), 'renderBaskets');
+const renderFarmnet = lazy(() => import('./connect.js'), 'renderFarmnet');
+const renderHeatmap = lazy(() => import('./connect.js'), 'renderHeatmap');
+const renderGrowth = lazy(() => import('./connect.js'), 'renderGrowth');
+const renderCounting = lazy(() => import('./connect.js'), 'renderCounting');
+const renderDevices = lazy(() => import('./connect.js'), 'renderDevices');
+const renderFnIrrigation = lazy(() => import('./farmnet.js'), 'renderFnIrrigation');
+const renderFnMixing = lazy(() => import('./farmnet.js'), 'renderFnMixing');
+const renderFnClimate = lazy(() => import('./farmnet.js'), 'renderFnClimate');
+const renderFnSensors = lazy(() => import('./farmnet.js'), 'renderFnSensors');
+const renderFnAlarms = lazy(() => import('./farmnet.js'), 'renderFnAlarms');
+const renderAiPlace = lazy(() => import('./ai-place.js'), 'renderAiPlace');   // Farm setup › AI (B3, 17 Dec 2026)
 
 const $ = id => document.getElementById(id);
 const FARM_KEY = 'fbc_farm';
@@ -85,7 +115,7 @@ applyTheme();
 // Maintenance, Farm setup — each with tabs across the top. The procedures are
 // not one page any more: each library shows its own family (the crop ones
 // live in the Crop library). Addresses read #/section/tab; the old one-word
-// addresses still open the right place (MOVED).
+// addresses still open the right place (moved.js).
 const LIB = {
   // the recurring pest rounds (sticky traps, scouting) are crop routines too (owner, 24 Sept 2026);
   // a Pest & disease treatment started by a person stays under IPM programs only
@@ -102,43 +132,115 @@ const LIB = {
 };
 const lib = key => (c, f, ctx) => renderProcedures(c, f, LIB[key]);
 
+// ── a tab of chips (design review, 17 Dec 2026: A6, A7, A11, A13) ───────────────────────────────────────────────
+// One tab whose chips each draw one or more of the pages that were tabs of their own. The chip is the address's third
+// part (#/dashboard/decide/feedback); no chip in the address is the first one. A part is [key, label, draws, title];
+// a draw is [render, mod, kind]: kind 'overview' or 'work' is a unit's page on a site (drawn once a unit, as
+// renderUnits does; mod = [module, export] loads a copy of the module per unit), null a page the units share.
+// What follows the chip in the address is the part's own argument (#/farm/devices/cameras/D1 opens camera D1).
+const chipOf = (parts, arg) => parts.find(p => p[0] === String(arg || '').split('/')[0]) || parts[0];
+const kindOfPart = p => p[2].some(d => d[2] === 'overview') ? 'overview' : p[2].some(d => d[2] === 'work') ? 'work' : null;
+function chipTab(sec, tabKey, label, parts) {
+  const draw = async (view, f, ctx) => {
+    const part = chipOf(parts, ctx.arg);
+    const arg = String(ctx.arg || '').split('/').slice(part[0] === String(ctx.arg || '').split('/')[0] ? 1 : 0).join('/');
+    const chips = el('div', 'chips tab-chips');
+    chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', label);
+    parts.forEach(([k, name, , title]) => {
+      const c = el('button', 'chip' + (k === part[0] ? ' on' : ''), name);
+      c.type = 'button';
+      c.setAttribute('aria-pressed', String(k === part[0]));
+      if (title) c.title = title;
+      c.onclick = () => { if (k !== part[0]) location.hash = `#/${sec}/${tabKey}/${k}`; };
+      chips.append(c);
+    });
+    view.append(chips);
+    const boxes = part[2].map(() => view.appendChild(el('div', 'tab-part')));
+    const sub = { ...ctx, arg };
+    await Promise.all(part[2].map(async ([fn, mod, kind], i) => {
+      try {
+        if (f.site && kind) await drawUnits(boxes[i], f, sec, kind, fn, mod, arg);
+        else await fn(boxes[i], f, sub);
+      } catch (err) { if (boxes[i].isConnected) boxes[i].replaceChildren(err instanceof PageLoadError ? updateOffer(err) : el('div', 'note bad', err.message)); }
+    }));
+  };
+  draw.parts = parts;
+  return draw;
+}
+// the unit buttons' meaning on a page: an overview (Both), a working page (one unit), or shared (greyed)
+function pageKind(sec, tab, arg) {
+  if (tab[2]?.parts) return kindOfPart(chipOf(tab[2].parts, arg));
+  return PAGE_KIND[`${sec}/${tab[0]}`];
+}
+
 const SECTIONS = {
   dashboard: { title: 'Dashboard', tabs: [
-    ['overview', 'Overview', renderOverview], ['yield', 'Yield', renderYield], ['calendar', 'Crop calendar', renderCropCalendar], ['issues', 'Issues', renderIssues], ['feedback', 'Feedback', renderFeedback], ['reports', 'Reports', renderReports],
-    ['timeline', 'Timeline', renderOperations]] },   // the operation log (0286, console 0.19.00; operations.js — timeline.js is the crop planner's)   // Feedback (0.7.186, migration 0189): drawn once for a site, its rows say the unit
+    // Today (D1, 18 Dec 2026): what needs the manager now; Farm view (Overview) stays for the wall screen
+    ['today', 'Today', renderToday], ['overview', 'Overview', renderOverview], ['calendar', 'Crop calendar', renderCropCalendar],
+    // To decide (A6): Issues and Feedback in one tab — Feedback (0.7.186, migration 0189) drawn once for a site, its rows
+    // say the unit; the issues one unit after the other, as before
+    ['decide', 'To decide', chipTab('dashboard', 'decide', 'To decide', [
+      ['all', 'All', [[renderIssues, ['./issues.js', 'renderIssues'], 'overview'], [renderFeedback, null, null]]],
+      ['issues', 'Failed steps', [[renderIssues, ['./issues.js', 'renderIssues'], 'overview']],
+        'The issues: failed checklist steps, and what somebody raised'],
+      ['feedback', 'Feedback', [[renderFeedback, null, null]], 'What people said on the phone about a task, a procedure or the app'],
+    ])],
+    // the operation log (0286, console 0.19.00; operations.js — timeline.js is the crop planner's); called History since
+    // 17 Dec 2026 (C2: "Timeline" is the crop planner's), the address keeps its name
+    ['timeline', 'History', renderOperations]] },
   week: { title: 'Tasks', tabs: [['board', 'Tasks', renderWeek], ['team', 'Team', renderTeam]] },
   grow: { title: 'Grow', tabs: [
     ['planner', 'Crop planner', renderCrops], ['library', 'Crop library', renderCropDb], ['procedures', 'Procedures', lib('grow')],
-    ['forecast', 'Forecast review', renderForecast], ['harvest', 'Harvest', renderHarvest], ['validation', 'Field validation', renderValidation]] },
+    // Check the plan (A7): Forecast review (0136) and Field validation (0137), each a chip
+    ['check', 'Check the plan', chipTab('grow', 'check', 'Check the plan', [
+      ['forecast', 'Forecast review', [[renderForecast, ['./forecast.js', 'renderForecast'], 'overview']], 'Confirm each batch, or correct its days to harvest and its kg'],
+      ['validation', 'Field validation', [[renderValidation, ['./validation.js', 'renderValidation'], 'overview']], 'Corrections proposed from the field'],
+    ])],
+    // Harvest (A3): the yield against plan on top (was Dashboard › Yield), the cuts below
+    ['harvest', 'Harvest', renderHarvest]] },
   // Pest & diseases (0096): the daily scouting report first, then the traps and the programs; the address stays #/ipm
   // Pest & diseases (0.7.101): one page — the dashboard, the open cases, the reports by date → zone → photo —
   // and the procedures; the trap setup is behind the page's "Traps…" button
   // The page is called Scouting since 12 Oct 2026 (was Pest & diseases); the procedure category keeps its name
-  ipm: { title: 'Scouting', tabs: [['scouting', 'Scouting', renderScouting], ['library', 'IPM programs', renderIpmPrograms], ['products', 'Products', renderIpmProducts], ['programs', 'Procedures', lib('ipm')]] },   // the IPM library (0197, 0.7.199)   // the Traps tab is in the report (0.7.174), the robot too (0.7.184)
+  // Library (A11, 17 Dec 2026): the IPM library (0197, 0.7.199), its products and the procedures, three chips of one tab
+  ipm: { title: 'Scouting', tabs: [['scouting', 'Scouting', renderScouting],
+    ['library', 'Library', chipTab('ipm', 'library', 'Library', [
+      ['programs', 'IPM programs', [[renderIpmPrograms, null, null]]],
+      ['products', 'Products', [[renderIpmProducts, null, null]]],
+      ['procedures', 'Procedures', [[lib('ipm'), null, null]]],
+    ])]] },   // the Traps tab is in the report (0.7.174), the robot too (0.7.184)
   office: { title: 'Office', tabs: [
-    // Sell is the basket planner since 0.7.141; the market prices are Market
-    ['market', 'Market', renderPrices], ['sell', 'Sell', renderBaskets], ['orders', 'Orders', renderOrders], ['customers', 'Customers', renderCustomers], ['buy', 'Buy', renderPurchasing], ['stock', 'Stock', renderStock], ['money', 'Money', renderMoney], ['gallery', 'Gallery', renderGallery], ['management', 'Farm management', lib('office')]] },
+    // Sell is the basket planner since 0.7.141; the market prices are Market. Customers open from Orders (A2), Stock is a
+    // chip of Buy & stock (A1), the gallery opens from Scouting and from a product's label (A12) — 17 Dec 2026
+    ['market', 'Market', renderPrices], ['sell', 'Sell', renderBaskets], ['orders', 'Orders', renderOrders],
+    ['buy', 'Buy & stock', renderPurchasing], ['money', 'Money', renderMoney], ['management', 'Procedures', lib('office')]] },
   maintenance: { title: 'Maintenance', tabs: [
-    ['equipment', 'Equipment', renderMaintenance], ['preventive', 'Preventive maintenance', lib('maintenance')]] },
-  // Connections (0.7.142, migration 0130): FarmNet, sensors and the fixed cameras, fed by the ingest endpoint
-  connect: { title: 'Connections', tabs: [
-    ['farmnet', 'FarmNet & sensors', renderFarmnet], ['heatmap', 'Heat map', renderHeatmap], ['growth', 'Crop growth', renderGrowth],
-    ['counting', 'Counting', renderCounting], ['devices', 'Devices & API', renderDevices]] },
+    ['equipment', 'Equipment', renderMaintenance], ['preventive', 'Procedures', lib('maintenance')]] },
   // FarmNet (0272, 5 Nov 2026): the controller itself, live, through the edge function farmnet; its admin and farm manager send commands
   farmnet: { title: 'FarmNet', tabs: [
-    // no Overview since 17 Dec 2026 (owner): it said again what Irrigation says; its last commands are on Irrigation, folded
+    // no Overview since 17 Dec 2026 (owner): it said again what Irrigation says; its last commands are on Irrigation, folded.
+    // Cameras went to Farm setup › Devices (A13) and Commands to Dashboard › History, filtered on FarmNet (A8)
     ['irrigation', 'Irrigation', renderFnIrrigation], ['mixing', 'Mixing', renderFnMixing],
-    ['climate', 'Climate', renderFnClimate], ['sensors', 'Sensors', renderFnSensors], ['alarms', 'Alarms', renderFnAlarms], ['cameras', 'Cameras', renderCameraPage], ['commands', 'Commands', renderFnCommands]] },
-  farm: { title: 'Farm setup', tabs: [['zones', 'Zones & positions', renderFarm]] },
-  units: { title: 'All FarmBoxes', tabs: [['all', 'All FarmBoxes', renderNetwork]] },
-  // Roadmap (0292): the franchisor's company roadmap; currentRoute sends anybody else to the dashboard
-  roadmap: { title: 'Roadmap', tabs: [['board', 'Roadmap', renderRoadmapBoard], ['questions', 'Questions for the team', renderRoadmapQuestions]] },
+    ['climate', 'Climate', renderFnClimate], ['sensors', 'Sensors', renderFnSensors], ['alarms', 'Alarms', renderFnAlarms]] },
+  // Farm setup: the zones; what was Connections (0.7.142, migration 0130: fed by the ingest endpoint) since 17 Dec 2026 (A5)
+  // — Devices & API with the fixed cameras (A13), Counting, and Heat map, Crop growth, FarmNet & sensors once a camera or
+  // a sensor has sent something; the farm's own settings (B2) and its AI (B3) for those who manage its people
+  farm: { title: 'Farm setup', tabs: [['zones', 'Zones & positions', renderFarm],
+    ['devices', 'Devices', chipTab('farm', 'devices', 'Devices', [
+      ['devices', 'Devices & API', [[renderDevices, null, 'work']]],
+      ['cameras', 'Cameras', [[renderCameraPage, null, null]], 'The fixed cameras, live'],
+    ])],
+    ['counting', 'Counting', renderCounting], ['heatmap', 'Heat map', renderHeatmap], ['growth', 'Crop growth', renderGrowth],
+    ['farmnet', 'FarmNet & sensors', renderFarmnet],
+    ['settings', 'Settings', renderFarmSettings], ['ai', 'AI', renderAiPlace]] },
+  // Company (A9, 17 Dec 2026): the franchisor's pages and the reports, one rail icon — All FarmBoxes; the company roadmap
+  // (0292; Presentations 0294), the franchisor's alone; the reports sent from Naked Heart (0298, owner 2 Dec 2026), for the
+  // franchisor and each farm's admins. Dev › "Archive · old Overview" went (A10): the old overview still draws itself on
+  // the Overview of a unit with no site plan (farmview/index.js).
+  company: { title: 'Company', tabs: [['farms', 'All units', renderNetwork],
+    ['roadmap', 'Roadmap', renderRoadmapBoard], ['questions', 'Questions for the team', renderRoadmapQuestions],
+    ['presentations', 'Presentations', renderPresentations], ['reports', 'Bug reports', renderDevReports]] },
 };
-// Roadmap › Presentations (0294): the decks made in Claude Slides, played full screen with their click steps
-SECTIONS.roadmap.tabs.push(['presentations', 'Presentations', renderPresentations]);
-// Dev reports (0298, owner 2 Dec 2026): the reports sent from Naked Heart, for the franchisor and each farm's admins
-// Dev › Archive (owner, 9 Dec 2026): the Dashboard's overview as it was before Farm view took its place, for the admins
-SECTIONS.dev = { title: 'Dev reports', tabs: [['reports', 'Reports', renderDevReports], ['overview-archive', 'Archive · old Overview', renderDashboard]] };
 // Tabs only some people may open (0092): People is for the unit's Admin and Farm manager,
 // the franchisee's admin and the franchisor. The database asks the same question
 // (app.may_manage_people), so hiding the tab is a courtesy, not the lock.
@@ -149,12 +251,38 @@ function mayManagePeople() {
     || (r.farm_id === farm.id && (r.role === 'farm_admin' || r.role === 'farm_manager')));
 }
 const mayMoney = () => !!farm && (mayManagePeople() || myRoles.some(r => r.farm_id === farm.id && r.role === 'office'));
-// the archive: the franchisor's admin, the franchisee's and the unit's admin (not the farm manager, who sees Dev too)
-const mayArchive = () => !!farm && myRoles.some(r => r.role === 'franchisor_admin'
-  || (r.role === 'franchisee_admin' && r.org_id && r.org_id === farm.org_id)
-  || (r.role === 'farm_admin' && r.farm_id && unitsOf(farm).some(u => u.id === r.farm_id)));
-const TAB_GATE = { 'office/money': mayMoney, 'dev/overview-archive': mayArchive };
+const isFranchisor = () => myRoles.some(r => r.role === 'franchisor_admin');
+// All FarmBoxes: whoever has more than one to choose from, and the franchisor (no picker in the top bar since 19 Nov 2026)
+const mayUnits = () => choices.length > 1 || isFranchisor();
+const TAB_GATE = {
+  'office/money': mayMoney,
+  'farm/farmnet': () => hasData('farmnet'), 'farm/heatmap': () => hasData('heatmap'), 'farm/growth': () => hasData('growth'),
+  // Farm setup › Settings and › AI have no gate (verifier 18 Dec 2026): the gear held them for everybody before, read-only where the
+  // database refuses a change, and "Read every answer aloud" is a choice of this device for anybody
+  // the roadmap is the franchisor's alone and the reports whoever manages a farm's people: the database refuses anybody else
+  'company/farms': mayUnits, 'company/roadmap': isFranchisor, 'company/questions': isFranchisor,
+  'company/presentations': isFranchisor, 'company/reports': () => mayDev(),
+};
 const tabsOf = sec => SECTIONS[sec].tabs.filter(([key]) => !TAB_GATE[`${sec}/${key}`] || TAB_GATE[`${sec}/${key}`]());
+
+// Heat map, Crop growth and FarmNet & sensors show once a camera or a sensor has sent something (A5): one row asked of
+// each table, for the site's units, when Farm setup is opened (again after ten minutes). Not known yet, or a read that
+// failed: shown, as before.
+const SEEN_TABLE = { farmnet: 'reading', heatmap: 'camera_presence', growth: 'camera_growth' };
+let seen = { id: null, at: 0, has: {} };
+const hasData = key => seen.id !== farm?.id || seen.has[key] !== false;
+const seenFresh = () => !!farm && seen.id === farm.id && Date.now() - seen.at < 600_000;
+async function readSeen() {
+  const f = farm;
+  if (!f) return;
+  const ids = unitsOf(f).map(u => u.id).join(',');
+  const has = {};
+  await Promise.all(Object.entries(SEEN_TABLE).map(async ([k, t]) => {
+    try { has[k] = (await select(t, `select=farm_id&farm_id=in.(${ids})&limit=1`)).length > 0; }
+    catch { has[k] = true; }
+  }));
+  if (farm === f) seen = { id: f.id, at: Date.now(), has };
+}
 
 // ── one site, two units (0.7.158) ───────────────────────────────────────────
 // Sister units (farm.sister_group) are ONE site in the switcher — "FarmLab + FarmBox1".
@@ -163,27 +291,23 @@ const tabsOf = sec => SECTIONS[sec].tabs.filter(([key]) => !TAB_GATE[`${sec}/${k
 // unit's view in turn, under its heading in the unit's colour — a working page on one unit.
 // Nothing is merged in the database: the units keep their zones, codes and settings.
 const PAGE_KIND = {
-  'dashboard/overview': 'overview', 'dashboard/yield': 'overview', 'dashboard/issues': 'overview', 'dashboard/reports': 'overview',
-  'dashboard/calendar': 'overview', 'dev/overview-archive': 'overview',
-  'grow/forecast': 'overview', 'grow/harvest': 'overview', 'grow/validation': 'overview',
-  'ipm/scouting': 'overview', 'office/money': 'overview', 'office/orders': 'overview',
-  'connect/farmnet': 'overview', 'connect/heatmap': 'overview', 'connect/growth': 'overview', 'connect/counting': 'overview',
-  'grow/planner': 'work', 'maintenance/equipment': 'work', 'dashboard/timeline': 'work', 'connect/devices': 'work', 'farm/zones': 'work',
+  'dashboard/overview': 'overview', 'dashboard/calendar': 'overview',
+  'grow/harvest': 'overview', 'ipm/scouting': 'overview', 'office/money': 'overview', 'office/orders': 'overview',
+  'farm/farmnet': 'overview', 'farm/heatmap': 'overview', 'farm/growth': 'overview', 'farm/counting': 'overview',
+  'grow/planner': 'work', 'maintenance/equipment': 'work', 'dashboard/timeline': 'work', 'farm/zones': 'work',
   // FarmNet: one controller per unit (the farm's code names its secrets), so one unit at a time
   'farmnet/irrigation': 'work', 'farmnet/mixing': 'work', 'farmnet/climate': 'work',
-  'farmnet/sensors': 'work', 'farmnet/alarms': 'work', 'farmnet/commands': 'work',
-  // FarmNet › Cameras is not a unit's page: it gets the site and shows every unit's cameras (Farm view links FarmBox1's)
+  'farmnet/sensors': 'work', 'farmnet/alarms': 'work',
+  // a tab of chips (chipTab) says it for each chip: To decide, Check the plan, Farm setup › Devices (the cameras are
+  // not a unit's page: they get the site and show every unit's cameras — Farm view links FarmBox1's)
 };
 // Both loads the page's module once per unit (./x.js?unit=…): each copy keeps its own state
 const PAGE_MOD = {
-  'dashboard/overview': ['./farmview/index.js', 'renderOverview'], 'dashboard/yield': ['./yield.js', 'renderYield'],
-  'dashboard/calendar': ['./dashboard.js', 'renderCropCalendar'], 'dev/overview-archive': ['./dashboard.js', 'renderDashboard'],
-  'dashboard/issues': ['./issues.js', 'renderIssues'], 'dashboard/reports': ['./reports.js', 'renderReports'],
-  'grow/forecast': ['./forecast.js', 'renderForecast'], 'grow/harvest': ['./harvest.js', 'renderHarvest'],
-  'grow/validation': ['./validation.js', 'renderValidation'], 'ipm/scouting': ['./scouting.js', 'renderScouting'],
+  'dashboard/overview': ['./farmview/index.js', 'renderOverview'], 'dashboard/calendar': ['./dashboard.js', 'renderCropCalendar'],
+  'grow/harvest': ['./harvest.js', 'renderHarvest'], 'ipm/scouting': ['./scouting.js', 'renderScouting'],
   'office/money': ['./money.js', 'renderMoney'], 'office/orders': ['./orders.js', 'renderOrders'],
-  'connect/farmnet': ['./connect.js', 'renderFarmnet'], 'connect/heatmap': ['./connect.js', 'renderHeatmap'],
-  'connect/growth': ['./connect.js', 'renderGrowth'], 'connect/counting': ['./connect.js', 'renderCounting'],
+  'farm/farmnet': ['./connect.js', 'renderFarmnet'], 'farm/heatmap': ['./connect.js', 'renderHeatmap'],
+  'farm/growth': ['./connect.js', 'renderGrowth'], 'farm/counting': ['./connect.js', 'renderCounting'],
 };
 const unitsOf = f => f?.site ? f.units : f ? [f] : [];
 
@@ -268,14 +392,16 @@ function paintUnitPick(kind, sec) {
 }
 
 let routeArg = '';        // the address's third part, for the page drawn now (currentRoute)
-async function renderUnits(page, site, key, tab, kind) {
-  const { sel, focus } = unitState(site, key.split('/')[0]);
+const renderUnits = (page, site, key, tab, kind) => drawUnits(page, site, key.split('/')[0], kind, tab[2], PAGE_MOD[key], routeArg);
+// a unit's page on a site: the unit in focus (a working page), or each unit switched on in turn under its heading
+async function drawUnits(page, site, sec, kind, fn, mod, arg) {
+  const { sel, focus } = unitState(site, sec);
   page.textContent = '';
-  const ctx = { switchFarm, reloadFarms: loadFarms, site, arg: routeArg };
-  if (kind === 'work') return tab[2](page, site.units.find(u => u.id === focus), ctx);
+  const ctx = { switchFarm, reloadFarms: loadFarms, site, arg };
+  if (kind === 'work') return fn(page, site.units.find(u => u.id === focus), ctx);
   const units = site.units.filter(u => sel.includes(u.id));
-  if (units.length === 1) return tab[2](page, units[0], ctx);
-  const [path, fn] = PAGE_MOD[key];
+  if (units.length === 1) return fn(page, units[0], ctx);
+  const [path, name] = mod;
   await Promise.all(units.map(async u => {
     const block = el('section', 'unit-block');
     block.style.setProperty('--u', u.badge_colour || 'var(--text-muted)');
@@ -290,7 +416,7 @@ async function renderUnits(page, site, key, tab, kind) {
     let m;
     try { m = await import(`${path}?unit=${u.id}`); }
     catch (err) { inner.textContent = ''; inner.append(updateOffer(err)); return; }
-    try { await m[fn](inner, u, ctx); }
+    try { await m[name](inner, u, ctx); }
     catch (err) { inner.textContent = ''; inner.append(el('div', 'note bad', err.message)); }
   }));
 }
@@ -352,12 +478,6 @@ function updateOffer(err) {
   return n;
 }
 
-const MOVED = {
-  crops: 'grow/planner', cropdb: 'grow/library', procedures: 'grow/procedures',
-  prices: 'office/market', purchasing: 'office/buy', issues: 'dashboard/issues', reports: 'dashboard/reports',
-  people: 'week/team', harvest: 'grow/harvest',
-};
-
 // ── sign in ────────────────────────────────────────────────────────────────
 // On the farm box (api.js BOX) the form asks for the person's entrance-screen PIN, not an e-mail and a password
 function boxSigninForm() {
@@ -375,8 +495,7 @@ function boxStrip() {
   const s = el('div', null, 'Farm box — offline mode · Farm view and FarmNet › Irrigation work here; the rest waits for the internet');
   s.id = 'box-strip';
   s.setAttribute('role', 'status');
-  s.style.cssText = 'position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:900;padding:4px 12px;border-radius:999px;' +
-                    'background:#7a4b00;color:#fff;font-size:12px;pointer-events:none;opacity:.92;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis';
+  s.className = 'box-strip';
   document.body.append(s);
 }
 
@@ -392,7 +511,7 @@ function showSignin(message) {
 $('signinForm').addEventListener('submit', async e => {
   e.preventDefault();
   const go = $('si-go');
-  go.disabled = true;
+  busy(go, true, 'Signing in…');
   $('si-err').hidden = true;
   try {
     if (BOX) await signInPin($('si-pass').value.trim());
@@ -403,7 +522,7 @@ $('signinForm').addEventListener('submit', async e => {
     if (BOX) $('si-pass').value = '';
     showSignin(BOX ? err.message : err.status === 400 ? 'That e-mail and password do not match.' : err.message);
   } finally {
-    go.disabled = false;
+    busy(go, false);
   }
 });
 
@@ -428,6 +547,7 @@ function resetState() {
   $('unitPick').hidden = true; $('pageActions').textContent = '';
   setMeMenu(false);   // its Sign out is inside it: the next person found it open with their name (verifier, 19 Nov 2026)
   lastAiKey = '';
+  seen = { id: null, at: 0, has: {} };
 }
 // Every way a session ends goes through here (review 16 Nov 2026: each path cleared a different part): Sign out, a
 // session refused at start or in the middle of the day, a sign-out or another person's sign-in in another tab.
@@ -508,12 +628,11 @@ async function loadFarms() {
 // Dev reports (0298): whoever manages the people of a farm (app.may_manage_people) — the database decides which reports
 const mayDev = () => myRoles.some(r => r.role === 'franchisor_admin' || (r.role === 'franchisee_admin' && r.org_id)
   || ((r.role === 'farm_admin' || r.role === 'farm_manager') && r.farm_id));
+// Company (A9, 17 Dec 2026): one icon for All FarmBoxes, the roadmap and the bug reports, shown when one of its tabs is
 function paintUnitsLink() {
-  const show = choices.length > 1 || myRoles.some(r => r.role === 'franchisor_admin');
-  $('unitsLink').hidden = !show;
-  $('roadmapLink').hidden = !myRoles.some(r => r.role === 'franchisor_admin');   // the franchisor's alone
-  $('devLink').hidden = !mayDev();
-  $('franchisorSep').hidden = !show && !mayDev();
+  const show = tabsOf('company').length > 0;
+  $('companyLink').hidden = !show;
+  $('franchisorSep').hidden = !show;
 }
 
 // What am I here? Franchisor first — it outranks anything farm-level.
@@ -553,10 +672,8 @@ function switchFarm(id) {
 // At the foot of the rail, always (top right until 19 Nov 2026): a person has to know whether what is on screen is live
 // before acting on it. Offline, a bar under the top says how old it is.
 const clock = t => {
-  const d = new Date(t);
-  const today = d.toDateString() === new Date().toDateString();
-  return (today ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ', ') +
-    d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const today = fmtDate(t) === fmtDate(Date.now());
+  return (today ? '' : fmtDate(t) + ', ') + fmtTime(t);
 };
 
 function paintConnection({ phase, attempt, attempts, savedAt }) {
@@ -635,6 +752,13 @@ async function warm() {
 async function warmOne(id) {
   warmed.add(id);
   const p = { p_farm: id };
+  // the periods each page reads by default, from the pages' own modules (loaded here, after the first screen: E4)
+  let calendarRange, defaultWeek, nextWeek, timelineRange, basketArgs, yieldRange, hoursRange, harvestRange, holidayRange, moneyRange;
+  try {
+    [{ calendarRange }, { defaultWeek, nextWeek }, { timelineRange }, { basketArgs }, { yieldRange }, { hoursRange }, { harvestRange },
+      { holidayRange }, { moneyRange }] = await Promise.all([import('./dashboard.js'), import('./week.js'), import('./timeline.js'),
+      import('./baskets.js'), import('./yield.js'), import('./hours.js'), import('./harvest.js'), import('./farm.js'), import('./money.js')]);
+  } catch { warmed.delete(id); return; }   // a module that would not load (a release meanwhile): no reading ahead this time
   const calls = [
     ['dashboard', p], ['crop_calendar', { ...p, ...calendarRange() }],
     ['labour_week', { ...p, p_week: defaultWeek() }], ['labour_week', { ...p, p_week: nextWeek() }], ['crop_map', p],
@@ -642,7 +766,7 @@ async function warmOne(id) {
     ['crop_library', p], ['procedures', p],
     ['maintenance', p], ['purchasing', p], ['seedling_orders', p], ['price_table', p], ['market_trends', p],
     ['issues', { ...p, p_include_closed: false }], ['task_feedback_list', { ...p, p_limit: 500 }], ['ipm', p], ['pest_catalog', {}], ['cases', { ...p, p_include_closed: false }], ['pest_overview', p], ['trap_map', p], ['zone_opinions', p], ['ipm_library', p],
-    ['scouting_dates', { ...p, p_before: null, p_limit: 21 }], ['robot_scouting', { ...p, p_days: 90 }], ['pest_dot', p], ['reports', { ...p, ...reportRange() }],
+    ['scouting_dates', { ...p, p_before: null, p_limit: 21 }], ['robot_scouting', { ...p, p_days: 90 }], ['pest_dot', p],
     ['harvest_overview', { ...p, ...harvestRange() }],
     ['farm_market', p], ['farm_holidays', { ...p, ...holidayRange() }],
   ];
@@ -672,21 +796,17 @@ async function warmOne(id) {
 // link in an e-mail keeps working.
 function currentRoute() {
   const parts = (location.hash || '#/dashboard').replace(/^#\/?/, '').split('/');
-  let sec = parts[0] || 'dashboard', tab = parts[1] || '';
-  // a third part is the page's own argument (Farm view, 8 Dec 2026): #/farmnet/cameras/D1 opens camera D1, #/ipm/scouting/Z3 zone 3
-  const arg = parts.slice(2).map(p => { try { return decodeURIComponent(p); } catch { return p; } }).join('/');
-  if (MOVED[sec]) { [sec, tab] = MOVED[sec].split('/'); }
-  if (sec === 'grow' && tab === 'routines') tab = 'procedures';   // Routines became Procedures (0.7.109)
-  if (sec === 'dashboard' && tab === 'farm') tab = 'overview';    // Farm view became the Overview (9 Dec 2026)
-  if (sec === 'farmnet' && tab === 'overview') tab = 'irrigation'; // FarmNet's Overview went (17 Dec 2026)
-  // People and Hours are one page, Tasks › Team (0.7.222)
-  if (sec === 'farm' && tab === 'people') { sec = 'week'; tab = 'team'; }
-  if (sec === 'week' && tab === 'hours') tab = 'team';
+  // a third part is the page's own argument (Farm view, 8 Dec 2026): #/farm/devices/cameras/D1 opens camera D1, #/ipm/scouting/Z3 zone 3
+  const rest = parts.slice(2).map(p => { try { return decodeURIComponent(p); } catch { return p; } }).join('/');
+  // an old address opens where its page is now (moved.js)
+  let { sec, tab, arg } = moved(parts[0] || 'dashboard', parts[1] || '', rest);
   if (!SECTIONS[sec]) { sec = 'dashboard'; tab = ''; }
-  // the roadmap is the franchisor's alone (the database refuses anybody else too): a link to it lands on the dashboard
-  if (sec === 'roadmap' && !myRoles.some(r => r.role === 'franchisor_admin')) { sec = 'dashboard'; tab = ''; }
-  if (sec === 'dev' && !mayDev()) { sec = 'dashboard'; tab = ''; }
-  const tabs = tabsOf(sec);
+  let tabs = tabsOf(sec);
+  // a section none of whose tabs this person may open (Company for a farm's worker): the dashboard — the database
+  // refuses them the roadmap and the reports anyway
+  if (!tabs.length) { sec = 'dashboard'; tab = ''; tabs = tabsOf(sec); }
+  // a bare #/dashboard opens Today, but the farm box and the wall screen (kiosk) open Farm view, as before Today existed
+  if (sec === 'dashboard' && !tab && (BOX || kioskOn())) tab = 'overview';
   const t = tabs.find(x => x[0] === tab) || tabs[0];
   return { sec, tab: t, arg: t[0] === tab ? arg : '' };
 }
@@ -723,6 +843,36 @@ async function paintPestDot() {
   }
 }
 
+// Numbers on the rail (D2, 18 Dec 2026): the Scouting dot's neighbours — overdue tasks on Tasks, orders to approve on Office,
+// batches to review on Grow, FarmNet's alarms now on FarmNet. The same cheap reads as Dashboard › Today (today.js
+// readCounts), asked when the farm changes and at most every two minutes; never on the farm box or a kiosk screen.
+// A read that fails leaves the number as it was. RLS decides what each number counts.
+let railNums = { id: null, at: 0 };
+function setRailNum(sec, n, title) {
+  const a = document.querySelector(`.rail a[data-route="${sec}"]`);
+  if (!a || n == null) return;
+  a.querySelector('.rail-num')?.remove();
+  if (!n) return;
+  const s = el('span', 'rail-num', n > 99 ? '99+' : String(n));
+  s.title = `${n} ${title}`;
+  a.append(s);
+}
+function clearRailNums() { document.querySelectorAll('.rail .rail-num').forEach(n => n.remove()); }
+async function paintRailNumbers() {
+  if (BOX || kioskOn() || !booted || !farm || !connection().online) { if (BOX || kioskOn()) clearRailNums(); return; }
+  const f = farm;
+  if (railNums.id === f.id && Date.now() - railNums.at < 120000) return;
+  if (railNums.id !== f.id) clearRailNums();       // another FarmBox: its numbers, not these
+  railNums = { id: f.id, at: Date.now() };
+  let c;
+  try { c = await readCounts(f); } catch { railNums.at = 0; return; }
+  if (farm !== f) return;                          // switched FarmBox meanwhile
+  setRailNum('week', c.overdue, 'tasks overdue');
+  setRailNum('office', c.toApprove, 'to approve');
+  setRailNum('grow', c.toReview, 'to review');
+  setRailNum('farmnet', c.alarms, 'FarmNet alarms now');
+}
+
 async function route() {
   setFarmTz(farm?.timezone);                 // every page's "today" is the farm's (ui.js farmToday)
   // the site's live channel, on every page (review 13 Oct 2026): it used to open only once the Tasks board had been
@@ -730,6 +880,7 @@ async function route() {
   // console went on speaking on the channel of the site it had left
   liveOpen(booted && farm ? farm.id : null);
   paintPestDot();
+  paintRailNumbers();
   const { sec, tab, arg } = currentRoute();
   routeArg = arg;
   const wanted = `#/${sec}/${tab[0]}${arg ? '/' + arg.split('/').map(encodeURIComponent).join('/') : ''}`;
@@ -740,8 +891,9 @@ async function route() {
   const title = SECTIONS[sec].title;
   document.title = `${tab[1] === title ? title : tab[1] + ' · ' + title} · Naked Heart`;
   paintTabs(sec, tab);
-  paintUnitPick(farm?.site ? PAGE_KIND[`${sec}/${tab[0]}`] : null, sec);
-  const aiKey = `${sec}/${tab[0]}|${farm?.id || ''}|${farm?.site ? JSON.stringify(unitState(farm, sec)) : ''}`;
+  paintUnitPick(farm?.site ? pageKind(sec, tab, arg) : null, sec);
+  // the chip of a tab of chips counts as the page (the history strip's "This page", the assistant's place)
+  const aiKey = `${sec}/${tab[0]}${tab[2]?.parts ? '/' + chipOf(tab[2].parts, arg)[0] : ''}|${farm?.id || ''}|${farm?.site ? JSON.stringify(unitState(farm, sec)) : ''}`;
   if (booted && aiKey !== lastAiKey) { lastAiKey = aiKey; assistantRouteChanged(); try { stripRouteChanged(); } catch (e) { console.warn('history strip', e); } }   // the history strip under it (0.22.00): it never costs the page
 
   newPage();
@@ -754,12 +906,22 @@ async function route() {
   if (!farm) {
     page.textContent = '';
     const e = el('div', 'empty');
-    e.append(el('h3', null, 'No FarmBox yet'));
+    e.append(el('h3', null, 'No unit yet'));
     e.append(el('p', null,
-      'Your account can sign in but is not attached to a FarmBox. ' +
-      'Ask an admin to add you, or create one from the franchisor dashboard.'));
+      'Your account can sign in but is not attached to a unit. ' +
+      'Ask an admin to add you, or add one from All units.'));
     page.append(e);
     return;
+  }
+  // Farm setup: whether Heat map, Crop growth and FarmNet & sensors have anything yet (A5), asked once in ten minutes;
+  // no answer in 4 s: drawn with them, as before
+  if (sec === 'farm' && !seenFresh()) {
+    const h = location.hash;
+    page.replaceChildren(loading('Opening Farm setup…'));
+    await Promise.race([readSeen(), new Promise(r => setTimeout(r, 4000))]);
+    if (location.hash !== h) return;                                   // another page meanwhile: its own route() draws it
+    if (!tabsOf(sec).some(x => x[0] === tab[0])) return route();      // a tab with nothing yet: the section's first
+    paintTabs(sec, tab);
   }
   // a fresh box for every visit (0.7.162): an answer still on its way for the page just left finds its box
   // detached and draws nothing — #page itself stays connected, so it used to paint over the new page
@@ -767,11 +929,12 @@ async function route() {
   page.replaceChildren(view);
   try {
     const key = `${sec}/${tab[0]}`;
-    if (farm.site && PAGE_KIND[key]) await renderUnits(view, farm, key, tab, PAGE_KIND[key]);
+    // a tab of chips draws its units itself, chip by chip
+    if (farm.site && !tab[2]?.parts && PAGE_KIND[key]) await renderUnits(view, farm, key, tab, PAGE_KIND[key]);
     else await tab[2](view, farm, { switchFarm, reloadFarms: loadFarms, site: farm.site ? farm : null, arg: routeArg });
   } catch (err) {
     if (!view.isConnected) return;         // a page already left: its error is not this page's
-    view.replaceChildren(el('div', 'note bad', err.message));
+    view.replaceChildren(err instanceof PageLoadError ? updateOffer(err) : el('div', 'note bad', err.message));
   }
 }
 
@@ -779,11 +942,12 @@ window.addEventListener('hashchange', route);
 
 // what the assistant is told about the screen (19 Nov 2026): the page and, on a site, the units switched on
 function aiWhere() {
-  const { sec, tab } = currentRoute();
-  const page = tab[1] === SECTIONS[sec].title ? tab[1] : `${SECTIONS[sec].title} › ${tab[1]}`;
+  const { sec, tab, arg } = currentRoute();
+  const chip = tab[2]?.parts ? chipOf(tab[2].parts, arg)[1] : null;
+  const page = (tab[1] === SECTIONS[sec].title ? tab[1] : `${SECTIONS[sec].title} › ${tab[1]}`) + (chip ? ` › ${chip}` : '');
   let units = null, unitIds = null, allUnitIds = null;
   if (farm?.site) {
-    const kind = PAGE_KIND[`${sec}/${tab[0]}`], st = unitState(farm, sec);
+    const kind = pageKind(sec, tab, arg), st = unitState(farm, sec);
     const on = kind === 'work' ? [st.focus] : kind ? st.sel : farm.units.map(u => u.id);
     const shown = farm.units.filter(u => on.includes(u.id));
     units = shown.map(u => u.name);
@@ -802,6 +966,18 @@ watchForUpdates();
 initAssistant({ farm: () => farm, refresh: () => route(), user: () => myUserId, where: aiWhere });
 // the history strip just under the assistant (0.22.00, owner 21 Nov 2026): the operation log as a CAD feature timeline
 try { initStrip({ farm: () => farm, user: () => myUserId, where: aiWhere }); } catch (e) { console.warn('history strip', e); }
+// search and jump (Ctrl+K), keyboard shortcuts and alerts on this device (D3, D4, D8, 18 Dec 2026): the sections are read at
+// run time, so a section hidden from this person (its rail icon hidden, or no tab they may open) is not offered
+const shownSections = () => Object.keys(SECTIONS)
+  .filter(k => { const a = document.querySelector(`.rail a[data-route="${k}"]`); return a && !a.hidden && tabsOf(k).length; })
+  .map(k => [k, SECTIONS[k].title, tabsOf(k).map(t => [t[0], t[1]])]);
+const goRoute = r => { location.hash = '#/' + r; };
+try {
+  const jump = installJump({ sections: shownSections, go: goRoute, farm: () => farm, mount: document.querySelector('.rail-foot') });
+  installShortcuts({ sections: shownSections, go: goRoute, openJump: jump.open });
+  installNotify({ farm: () => farm, go: goRoute, units: f => unitsOf(f) });
+} catch (e) { console.warn('jump, shortcuts, alerts', e); }
+try { installUndo({ farm: () => farm, user: () => myUserId, refresh: () => { if (farm) route(); } }); } catch (e) { console.warn('undo', e); }
 
 // ── boot ───────────────────────────────────────────────────────────────────
 let booted = false;
@@ -814,7 +990,21 @@ function start() {
   starting ||= startOnce().finally(() => { starting = null; });
   return starting;
 }
+// E4: the start page's module is asked as soon as the console starts, beside the reads of who you are, instead of once
+// they are done. The address it will open is worked out as route() will (no gates yet: a tab this person may not open
+// only costs its download).
+function preloadStartPage() {
+  try {
+    const h = location.hash || '#/' + (BOX ? 'dashboard/overview' : startPage() === 'dashboard' ? 'dashboard/overview' : startPage());
+    const parts = h.replace(/^#\/?/, '').split('/');
+    const { sec, tab } = moved(parts[0] || 'dashboard', parts[1] || '', '');
+    const tabs = SECTIONS[sec]?.tabs || SECTIONS.dashboard.tabs;
+    const t = tabs.find(x => x[0] === tab) || tabs[0];
+    t[2]?.load?.().catch(() => { /* drawn later, where a failure says so */ });
+  } catch { /* only a head start */ }
+}
 async function startOnce() {
+  preloadStartPage();
   $('signin').hidden = true;
   $('shell').hidden = false;
   bootBar = loading('Signing in…', 8);
@@ -832,7 +1022,7 @@ async function startOnce() {
     // Everything below needs only who you are, so it is asked at once (21 Nov 2026; one after the other it was six
     // round trips to Frankfurt before the page): your worker row, everyone's pictures, the systems and families, the
     // FarmBoxes, your roles. The face waits for the first two, the role pill for the FarmBoxes (it names the farm).
-    bootBar.set(40, 'Reading the systems, task families and your FarmBoxes…');
+    bootBar.set(40, 'Reading the systems, task families and your units…');
     // The same face here as on People and the plan: those key on the worker
     // row, so find the signed-in person's. A franchisor admin has none and
     // keeps a face of their own.
@@ -858,7 +1048,7 @@ async function startOnce() {
     await paintMyRole(roles);
     bootBar.set(85, 'Opening the page…');
     // replaceState, not location.hash: that queued a hashchange and drew the start page twice
-    if (!location.hash) history.replaceState(null, '', '#/' + (BOX ? 'dashboard/overview' : startPage()));
+    if (!location.hash) history.replaceState(null, '', '#/' + (BOX ? 'dashboard/overview' : startPage() === 'dashboard' ? 'dashboard/overview' : startPage()));   // no start page chosen: Farm view, as before Today
     boxStrip();
     booted = true;
     assistantReady();       // this person's height of the band on this screen, and their conversation

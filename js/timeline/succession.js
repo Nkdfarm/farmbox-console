@@ -1,5 +1,5 @@
 // succession planting: the same crop again and again, and the zone split menu
-import { drawer, selectBox, input, el, field, systemLabel, busy, toast, confirmDrawer } from '../ui.js';
+import { drawer, selectBox, input, el, field, systemLabel, busy, toast, confirmDrawer, fmtNum, fmtKg } from '../ui.js';
 import { rpc } from '../api.js';
 import { ds, dn, nice, S } from './state.js';
 import { fits, cycleOf, reload } from './index.js';
@@ -11,7 +11,7 @@ export function succession() {
   const d = drawer('Plant in succession', 'The same crop at a steady rhythm, for a harvest every week rather than all at once');
   // a FarmBox with no approved crop yet: the window used to open half drawn and throw (fits / cropOf of nothing) (heart-test 17 Dec 2026)
   if (!crops.length) {
-    d.body.append(el('div', 'note warn', 'No approved crop to plant yet. Approve crops for this FarmBox first (Grow › Crops), then come back.'));
+    d.body.append(el('div', 'note warn', 'No approved crop to plant yet. Approve crops for this unit first (Grow › Crops), then come back.'));
     const close = el('button', 'btn', 'Close'); close.onclick = d.close; d.footer.append(close);
     return;
   }
@@ -59,7 +59,7 @@ export function succession() {
         p_system: zone.value || null });
       d.close();
       const short = r.short || [];
-      toast(`${r.crop}: ${r.placed} of ${r.wanted} batches proposed · ${Math.round(r.expected_kg).toLocaleString()} kg · harvest ${nice(r.harvest_from)} – ${nice(r.harvest_to)}` +
+      toast(`${r.crop}: ${r.placed} of ${r.wanted} batches proposed · ${fmtKg(Math.round(r.expected_kg), 0)} · harvest ${nice(r.harvest_from)} – ${nice(r.harvest_to)}` +
         (short.length ? ` · ${short.length} planting${short.length > 1 ? 's' : ''} short: ${short.slice(0, 3).map(x => `${nice(x.transplant)} ${x.reason}`).join('; ')}` : ''),
         short.length ? 'bad' : 'ok');
       await reload();
@@ -87,14 +87,14 @@ export function splitMenu(sys) {
   const opts = (sys.splits || []).map(o => ({ n: Number(o.n), each: Number(o.places_each), rows: Number(o.rows_each) }));
   if (!opts.some(o => o.n === cur) && cur) opts.push({ n: cur, each: total / cur, rows: base / cur });
   opts.sort((a, b) => b.n - a.n).forEach(o => {
-    const opt = el('option', null, `${o.n} × ${Math.round(o.each).toLocaleString()} · ${rowsText(o.rows)}`);
+    const opt = el('option', null, `${o.n} × ${fmtNum(Math.round(o.each))} · ${rowsText(o.rows)}`);
     opt.value = String(o.n); sel.append(opt);
   });
   sel.value = String(cur);
   sel.disabled = !!sys.locked;
   sel.title = sys.locked
     ? `${sys.name} has batches validated, growing or ordered: its positions stay as they are until they are harvested or cancelled`
-    : `Growing positions in ${sys.name}: ${base} rows or tables built, ${total.toLocaleString()} places — a position is a whole number of half rows`;
+    : `Growing positions in ${sys.name}: ${base} rows or tables built, ${fmtNum(total)} places — a position is a whole number of half rows`;
   sel.onchange = async () => {
     const n = Number(sel.value);
     if (n === cur) return;
@@ -107,12 +107,12 @@ export function splitMenu(sys) {
       return;
     }
     const ok = await confirmDrawer(`${n} positions in ${sys.name}?`,
-      `${n} positions of ${Math.round(total / n).toLocaleString()} places each (${rowsText(base / n)}), instead of ${cur}. The positions already there keep ` +
+      `${n} positions of ${fmtNum(Math.round(total / n))} places each (${rowsText(base / n)}), instead of ${cur}. The positions already there keep ` +
       `their history and are named again after their rows (a half row is a or b); the zone's proposals are removed.`, 'Split it');
     if (!ok) { sel.value = String(cur); return; }
     try {
       const r = await rpc('split_zone', { p_system: sys.id, p_n: n });
-      toast(`${r.zone}: ${r.positions} positions of ${Math.round(Number(r.places_each)).toLocaleString()} places`, 'ok');
+      toast(`${r.zone}: ${r.positions} positions of ${fmtNum(Math.round(Number(r.places_each)))} places`, 'ok');
       await reload();
     } catch (e) { sel.value = String(cur); toast(e.message, 'bad'); }
   };

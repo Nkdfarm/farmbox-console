@@ -45,13 +45,13 @@ function paint() {
     open.length
       ? `${open.length} open${critical ? `, ${critical} critical` : ''}. ` +
         `The oldest has been open ${Math.max(...open.map(i => i.days_open))} days.`
-      : 'Nothing open. Failed checklist steps land here on their own.',
+      : 'Nothing open.',
     raise));
 
   const toggle = el('button', 'chip' + (showClosed ? ' on' : ''), 'Include closed');
   toggle.onclick = () => { showClosed = !showClosed; load(); };
   const chips = el('div', 'chips');
-  chips.style.marginBottom = 'var(--space-4)';
+  chips.classList.add('swo-mb-4');
   chips.append(toggle);
   mount.append(chips);
 
@@ -84,7 +84,7 @@ function paint() {
           return o;
         }
         if (!data.may_close) return el('span', 'pill warn', v);
-        const b = el('button', 'btn btn-sm', 'Close');
+        const b = el('button', 'btn btn-sm', 'Close the issue');
         b.onclick = e => { e.stopPropagation(); close(r); };
         return b; } },
   ], data.issues, {

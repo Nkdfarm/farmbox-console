@@ -5,6 +5,7 @@
 // alarms, the valves open now, the mixer. Read again every 5 minutes (fv.onTick); FarmNet's come with fv.onFn. A read
 // that fails shows "?" on its tiles, the others stay.
 import { openFast } from '../api.js';
+import { fmtNum } from '../ui.js';
 import { kpiTiles, tile } from '../dashboard.js';
 import { weatherTile } from '../weather.js';
 
@@ -12,7 +13,7 @@ const EVERY = 5;                                   // minutes between two reads
 const DASH = 7;                                    // the Dashboard's tiles: Overdue … To order
 
 const short = (s, k = 70) => s.length > k ? s.slice(0, k - 1) + '…' : s;
-const fmt = (x, dp) => x == null ? '—' : Number(x).toFixed(dp);
+const fmt = (x, dp) => fmtNum(x, dp);
 const mixerOf = s => s.mixers.find(x => /fismart/i.test(x.name)) || s.mixers[0] || null;
 const valvesOn = s => [...new Set((s.plan?.bays || []).flatMap(b => b.valves).filter(x => (s.v(x.s) || 0) > 0).map(x => x.name))];
 
@@ -31,7 +32,7 @@ const FN = [
     return tile({ label: 'Mixer EC · pH', icon: 'chart', go: '#/farmnet/mixing', tone: m?.run ? 'info' : '',
       value: m ? `${fmt(m.ec?.v, 2)} · ${fmt(m.ph?.v, 1)}` : '—',
       sub: !m ? 'no mixer in FarmNet' : `${m.name}${m.run ? ' · mixing' : ''}`,
-      list: m?.ecT?.v != null ? [`target EC ${m.ecT.v} · pH ${m.phT?.v ?? '—'}`] : [] }); },
+      list: m?.ecT?.v != null ? [`target EC ${m.ecT.v} mS/cm · pH ${m.phT?.v ?? '—'}`] : [] }); },
 ];
 
 // a tile that could not be read

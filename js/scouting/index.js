@@ -8,6 +8,7 @@ import { openGhRef, readExtras } from './extras.js';
 import { openDays, paint } from './paint.js';
 import { S, dayData, readFailed, readOk, robotFoot, robotTick, zones, zoneKey } from './state.js';
 import { dayRows, thumbsLive, thumbsKept, pendings, panelReads } from './thumbs.js';
+import { openGallery } from '../gallery.js';
 
 // A zone code from the address (#/ipm/scouting/Z3, from Farm view, 8 Dec 2026) is picked like a chip on the zone bar, on
 // the first drawing of the data only. The report units carry no zone code, only their name ("Zone 3"; "Zone 4.1" when a
@@ -26,6 +27,12 @@ function pickFromAddress() {
 
 export async function renderScouting(container, currentFarm, ctx) {
   wantZone = String(ctx?.arg || '').trim().toLowerCase();
+  // #/ipm/scouting/gallery (the old #/office/gallery, 17 Dec 2026): the gallery opens over the page — it is no zone
+  if (wantZone === 'gallery') {
+    wantZone = '';
+    history.replaceState(null, '', '#/ipm/scouting');
+    openGallery(ctx?.site || currentFarm);
+  }
   if (S.farm?.id !== currentFarm.id) {
     dayData.clear(); S.cropFilter = null;
     // what was read beside the page belongs to the unit just left: its pills must not sit on this unit's days while

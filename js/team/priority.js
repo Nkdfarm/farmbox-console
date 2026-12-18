@@ -76,10 +76,11 @@ export function openKey(p, r) {
       if (!await confirmDrawer(`Take ${label} off ${me.name}?`,
         `${me.name} is no longer responsible for ${label}` + (me.manual ? '.' : ', although the job covers it — it stays off for them until added again.')
         + ' The others move up.', 'Remove', true)) return;
+      busy(off, true, 'Removing…');
       try {
         await rpc('team_remove', { p_worker: me.worker_id, p_family: r.family, p_category: r.category || null });
         d.close(); toast(`${label} taken off ${me.name}`, 'ok'); await reload();
-      } catch (e) { toast(e.message, 'bad'); }
+      } catch (e) { busy(off, false); toast(e.message, 'bad'); }
     };
     more.append(off);
     body.append(more);

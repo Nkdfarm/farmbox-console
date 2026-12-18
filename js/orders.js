@@ -10,21 +10,28 @@
 // the Crop planner, where the machine's own proposals make way for them.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast, cachedRpc } from './api.js';
-import { loading, el, pageHead, drawer, field, input, selectBox, toast, busy, confirmDrawer, cropAvatar, systemLabel, curSign, farmDate, addDays, ymd, once, emptyState } from './ui.js';
+import { loading, el, pageHead, drawer, field, input, selectBox, toast, busy, confirmDrawer, cropAvatar, systemLabel, curSign, farmDate, addDays, ymd, once, emptyState, fmtDate, fmtKg, fmtNum, money } from './ui.js';
 import { tagCmd } from './registry.js';
+import { openCustomerBook } from './customers.js';   // the book opens from here since 17 Dec 2026 (A2)
 
 let farm = null, mount = null, data = null, showClosed = false, planMap = null;
-const nice = s => s ? new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
-const kg = n => `${Number(n || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`;   // 2.5 kg of herbs is not 3
+let book = null;   // the farm the customer book is read for: the site, when sister units share one (as Office › Orders › Customers was)
+const nice = s => s ? fmtDate(s) : '—';
+const kg = n => fmtKg(Number(n || 0));   // 2.5 kg of herbs is not 3
 const R = () => curSign(farm);
 const KIND_WORD = { direct: 'direct client', super_user: 'super user', restaurant: 'restaurant', retailer: 'retailer', community: 'community', market_agent: 'market agent', other: 'other' };
 const STATUS = { open: ['open', ''], planned: ['planned', 'ok'], short: ['short', 'bad'], delivered: ['delivered', 'ok'], cancelled: ['cancelled', ''] };
 
-export async function renderOrders(container, currentFarm) {
+export async function renderOrders(container, currentFarm, ctx) {
   // read again each time the page opens: a crop or a zone added since was missing from the order window until a reload
   // (review 13 Oct 2026). The window takes the kept copy of the map when it is still good, the server's if not.
   planMap = null;
-  farm = currentFarm; mount = container;
+  farm = currentFarm; mount = container; book = ctx?.site || currentFarm;
+  // #/office/orders/customers (the old #/office/customers): the book opens over the orders
+  if (ctx?.arg === 'customers') {
+    history.replaceState(null, '', '#/office/orders');
+    openCustomerBook(book, () => { if (mount === container && container.isConnected) reload(); });
+  }
   await load();
 }
 
@@ -41,16 +48,20 @@ const reload = () => load(true);
 
 function paint() {
   mount.textContent = '';
-  const add = data.may_edit ? tagCmd(el('button', 'btn btn-primary', 'New order'), 'save_order') : null;
+  const add = data.may_edit ? tagCmd(el('button', 'btn btn-primary', 'Add an order'), 'save_order') : null;
   if (add) add.onclick = () => editOrder(null);
   const closed = el('button', 'btn btn-ghost btn-sm', showClosed ? 'Hide delivered and cancelled' : 'Show delivered and cancelled');
   closed.onclick = () => { showClosed = !showClosed; load(); };
+  const cust = el('button', 'btn', 'Customers…');
+  cust.title = 'The customer book: who the farm sells to, their route, prices and terms';
+  const here = mount;
+  cust.onclick = () => openCustomerBook(book || farm, () => { if (mount === here && here.isConnected) reload(); });
   mount.append(pageHead(null,
-    'Orders promised to customers, each planned backwards from its delivery day. Check before promising.', closed, add));
+    'Orders promised to customers, planned backwards from the delivery day.', closed, cust, add));
 
   const orders = data.orders || [];
   if (!orders.length) {
-    mount.append(emptyState(data.may_edit ? 'No order yet. "New order" takes the first one.' : 'No order yet.'));
+    mount.append(emptyState(data.may_edit ? 'No order yet. "Add an order" takes the first one.' : 'No order yet.'));
     return;
   }
   const list = el('div', 'ord-list');
@@ -64,7 +75,7 @@ function orderCard(o) {
   const st = STATUS[o.status] || [o.status, ''];
   head.append(el('b', 'ord-customer', o.customer), el('span', 'pill ' + st[1], st[0]));
   if (o.customer_kind) head.append(el('span', 'pill', KIND_WORD[o.customer_kind] || o.customer_kind));
-  if (Number(o.delivered_kg)) head.append(el('span', 'hint', `${kg(o.delivered_kg)} delivered · ${R()} ${Math.round(Number(o.revenue || 0)).toLocaleString()}`));
+  if (Number(o.delivered_kg)) head.append(el('span', 'hint', `${kg(o.delivered_kg)} delivered · ${money(Number(o.revenue || 0), farm)}`));
   if (o.notes) head.append(el('span', 'hint', o.notes));
   head.append(el('div', 'spacer'));
   if (data.may_edit && !['cancelled', 'delivered'].includes(o.status)) {
@@ -73,8 +84,10 @@ function orderCard(o) {
     const cancel = el('button', 'btn btn-sm btn-ghost', 'Cancel order');
     cancel.onclick = async () => {
       if (!await confirmDrawer('Cancel this order?', `${o.customer}: its batches that are still plans are removed. What is already in the ground keeps growing.`, 'Cancel the order', true)) return;
+      busy(cancel, true, 'Cancelling…');
       try { const r = await rpc('cancel_order', { p_order: o.id }); toast(`Cancelled · ${r.batches_cancelled} batch${r.batches_cancelled === 1 ? '' : 'es'} removed`, 'ok'); await reload(); }
       catch (e) { toast(e.message, 'bad'); }
+      finally { busy(cancel, false); }
     };
     head.append(addLine, cancel);
   }
@@ -148,7 +161,7 @@ function lineRow(o, l) {
     const dl = el('div', 'ord-deliveries');
     l.delivered.forEach(x => {
       const chip = el('span', 'ord-dchip');
-      chip.append(el('span', null, `${nice(x.on)} · ${Number(x.kg).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg` + (x.price != null ? ` · ${R()} ${Number(x.price).toFixed(2)}/kg = ${R()} ${Math.round(Number(x.amount || 0)).toLocaleString()}` : '')));
+      chip.append(el('span', null, `${nice(x.on)} · ${fmtKg(Number(x.kg))}` + (x.price != null ? ` · ${R()} ${fmtNum(Number(x.price), 2)}/kg = ${money(Number(x.amount || 0), farm)}` : '')));
       if (data.may_edit) {
         const u = el('button', 'tl-chip-x', '✕'); u.title = 'Undo this delivery';
         u.onclick = () => once(u, async () => {
@@ -172,7 +185,7 @@ function deliver(o, l) {
   const price = input({ type: 'number', min: 0, step: '0.01', value: l.price_hint ?? '' });
   const note = input({ placeholder: 'optional' });
   const total = el('div', 'hint');
-  const sum = () => { total.textContent = `${R()} ${Math.round(Number(q.value || 0) * Number(price.value || 0)).toLocaleString()}`; };
+  const sum = () => { total.textContent = money(Number(q.value || 0) * Number(price.value || 0), farm); };
   [q, price].forEach(x => x.addEventListener('input', sum)); sum();
   const g = el('div', 'grid2'); g.append(field('Day', on), field('Kilograms', q));
   const g2 = el('div', 'grid2'); g2.append(field(`Price a kg (${R()})`, price, 'the price book for this customer; change it if it was sold at another price'), field('Amount', total));
@@ -194,7 +207,7 @@ function deliver(o, l) {
 
 // ── a new order, or a line added to one ──────────────────────────────────────
 async function editOrder(o) {
-  const d = drawer(o ? `Add to ${o.customer}` : 'New order', 'Check it before promising: the planner answers from the farm as it is');
+  const d = drawer(o ? `Add to ${o.customer}` : 'Add an order', 'Check it before promising: the planner answers from the farm as it is');
   if (!planMap) {
     d.body.append(loading('Reading the crops…'));
     // the copy kept of the planner's map first (it is read at start-up), the server if there is none
@@ -232,7 +245,7 @@ async function editOrder(o) {
   crop.onchange = fillZones; repeat.onchange = showTimes;
   [zone, qty, when, times].forEach(x => x.addEventListener('change', () => { answer.textContent = ''; }));
 
-  if (!o) { d.body.append(field('Customer', who, 'from Office › Customers'), customerF, field('Note', notes)); showName(); }
+  if (!o) { d.body.append(field('Customer', who, 'from Office › Orders › Customers'), customerF, field('Note', notes)); showName(); }
   const r1 = el('div', 'grid2'); r1.append(field('Crop', crop), field('Zone', zone));
   const r2 = el('div', 'grid2'); r2.append(field('Kilograms', qty), field('Delivery', when));
   const r3 = el('div', 'grid2'); r3.append(field('Repeats', repeat), timesF);

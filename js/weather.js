@@ -19,7 +19,7 @@
 // when the console is offline, and says how old it is.
 // ═══════════════════════════════════════════════════════════════════════════
 import { select, patch } from './api.js';
-import { el, icon, toast, busy, field, farmDay, farmTime, farmDayOf, farmToday, ymd, addDays, parseYmd } from './ui.js';
+import { el, icon, toast, busy, field, farmDay, farmTime, farmDayOf, farmToday, ymd, addDays, parseYmd, fmtNum, fmtLocalDay } from './ui.js';
 
 const FORECAST = 'https://api.open-meteo.com/v1/forecast';
 const GEOCODE = 'https://geocoding-api.open-meteo.com/v1/search';
@@ -45,7 +45,7 @@ const wmo = (code, day = 1) => {
   return [words, glyph === 'sun' && !day ? 'moon' : glyph];
 };
 
-const round = (v, dp = 0) => (v == null ? '—' : Number(v).toFixed(dp));
+const round = (v, dp = 0) => fmtNum(v, dp);
 const clock = t => farmTime(t);
 
 // ── wind: average, gust, direction ─────────────────────────────────────────
@@ -223,7 +223,7 @@ function paint(tile, farm, row, wx, at, offline) {
   const days = el('div', 'wx-days');
   const tday = farmToday(farm.timezone || undefined), tmrw = ymd(addDays(parseYmd(tday), 1));
   const dayWord = t => t === tday ? 'Today' : t === tmrw ? 'Tomorrow'
-    : parseYmd(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
+    : fmtLocalDay(parseYmd(t), { weekday: 'short', month: undefined, year: false });
   const idx = d.time.map((t, i) => [t, i]).filter(([t]) => t >= tday).slice(0, 2);
   if (!idx.length) days.append(el('div', 'tile-sub', 'This forecast is out of date — it will be read again when there is a connection.'));
   idx.forEach(([t, i]) => {

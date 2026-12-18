@@ -160,7 +160,7 @@ export function createBuild(plan, deps) {
     if (!c) return { stop: `Step ${step.n}: "${step.command}" is not a command of this console.` };
     if (!c.stageable || c.emergency) return { stop: `Step ${step.n}: ${c.label} may only be proposed to a person, never built.` };
     const may = deps.mayBuild ? deps.mayBuild(c.family, step.unit || null) : true;
-    if (may !== true) return { stop: `Step ${step.n}: ${typeof may === 'string' ? may : 'the AI may not build this on this FarmBox'}.` };
+    if (may !== true) return { stop: `Step ${step.n}: ${typeof may === 'string' ? may : 'the AI may not build this on this unit'}.` };
     let s = step;
     const rc = checkRefs(s.command, s.args, s.n, steps, s.unit, home);
     if (rc.error) return { stop: `Step ${s.n}: ${rc.error}` };
@@ -210,7 +210,7 @@ export function createBuild(plan, deps) {
         `The daily cost cap could not be read within ${Math.round((deps.budgetMs || BUDGET_MS) / 1000)} s: nothing is built. Try again.`) : null;
     } catch (e) { b = { over: true, text: e?.message || 'The daily cost cap could not be read: nothing is built.' }; }
     if (!building()) return view();
-    if (b && b.over) { end(b.text || 'The daily cost cap of this FarmBox is reached: nothing is built.'); return view(); }
+    if (b && b.over) { end(b.text || 'The daily cost cap of this unit is reached: nothing is built.'); return view(); }
     try {
       for (let i = 0; i < steps.length && building(); i++) {
         st.at = i + 1; tell();

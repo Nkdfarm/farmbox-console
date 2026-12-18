@@ -70,12 +70,12 @@ function paint() {
   // the section's tab names the library; the page says what is in it
   mount.append(pageHead(lib && !showAll ? null : 'Every procedure',
     (lib && !showAll ? lib.blurb + ' ' : '') +
-    `${all.length} procedure${all.length === 1 ? '' : 's'}. Open one to read or edit it.`,
+    `${all.length} procedure${all.length === 1 ? '' : 's'}.`,
     search, widen));
 
   // Repeats: the same three choices as the editor, with how many of each
   const rchips = el('div', 'chips');
-  rchips.style.marginBottom = 'var(--space-3)';
+  rchips.classList.add('swo-mb-4');
   const rAdd = (label, value, n) => {
     const c = el('button', 'chip' + (repeats === value ? ' on' : ''), `${label} · ${n}`);
     c.onclick = () => { repeats = value; paint(); };
@@ -83,11 +83,9 @@ function paint() {
   };
   rAdd('All', '', all.length);
   REPEATS.forEach(([k, label]) => { const n = all.filter(p => repeatsOf(p) === k).length; if (n) rAdd(label, k, n); });
-  mount.append(rchips);
-
   if (!lib || showAll) {
-    const chips = el('div', 'chips');
-    chips.style.marginBottom = 'var(--space-4)';
+    const chips = rchips;   // one row: the Repeats chips, then the families (B4, 18 Dec 2026)
+    if (rchips.children.length) { const sep = el('span', 'chips-sep'); sep.setAttribute('aria-hidden', 'true'); sep.textContent = '|'; sep.style.opacity = '.4'; chips.append(sep); }
     const add = (label, value, n) => {
       const c = el('button', 'chip' + (filter.family === value ? ' on' : ''),
                    n == null ? label : `${label} · ${n}`);
@@ -96,8 +94,8 @@ function paint() {
     };
     add('Everything', '', all.length);
     data.families.forEach(f => add(f.family, f.family, f.n));
-    mount.append(chips);
   }
+  mount.append(rchips);
 
   mount.append(table([
     { key: 'title', label: 'Procedure', fmt: (v, r) => {
@@ -149,7 +147,7 @@ async function openProcedure(row) {
                      : p.target === 'area' ? (p.area_kinds || []).join(', ') || 'each area'
                      : p.target === 'crop' ? 'each crop in each bay'
                      : p.target === 'position' ? 'each batch'
-                     : 'the whole FarmBox' + ((p.area_kinds || []).length ? ' · ' + p.area_kinds.join(', ') : ''));
+                     : 'the whole unit' + ((p.area_kinds || []).length ? ' · ' + p.area_kinds.join(', ') : ''));
   if (p.variant_of) fact('Variant of', data.procedures.find(x => x.id === p.variant_of)?.title || '—');
   const variants = data.procedures.filter(x => x.variant_of === p.id && x.status === 'approved');
   if (variants.length) fact('Variants', variants.map(x => `${x.title} (${(x.systems || []).map(systemLabel).join(', ')})`).join(' · '));

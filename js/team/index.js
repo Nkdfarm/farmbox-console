@@ -2,8 +2,6 @@
 import { openFast } from '../api.js';
 import { renderHours } from '../hours.js';
 import { editPerson } from '../people.js';
-import { aiLine } from '../team-ai.js';
-import { aiPermissionsCard } from '../team-ai-permissions.js';
 import { loading, el, setPhotos, pageHead, pref, addDays, parseYmd, isoDow } from '../ui.js';
 import { openJobs } from './jobs.js';
 import { planCard } from './plan.js';
@@ -85,7 +83,7 @@ export function paint() {
   const jobs = may ? el('button', 'btn', 'Jobs…') : null;
   if (jobs) jobs.onclick = openJobs;
   S.mount.append(pageHead(null,
-    may ? 'Who is responsible for what, in order: the plan gives work to number 1 until their day is full, then to number 2. Click a label to renumber.'
+    may ? 'Who is responsible for what, in order. Click a label to renumber.'
         : 'What you are responsible for, and your place for each kind of work.',
     seg, jobs, add));
 
@@ -112,10 +110,13 @@ export function paint() {
   S.mount.append(card);
 
   if (may) S.mount.append(planCard());
-  // AI access (0242): set in each person's Edit window; here only who has it, what was asked, Stop all (0.7.265)
-  if (may && S.AI) S.mount.append(aiLine(S.AI, reload));
-  // AI permissions (0285, AI build mode P3): what the console's AI may propose and build; read-only but for the admin and manager
-  S.mount.append(aiPermissionsCard(S.farm));
+  // AI access (0242) and AI permissions (0285) are on Farm setup › AI since 18 Dec 2026 (ai-place.js): one line here
+  const ai = el('div', 'hint team-ai-link');
+  ai.append('AI permissions and access: ');
+  const aiA = el('a', null, 'Farm setup › AI');
+  aiA.href = '#/farm/ai';
+  ai.append(aiA);
+  S.mount.append(ai);
   // Entrance screens (0301–0302, 14 Dec 2026): who manages the team adds, opens and switches off the farm's screens
   if (may) S.mount.append(screensCard(S.farm));
 

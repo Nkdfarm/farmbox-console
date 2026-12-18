@@ -13,7 +13,7 @@ export const repeatsWord = h => !h?.every_days ? 'Once'
     + (h.ends_on ? ` to ${shortDay(h.ends_on)}` : ' until deleted');
 
 export async function newTask(onDay) {
-  const d = drawer('New task', 'Added by hand: once, or every few days. A day nobody works moves it to the next working day.');
+  const d = drawer('Add a task', 'Added by hand: once, or every few days. A day nobody works moves it to the next working day.');
   const name = input({ type: 'text', placeholder: 'e.g. Clean the cold room', maxLength: 200 });
   const fam = selectBox(familyOptions(), 'Agriculture');
   const sub = el('select');
@@ -22,7 +22,7 @@ export async function newTask(onDay) {
     [['', '—'], ...subFamiliesOf(fam.value).map(s => [s, s])].forEach(([v, l]) => { const o = el('option', null, l); o.value = v; sub.append(o); });
   };
   fam.onchange = fillSub;
-  const where = selectBox([['', 'The whole FarmBox']]);
+  const where = selectBox([['', 'The whole unit']]);
   const slot = selectBox(SLOTS.map(x => [x, SLOT_WORD[x]]), 'any');
   const mins = input({ type: 'number', min: 5, max: 720, step: 5, value: 30 });
   const prio = selectBox(['normal', 'high', 'critical', 'low'].map(x => [x, PRIO[x][1]]), 'normal');

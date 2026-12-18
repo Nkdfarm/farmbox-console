@@ -1,6 +1,6 @@
 // Scouting page: removing a picture and the removed-pictures window
 import { rpc } from './zapi.js';
-import { el, num, toast, busy, drawer, confirmDrawer, shortDay, farmWhen, emptyState } from '../ui.js';
+import { el, num, toast, busy, drawer, confirmDrawer, shortDay, farmWhen, emptyState, loading } from '../ui.js';
 import { reload } from './index.js';
 import { S, dayData } from './state.js';
 
@@ -18,6 +18,7 @@ export function removeX(p) {
             : (p.measures || []).length ? 'Its sizes leave the growth curve with it. ' : '')
       + 'The photo is kept for 30 days under Removed photos…, where a manager can put it back.', 'Remove', true);
     if (!ok) return;
+    x.disabled = true;
     try {
       await rpc('remove_photo', { p_kind: trap ? 'trap' : 'observation', p_id: p.id, p_reason: null });
       toast('Photo removed — Removed photos… puts it back', 'ok');
@@ -38,7 +39,7 @@ export function removeX(p) {
         const hint = band.querySelector('.pd-photos-head .hint'), n = band.querySelectorAll('.pd-hphotos .sc-fig').length;
         if (hint) hint.textContent = n ? `${n} photo${n === 1 ? '' : 's'}` : 'no photo that day';
       }
-    } catch (err) { toast(String(err.message || err).replace(/^\d+ /, ''), 'bad'); }
+    } catch (err) { x.disabled = false; toast(String(err.message || err).replace(/^\d+ /, ''), 'bad'); }
   };
   x.onclick = go;
   x.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') go(e); };
@@ -48,7 +49,7 @@ export function removeX(p) {
 export async function openRemoved() {
   const d = drawer('Removed photos', 'Taken off the reports in the last 30 days');
   const paintList = async () => {
-    d.body.textContent = ''; d.body.append(el('div', 'hint', 'Reading…'));
+    d.body.textContent = ''; d.body.append(loading());
     let r;
     try { r = await rpc('removed_photos', { p_farm: S.farm.id }); }
     catch (e) { d.body.textContent = ''; d.body.append(el('div', 'note bad', e.message)); return; }

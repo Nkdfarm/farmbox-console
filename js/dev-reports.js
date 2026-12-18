@@ -9,11 +9,12 @@
 // person's note, the AI's draft, the failure, the picture of the screen (a signed link, one hour), the last operations,
 // the plan the Monday review wrote, and the decision — Approve (the plan may be built), Reject, Fixed, Reopen — with a
 // reply. "Copy as prompt" gives the report as one text for Claude Code.
-// The database decides who reads and who decides (app.may_manage_people); app.js only hides the link from the others.
+// The database decides who reads and who decides (app.may_manage_people); app.js only hides the tab from the others.
+// Company › Bug reports since 17 Dec 2026 (design review A9, C2; was the rail's Dev, #/dev opens it).
 // Nothing here builds anything: an approved plan waits for a session to build it.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, api, URL_BASE } from './api.js';
-import { el, loading, table, pageHead, drawer, toast, busy, farmDay, farmTime, farmDayOf, farmToday } from './ui.js';
+import { el, loading, table, pageHead, drawer, toast, busy, farmDay, farmTime, farmDayOf, farmToday, fmtDateTime } from './ui.js';
 
 const STATUS = { sent: ['To review', 'warn'], planned: ['Plan ready', 'info'], approved: ['Approved', 'ok'], fixed: ['Fixed', 'ok'], rejected: ['Rejected', ''] };
 const FILTERS = [['open', 'To decide'], ['sent', 'To review'], ['planned', 'Plan ready'], ['approved', 'Approved'], ['fixed', 'Fixed'], ['rejected', 'Rejected'], ['all', 'All']];
@@ -44,8 +45,7 @@ async function load() {
 
 const when = t => {
   if (!t) return '';
-  const thisYear = farmDayOf(t).slice(0, 4) === farmToday().slice(0, 4);
-  return farmDay(t, thisYear ? {} : { year: 'numeric' }) + ' ' + farmTime(t);
+  return fmtDateTime(t);   // the farm's clock, the year only when it is not this year's
 };
 const n = s => Number(data.counts?.[s] || 0);
 const shown = () => data.reports.filter(r =>
@@ -55,8 +55,8 @@ function paint() {
   mount.textContent = '';
   const all = data.reports.length;
   mount.append(pageHead(null,
-    all ? `${n('sent')} to review · ${n('planned')} with a plan ready · ${n('approved')} approved · ${n('fixed')} fixed. Every Monday morning Claude reads the new reports and writes a plan for each; nothing is built before you approve it.`
-        : 'Reports sent from Naked Heart land here: a failed AI build opens one by itself, and the Report button beside “Follow the page” sends a problem or an idea. Every Monday morning Claude reads the new ones and writes a plan for each; nothing is built before you approve it.'));
+    all ? `${n('sent')} to review · ${n('planned')} with a plan ready · ${n('approved')} approved · ${n('fixed')} fixed.`
+        : 'Reports sent from Naked Heart. Nothing is built before you approve it.'));
 
   const chips = el('div', 'chips dev-chips');
   FILTERS.forEach(([v, label]) => {
@@ -75,7 +75,7 @@ function paint() {
 
   mount.append(table([
     { key: 'created_at', label: 'When', fmt: v => when(v) },
-    { key: 'farm_code', label: 'FarmBox', fmt: (v, r) => v || r.farm || '—' },
+    { key: 'farm_code', label: 'Unit', fmt: (v, r) => v || r.farm || '—' },
     { key: 'author', label: 'Who', fmt: v => v || '—' },
     { key: 'title', label: 'Report', fmt: (v, r) => {
         const b = el('div', 'dev-what');

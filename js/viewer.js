@@ -19,7 +19,7 @@
 //     openCases   async () → the open cases of the zone (rpc cases, filtered)
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, fn } from './api.js';
-import { el, toast, busy, num, selectBox, emptyState } from './ui.js';
+import { el, toast, busy, once, num, selectBox, emptyState } from './ui.js';
 import { newCase, openCase } from './cases.js';
 import { SEV, day, when, partLabel, fullPhotoUrl, photoTitle, RISK_WORD, riskOf, noteChip, byGravity, insectsByGravity, errWord } from './viewer/parts.js';
 import { teamNotes } from './viewer/notes.js';
@@ -325,7 +325,7 @@ export function openViewer(ctx) {
       const pick = selectBox(opts, '');
       const sev = selectBox([[1, 'slight'], [2, 'clear'], [3, 'severe'], [0, 'none']], 1);
       const add = el('button', 'btn btn-sm', 'Add');
-      add.onclick = () => { if (!pick.value) return; saveTags([...tags, { code: pick.value, severity: Number(sev.value) }]); };
+      add.onclick = () => { if (!pick.value) return; once(add, () => saveTags([...tags, { code: pick.value, severity: Number(sev.value) }])); };
       row.append(pick, sev, add);
       secTags.append(row);
     }
@@ -384,7 +384,7 @@ export function openViewer(ctx) {
       const ask = el('button', 'btn btn-primary btn-sm', st === 'done' ? 'Ask the AI again' : 'Ask the AI');
       ask.title = 'Send this one photo to Claude (Anthropic) — about half a minute';
       ask.onclick = async () => {
-        if (ctx.aiReady === false) { toast('Paste an Anthropic API key in Settings › Integrations first', 'bad'); return; }
+        if (ctx.aiReady === false) { toast('Paste an Anthropic API key in Farm setup › Settings › Integrations first', 'bad'); return; }
         busy(ask, true, 'Asking… about half a minute');
         try {
           let res;
@@ -467,8 +467,9 @@ export function openViewer(ctx) {
         catch (e) { busy(go, false, a.type === 'new_case' ? 'Open the form…' : 'Do it'); if (e.message !== 'cancelled') toast(e.message, 'bad'); }
       };
       no.onclick = async () => {
+        busy(no, true, '…');
         try { m.actions = await rpc('photo_chat_action', { p_message: m.id, p_index: i, p_status: 'dismissed' }); paintChat(); }
-        catch (e) { toast(e.message, 'bad'); }
+        catch (e) { busy(no, false, 'Dismiss'); toast(e.message, 'bad'); }
       };
       row.append(go, no);
       c.append(row);
@@ -505,7 +506,7 @@ export function openViewer(ctx) {
       const ask = async () => {
         const text = box.value.trim();
         if (!text || asking) return;
-        if (chat.ai_ready === false) { toast('Paste an Anthropic API key in Settings › Integrations first', 'bad'); return; }
+        if (chat.ai_ready === false) { toast('Paste an Anthropic API key in Farm setup › Settings › Integrations first', 'bad'); return; }
         asking = true; paintChat(text);
         try {
           const res = await fn('photo-chat', { kind: photo.kind, id: photo.id, message: text });

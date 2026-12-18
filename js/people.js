@@ -11,7 +11,7 @@ import { personAiSection } from './team-ai.js';
 
 // The words on screen are the job, not the database value.
 export const ROLES = [
-  ['farm_admin', 'Admin', 'Runs this FarmBox: settings, people, plans, procedures.'],
+  ['farm_admin', 'Admin', 'Runs this unit: settings, people, plans, procedures.'],
   ['farm_manager', 'Farm manager', 'Runs the week: builds and validates the labour plan.'],
   ['farm_assistant', 'Farm assistant', 'Runs tasks and can plan a day. Cannot sign off the week.'],
   ['agronomist', 'Agronomist', 'Owns the crops: plans and validates the crop plan, edits this farm’s own crops, runs IPM. Cannot sign off the week.'],
@@ -22,7 +22,7 @@ export const ROLES = [
   ['technician', 'Technician', 'Maintenance and repairs.'],
   ['office', 'Office', 'Purchasing, records, reporting.'],
   // 0242 (owner 18 Oct 2026): somebody — staff or an outside freelancer — who is in the team only for their own AI
-  ['ai_only', 'AI only', 'In the team only for their own Claude or ChatGPT, which reads what Team › AI access allows. Never on the task pages, no hours, no login here: their AI signs in with the e-mail below.'],
+  ['ai_only', 'AI only', 'In the team only for their own Claude or ChatGPT, which reads what Farm setup › AI allows. Never on the task pages, no hours, no login here: their AI signs in with the e-mail below.'],
 ];
 export const KIOSK_ROLE = ['kiosk', 'Entrance screen (kiosk computer)',
   'The touch screen at the entrance: shows the farm to everybody and changes nothing by itself; a person types their PIN on it to enter data as themselves. Not a person of the team: no name, no week. Listed under Entrance screens below the team.'];
@@ -97,7 +97,7 @@ function openPerson(p) {
   WORKER_SLOTS.forEach(s => {
     const b = el('button', 'toggle', s);
     b.type = 'button';
-    if (taken.has(s)) { b.disabled = true; b.title = 'already at this FarmBox'; b.style.opacity = .4; }
+    if (taken.has(s)) { b.disabled = true; b.title = 'already at this unit'; b.style.opacity = .4; }
     b.onclick = () => { name.value = s; name.dispatchEvent(new Event('input')); paintSlots(); };
     slots.append(b);
   });
@@ -438,7 +438,7 @@ function openActions(p) {
   const item = (label, hint, cls, run) => {
     const b = el('button', 'btn ' + (cls || ''), label);
     b.style.justifyContent = 'flex-start';
-    b.onclick = run;
+    b.onclick = async ev => { busy(b, true); try { await run(ev); } finally { busy(b, false); } };   // E2: shows it is working, and cannot be pressed twice
     const w = el('div', 'field');
     w.append(b);
     if (hint) w.append(el('div', 'hint', hint));
@@ -455,7 +455,7 @@ function openActions(p) {
       d.close();
       if (!await confirmDrawer('Remove the login?',
         `${p.name} will stay on the roster and keep every run they signed, but will no longer sign in here with ` +
-        `${p.email || 'their e-mail'}. The account itself is deleted unless another FarmBox still uses it.`, 'Remove the login', true)) return;
+        `${p.email || 'their e-mail'}. The account itself is deleted unless another unit still uses it.`, 'Remove the login', true)) return;
       await act({ action: 'unlink', worker_id: p.worker_id }, 'Login removed');
     });
   } else {
@@ -548,7 +548,7 @@ async function givePin(p) {
   d.body.append(big,
     el('p', null, `Give it to ${p.name} now: it is shown only this once. On the entrance screen they tap Enter data and type it; they then enter data as themselves, until they tap Done or leave the screen untouched for 2 minutes.`),
     el('p', 'hint', 'Forgotten or seen by somebody else? Give a new one: the old one stops working at once.'));
-  const ok = el('button', 'btn btn-primary', 'Done');
+  const ok = el('button', 'btn btn-primary', 'Close');
   ok.onclick = d.close;
   d.footer.append(ok);
 }

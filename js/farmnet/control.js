@@ -1,5 +1,5 @@
 // FarmNet Irrigation, Mixing and Climate pages
-import { el } from '../ui.js';
+import { el, fmtNum } from '../ui.js';
 import { setpoints } from './commands.js';
 import { mixerButtons } from './overview.js';
 import { DAY_SPANS, ask, bad, btn, card, centres, link, nextOf, num, page, range, soft, spanPicker, table, unit } from './shell.js';
@@ -9,7 +9,7 @@ import { DAY_SPANS, ask, bad, btn, card, centres, link, nextOf, num, page, range
 // ═══ Mixing ═════════════════════════════════════════════════════════════════
 export async function renderFnMixing(mount, farm, _app, quiet) {
   const go = () => renderFnMixing(mount, farm, null, true);
-  await page(mount, farm, 'Mixing: each mixer live, its programs, its runs, and the recipes FarmNet holds.', async (ctx, body) => {
+  await page(mount, farm, 'Mixing: each mixer live, its programs, runs and recipes.', async (ctx, body) => {
     const { at } = spanPicker('fbc_fn_mix_span', DAY_SPANS, go);
     const cl = await centres(farm);
     const mixers = cl.flatMap(c => (c.status.v?.fertList || []).map(f => ({ c, f })));
@@ -32,7 +32,7 @@ export async function renderFnMixing(mount, farm, _app, quiet) {
       const recs = records.v?.record || [];
       const vol = recs.reduce((a, r) => a + (num(r.VLM) || 0), 0);
       const sub = el('div', 'fc-head fc-subhead');
-      sub.append(el('h4', 'fc-sub', `Runs · ${recs.length} · ${vol.toFixed(2)} m³`), el('div', 'spacer'), spanPicker('fbc_fn_mix_span', DAY_SPANS, go).seg);
+      sub.append(el('h4', 'fc-sub', `Runs · ${recs.length} · ${fmtNum(vol, 2)} m³`), el('div', 'spacer'), spanPicker('fbc_fn_mix_span', DAY_SPANS, go).seg);
       k.append(sub);
       if (records.e) k.append(bad(records.e));
       else k.append(table(['Program', 'Mode', 'Recipe', 'Start', 'End', 'Volume m³', 'How it ended'],

@@ -20,11 +20,11 @@
 // The system proposes: a treatment starts when the Admin, the Farm manager or the Agronomist says so.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast } from './api.js';
-import { el, num, drawer, toast, busy, input, field, selectBox, pageHead, table, loading, confirmDrawer, ymd, parseNoon as parse, shortDay, farmDay, farmTime, farmToday, parseYmd, emptyState } from './ui.js';
+import { el, num, drawer, toast, busy, input, field, selectBox, pageHead, table, loading, confirmDrawer, ymd, parseNoon as parse, shortDay, farmDay, farmTime, farmToday, parseYmd, emptyState, fmtDate } from './ui.js';
 import { openProduct, openChangeLog, openNewProduct, expiryPill } from './product.js';
 import { KIND, GROUPS, kindOk } from './kinds.js';
 
-const longDay = s => parse(s).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const longDay = s => fmtDate(String(s).slice(0, 10), { weekday: 'short' });
 const METHOD = { biological: 'Biological', chemical: 'Chemical', integrated: 'Integrated', cultural: 'Cultural', mechanical: 'Mechanical' };
 const CATEGORY = { leafy: 'Leafy', mixed_leafy: 'Mixed leafy', herbs: 'Herbs', microgreens: 'Microgreens', fruiting_vines: 'Fruiting vines', fruiting_bush: 'Fruiting bush' };
 // one colour and one letter per product, in the order the database gives (the same product keeps its colour)
@@ -140,7 +140,7 @@ function calendar(t, idx) {
     const d = new Date(from.getTime() + i * 864e5), k = ymd(d), ms = parse(k).getTime();
     const cell = el('div', 'tr-day' + (k === today ? ' today' : '') + (k === sel && sel !== today ? ' sel' : '') + (k < today ? ' past' : '')
       + (holds.some(([a, b]) => ms >= a && ms < b) ? ' hold' : ''));
-    cell.append(el('span', 'tr-num', d.getDate() === 1 || i === 0 ? d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : String(d.getDate())));
+    cell.append(el('span', 'tr-num', d.getDate() === 1 || i === 0 ? fmtDate(k) : String(d.getDate())));
     const list = byDay.get(k) || [];
     const marks = el('span', 'tr-marks');
     list.forEach(a => marks.append(mark(idx(a.product), a.product, a.status)));
@@ -392,8 +392,7 @@ function filterBar(parts, repaint) {
 
 function paintPrograms() {
   const lib = pLib; pMount.textContent = '';
-  pMount.append(pageHead(null, `${lib.templates.length} programs over ${lib.products.length} products. `
-    + 'A program is a sequence of products against one pest or disease; start one from a zone\'s report (Apply…).'));
+  pMount.append(pageHead(null, `${lib.templates.length} programs over ${lib.products.length} products.`));
   const targets = [...new Map(lib.templates.map(t => [t.target, t.target_label])).entries()];
   const tSel = selectBox([['', 'Every pest and disease'], ...targets], pf.target);
   const mSel = selectBox([['', 'Any method'], ['biological', 'Biological'], ['chemical', 'Chemical'], ['integrated', 'Integrated']], pf.method);
@@ -479,13 +478,12 @@ function paintProducts() {
   volBtn.onclick = () => openSprayVolumes(cFarm);
   const head = [volBtn, logBtn];
   if (lib.may_label) {
-    const add = el('button', 'btn btn-sm btn-primary', 'New product');
+    const add = el('button', 'btn btn-sm btn-primary', 'Add a product');
     add.onclick = () => openNewProduct(cFarm, lib.products, p => openOne(p), p => openOne(p));
     head.unshift(add);
   }
   cMount.append(pageHead(null, `${lib.products.length} crop-protection products of ${new Set(lib.products.map(p => p.supplier)).size} suppliers`
-    + `${own ? `, ${own} of them our own` : ''}; ${checked} validated against the label by a person. Each is also a stock item on Office › Stock. `
-    + 'Open one to add its label photos, have the AI read them and add stock.', ...head));
+    + `${own ? `, ${own} of them our own` : ''}; ${checked} validated against the label.`, ...head));
 
   // the store first (owner 29 Oct 2026: "add a filter on top (on stock)"), then validated or not
   const stSel = selectBox([['', 'In the store or not'], ['in', 'In the store'], ['out', 'Not in the store'], ['soon', 'Expires within 90 days'],

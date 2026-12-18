@@ -1,5 +1,5 @@
 // the weekly harvest and planting rows under the board
-import { el } from '../ui.js';
+import { el, fmtNum } from '../ui.js';
 import { DAY, dn, nice, ds, S } from './state.js';
 
 // ── the weeks: kg forecast and harvested, plants to sow or receive (0.7.114, 0.7.118) ──
@@ -69,7 +69,7 @@ export function kgRow(label, weeks, sysId, from, px, total) {
   const l = el('div', 'tl-label');
   const sumF = cells.reduce((a, [, c]) => a + c.fc + c.fcP, 0), sumR = cells.reduce((a, [, c]) => a + c.real, 0);
   l.append(el('b', null, label), el('span', 'hint', ` ${fmtN(sumF)} · ${fmtN(sumR)}`));
-  l.title = `${label}: ${Math.round(sumF).toLocaleString()} kg forecast, ${Math.round(sumR).toLocaleString()} kg harvested in the window`;
+  l.title = `${label}: ${fmtNum(Math.round(sumF))} kg forecast, ${fmtNum(Math.round(sumR))} kg harvested in the window`;
   const t = el('div', 'tl-track');
   const H = total ? 26 : 20;
   cells.forEach(([m, c]) => {
@@ -81,8 +81,8 @@ export function kgRow(label, weeks, sysId, from, px, total) {
     bar(c.real, 'real', half + 2);
     if (width >= 34 && (c.fc + c.fcP || c.real)) col.append(el('span', 'tl-wk-n', `${fmtN(c.fc + c.fcP)}${c.real ? ' | ' + fmtN(c.real) : ''}`));
     col.title = `Week of ${nice(ds(m))}` + (sysId ? '' : ' · all zones') +
-      `\nforecast ${Math.round(c.fc + c.fcP).toLocaleString()} kg` + (c.fcP ? ` (${Math.round(c.fcP).toLocaleString()} only proposed)` : '') +
-      `\nharvested ${Math.round(c.real).toLocaleString()} kg` +
+      `\nforecast ${fmtNum(Math.round(c.fc + c.fcP))} kg` + (c.fcP ? ` (${fmtNum(Math.round(c.fcP))} only proposed)` : '') +
+      `\nharvested ${fmtNum(Math.round(c.real))} kg` +
       [...c.crops.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `\n  ${k}: ${Math.round(v)} kg`).join('');
     t.append(col);
   });
@@ -102,7 +102,7 @@ export function plantsRow(label, weeks, sysId, from, px, total) {
   const all = cells.reduce((a, [, c]) => a + sum(c), 0), ord = cells.reduce((a, [, c]) => a + c.ord + c.ordP, 0);
   l.append(el('b', null, label), el('span', 'hint', ` ${fmtN(all)}` + (ord ? ` · ${fmtN(ord)} ordered` : '')));
   l.title = `${label}: plants to transplant a week — from our nursery (green) or ordered from a nursery (blue); ` +
-    `lighter = only proposed. In the window: ${all.toLocaleString()} plants, ${ord.toLocaleString()} of them ordered.`;
+    `lighter = only proposed. In the window: ${fmtNum(all)} plants, ${fmtNum(ord)} of them ordered.`;
   const t = el('div', 'tl-track');
   const H = total ? 22 : 18;
   cells.forEach(([m, c]) => {
@@ -118,12 +118,12 @@ export function plantsRow(label, weeks, sysId, from, px, total) {
     });
     const n = sum(c);
     if (n && width >= 26) col.append(el('span', 'tl-wk-n', fmtN(n)));
-    col.title = `Week of ${nice(ds(m))}` + (sysId ? '' : ' · all zones') + `: ${n.toLocaleString()} plants to transplant` +
-      (c.tp ? `\nfrom our nursery: ${c.tp.toLocaleString()}` : '') + (c.tpP ? `\nfrom our nursery, proposed: ${c.tpP.toLocaleString()}` : '') +
-      (c.ord ? `\nordered from a nursery: ${c.ord.toLocaleString()}` : '') + (c.ordP ? `\nto order, proposed: ${c.ordP.toLocaleString()}` : '') +
-      [...c.tpCrops.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `\n  ${k}: ${v.toLocaleString()}`).join('') +
-      (!sysId && (c.sow + c.sowP) ? `\nto sow in our nursery this week: ${(c.sow + c.sowP).toLocaleString()}` : '') +
-      (!sysId && c.ext ? `\nseedlings arriving this week: ${c.ext.toLocaleString()}` : '');
+    col.title = `Week of ${nice(ds(m))}` + (sysId ? '' : ' · all zones') + `: ${fmtNum(n)} plants to transplant` +
+      (c.tp ? `\nfrom our nursery: ${fmtNum(c.tp)}` : '') + (c.tpP ? `\nfrom our nursery, proposed: ${fmtNum(c.tpP)}` : '') +
+      (c.ord ? `\nordered from a nursery: ${fmtNum(c.ord)}` : '') + (c.ordP ? `\nto order, proposed: ${fmtNum(c.ordP)}` : '') +
+      [...c.tpCrops.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => `\n  ${k}: ${fmtNum(v)}`).join('') +
+      (!sysId && (c.sow + c.sowP) ? `\nto sow in our nursery this week: ${fmtNum(c.sow + c.sowP)}` : '') +
+      (!sysId && c.ext ? `\nseedlings arriving this week: ${fmtNum(c.ext)}` : '');
     t.append(col);
   });
   r.append(l, t);

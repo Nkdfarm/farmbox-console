@@ -12,13 +12,13 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast } from './api.js';
 import { loading, el, table, pageHead, card, drawer, field, input, toast, busy,
-         num, shortDate, selectBox, confirmDrawer, isFranchisor, curSign, once, emptyState } from './ui.js';
+         num, shortDate, selectBox, confirmDrawer, isFranchisor, curSign, once, emptyState, ymd, addDays, parseYmd, farmToday } from './ui.js';
 import { expiryPill } from './product.js';
+import { exportPurchases } from './export.js';
 
 // a supplier's address in a mailto: link: encoded, so a '?' or '&' in it cannot add a header, but '@' and ',' kept
 const mailAddr = a => encodeURIComponent(String(a).trim()).replace(/%40/g, '@').replace(/%2C/gi, ',');
 let farm = null, data = null, seed = null, mount = null, chosen = new Set(), tab = 'requests', laterOpen = false;
-let stockOnly = false;
 // a phone number for wa.me: digits only, 00 = international, a ten-digit 0… number is South African
 // ("0027 82…" used to become "2702782…")
 const waNumber = ph => {
@@ -26,19 +26,15 @@ const waNumber = ph => {
   if (n.startsWith('00')) n = n.slice(2);
   else if (n.length === 10 && n.startsWith('0')) n = '27' + n.slice(1);
   return n;
-};                            // Office › Stock shows the stock alone, no Buy chips
+};
 
 const R = () => curSign({ currency: data?.currency || farm?.currency });   // "R", as on Orders and Customers
 
-export async function renderPurchasing(container, currentFarm) {
-  farm = currentFarm; mount = container; chosen = new Set(); stockOnly = false;
-  if (tab === 'stock') tab = 'requests';          // Buy opens on what to order; Stock has its own tab (0.7.152)
-  await load();
-}
-// Office › Stock: the same page, the stock only
-export async function renderStock(container, currentFarm) {
-  farm = currentFarm; mount = container; chosen = new Set(); stockOnly = true;
-  tab = 'stock';
+// Office › Buy & stock (17 Dec 2026, design review A1: Office › Stock, its own tab since 0.7.152, is the Stock chip again).
+// It opens on what to order; #/office/buy/stock (and the old #/office/stock) on the stock.
+export async function renderPurchasing(container, currentFarm, ctx) {
+  farm = currentFarm; mount = container; chosen = new Set();
+  tab = ctx?.arg === 'stock' ? 'stock' : 'requests';
   await load();
 }
 
@@ -66,22 +62,25 @@ function paint() {
   const latePo = drafts.filter(r => r.po_id && r.late).length;
   const below = data.stock.filter(s => s.below).length;
 
+  // Export CSV (D7, 18 Dec 2026): the order lines of the last 30 days (the page holds the open orders and those of 30 days)
+  const csvButton = () => {
+    const b = el('button', 'btn btn-sm btn-ghost', 'Export CSV');
+    b.onclick = async () => {
+      const to = farmToday(), from = ymd(addDays(parseYmd(to), -30));
+      busy(b, true);
+      try { await exportPurchases(farm, from, to); } catch (e) { toast(e.message, 'error'); } finally { busy(b, false); }
+    };
+    return b;
+  };
   const compute = el('button', 'btn btn-primary', 'Work out what to buy');
   compute.title = 'From the validated crop plan, the bill of materials, stock and open orders.';
   compute.onclick = () => recompute(compute);
 
-  if (stockOnly) {
-    mount.append(pageHead(null, `${data.stock.length} item${data.stock.length === 1 ? '' : 's'} in stock` +
-      `${below ? `, ${below} below the reorder point` : ''}. What to buy is under Buy.`));
-    mount.append(stockCard(may));
-    return;
-  }
-
-  mount.append(pageHead(null,        // the tab already says Buy / Stock (0.7.162)
+  mount.append(pageHead(null,        // the tab already says Buy & stock (0.7.162)
     `${toOrder.length} to order${late ? `, ${late} already late` : ''}` +
     `${ordered.length ? `, ${ordered.length} on the way` : ''}` +
     `${below ? `, ${below} item${below === 1 ? '' : 's'} below the reorder point` : ''}.`,
-    may ? compute : null));
+    csvButton(), may ? compute : null));
 
   if (late) {
     mount.append(el('div', 'note warn',
@@ -96,16 +95,22 @@ function paint() {
 
   const openPos = (data.orders || []).filter(o => ['draft', 'approved', 'sent'].includes(o.status));
   const tabs = el('div', 'chips');
-  tabs.style.marginBottom = 'var(--space-4)';
+  tabs.classList.add('swo-mb-4');
   const seedOpen = (seed?.orders || []).filter(o => o.status !== 'done');
   const seedNow = seedOpen.filter(o => o.day <= seed.today).length;
   [['requests', `To order · ${drafts.filter(r => !r.po_id).length}`],
    ['seedlings', `Seedlings · ${seedOpen.length}${seedNow ? ` (${seedNow} today)` : ''}`],
    ['orders', `Purchase orders · ${openPos.length}`],
    ['ordered', `On the way · ${ordered.length}`],
+   ['stock', `Stock · ${data.stock.length}${below ? ` (${below} low)` : ''}`],
    ['suppliers', `Suppliers · ${data.suppliers.length}`]].forEach(([k, label]) => {
     const c = el('button', 'chip' + (tab === k ? ' on' : ''), label);
-    c.onclick = () => { tab = k; paint(); };
+    c.onclick = () => {
+      tab = k; paint();
+      // the address says the stock, so a reload (or the page drawn again after a change) stays on it
+      const want = k === 'stock' ? '#/office/buy/stock' : '#/office/buy';
+      if (location.hash.startsWith('#/office/buy') && location.hash !== want) history.replaceState(null, '', want);
+    };
     tabs.append(c);
   });
   mount.append(tabs);
@@ -184,7 +189,7 @@ function orderedCard(rows, may) {
 function stockCard(may) {
   const c = card('Stock on hand');
   if (may) {
-    const add = el('button', 'btn btn-sm', 'New item');
+    const add = el('button', 'btn btn-sm', 'Add an item');
     add.onclick = () => editItem(null);
     c._head.append(add);
   }
@@ -555,7 +560,7 @@ const ITEM_CATS = [['seed', 'Seed'], ['medium', 'Growing medium'], ['nutrient', 
 function catLabel(c) { return (ITEM_CATS.find(x => x[0] === c) || [c, String(c || '').replace(/_/g, ' ')])[1]; }   // never the raw code
 function editItem(r) {
   const own = !r || r.scope === 'farm';
-  const d = drawer(r ? r.item : 'New item', own ? 'An item of this FarmBox' : 'A standard item: this FarmBox sets its own reorder point and quantity');
+  const d = drawer(r ? r.item : 'Add an item', own ? 'An item of this unit' : 'A standard item: this unit sets its own reorder point and quantity');
   const name = input({ value: r?.item || '' }), code = input({ value: r?.code || '', placeholder: 'optional' });
   const cat = selectBox(ITEM_CATS, r?.category || 'consumable');
   const unit = input({ value: r?.unit || 'unit' }), pack = input({ type: 'number', step: 'any', min: 0, value: r?.pack_size ?? 1 });

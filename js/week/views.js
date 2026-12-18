@@ -104,7 +104,7 @@ function listView(tasks) {
   days.forEach(date => {
     const list = tasks.filter(t => t.date === date).sort(byTime);
     const card = el('div', 'card');
-    card.style.marginBottom = 'var(--space-3)';
+    card.classList.add('swo-mb-3');
     const head = el('div', 'row');
     head.style.padding = 'var(--space-3) var(--space-4)';
     head.style.borderBottom = '1px solid var(--border)';

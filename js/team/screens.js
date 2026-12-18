@@ -3,7 +3,7 @@
 // PIN on it to enter data. Who manages the team adds one (admin-user "kiosk": the login and its access), opens one a
 // PIN lockout closed (kiosk_clear_lock), and switches one off (admin-user "kiosk_off": access off, login shut).
 import { rpc, fn } from '../api.js';
-import { el, field, input, toast, drawer, confirmDrawer, suggestPassword, busy, farmDay } from '../ui.js';
+import { el, field, input, toast, drawer, confirmDrawer, suggestPassword, busy, farmDay, loading, emptyState } from '../ui.js';
 
 const say = e => String(e?.message || e).replace(/^\d+ /, '');
 
@@ -17,12 +17,12 @@ export function screensCard(farm) {
   add.onclick = () => addScreen(farm, refresh);
   head.append(text, add);
   const body = el('div', 'team-screens-body');
-  body.append(el('div', 'hint', 'Reading…'));
+  body.append(loading('Reading…'));
   c.append(head, body);
 
   const paint = list => {
     body.textContent = '';
-    if (!list.length) { body.append(el('div', 'hint', 'No entrance screen yet.')); return; }
+    if (!list.length) { body.append(emptyState('No entrance screen yet.')); return; }
     for (const s of list) {
       const row = el('div', 'team-screens-row' + (s.active ? '' : ' is-off'));
       const who = el('div', 'team-screens-who');

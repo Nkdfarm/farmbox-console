@@ -1,5 +1,5 @@
 // the timeline's shared state, constants and day arithmetic
-import { pref } from '../ui.js';
+import { pref, fmtDate } from '../ui.js';
 
 export const SPANS = [['35', '5 weeks'], ['91', '3 months'], ['182', '6 months'], ['365', 'Year']];
 export const SPAN_KEY = 'fbc_tl_span';
@@ -9,7 +9,7 @@ export const DAY = 864e5;
 // dates as day numbers, in UTC so a date never slips a day with the time zone
 export const dn = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / DAY; };
 export const ds = n => new Date(n * DAY).toISOString().slice(0, 10);
-export const nice = s => s ? new Date(dn(s) * DAY).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—';
+export const nice = s => s ? fmtDate(String(s).slice(0, 10)) : '—';
 // the page's shared state: one object, so every part reads and writes the same values
 export const S = {
   // shell (0.7.120): the planner's top bar from crops.js — this view fills its left part and its ⓘ text

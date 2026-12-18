@@ -42,11 +42,11 @@ export function treeOf(data) {
 
 // a new program: its name, then FarmNet makes it (switched off) and it opens in full
 export async function newProgram(ctx, c, recipes, existing, redraw) {
-  const d = drawer('New irrigation program', `${c.name} · FarmNet makes it switched off; you set it next`);
+  const d = drawer('Add an irrigation program', `${c.name} · FarmNet makes it switched off; you set it next`);
   const name = el('input', 'input'); name.maxLength = 40; name.placeholder = 'e.g. Lettuce bay 3';
   const w = el('div', 'field'); w.append(el('label', null, 'Name'), name);
   d.body.append(w, el('div', 'hint', 'It is made with FarmNet\'s own defaults and stays off until you give it valves and times and switch it on.'));
-  const go = tagCmd(el('button', 'btn btn-primary', 'Make it'), 'program_add');
+  const go = tagCmd(el('button', 'btn btn-primary', 'Add it'), 'program_add');
   go.onclick = async () => {
     const n = name.value.trim();
     if (!n) { toast('Give it a name', 'bad'); name.focus(); return; }
@@ -57,7 +57,7 @@ export async function newProgram(ctx, c, recipes, existing, redraw) {
     catch (e) {
       // FarmNet may have made it all the same (the answer lost, or the naming refused): no second one from here
       d.body.append(el('div', 'note bad', `${e.message}. FarmNet may have made the program all the same: look for it on the page (or on FarmNet) and check it is switched off before making another.`));
-      busy(go, false, 'Make it'); go.disabled = true; redraw(); return;
+      busy(go, false, 'Add it'); go.disabled = true; redraw(); return;
     }
     d.close();
     toast(`"${n}" made on FarmNet, switched off`, 'ok');

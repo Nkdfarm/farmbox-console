@@ -3,6 +3,7 @@ import { rpc } from './zapi.js';
 import { newCase } from '../cases.js';
 import { el, pageHead, emptyState } from '../ui.js';
 import { unfiledButton } from '../unfiled.js';
+import { openGallery } from '../gallery.js';   // the farm gallery opens from here since 17 Dec 2026 (A12; was Office › Gallery)
 import { dayRow } from './day.js';
 import { feedButton, opinionsButton } from './feed.js';
 import { caseStrip, cropBar } from './found.js';
@@ -33,10 +34,12 @@ export function paint() {
   const removedBtn = el('button', 'btn', 'Removed photos…');
   removedBtn.title = 'The photos taken off the reports in the last 30 days; a manager can put one back';
   removedBtn.onclick = openRemoved;
+  const galleryBtn = el('button', 'btn', 'Gallery…');
+  galleryBtn.title = 'The farm gallery: the photos sent from the phones (Naked Brain › Gallery), for every unit of the site';
+  galleryBtn.onclick = () => openGallery(S.farm);
   S.mount.append(pageHead(null,
-    'The whole greenhouse first, then each scouting day by zone. ' +
-    'A dot marks the worst thing inside: red severe or over the limit, orange open or on watch, green improving or resolved.',
-    scaleBtn, setupBtn, ...(S.tmap?.may_edit ? [sizeBtn] : []), removedBtn, unfiledButton(S.farm, reload), feedButton(), opinionsButton(), openBtn));
+    'The whole greenhouse first, then each scouting day by zone.',
+    scaleBtn, setupBtn, ...(S.tmap?.may_edit ? [sizeBtn] : []), removedBtn, galleryBtn, unfiledButton(S.farm, reload), feedButton(), opinionsButton(), openBtn));
 
   if (S.zoneFilter && !cur()) S.zoneFilter = null;   // a zone gone, or Zone 4 now reported as 4.1 and 4.2
   S.mount.append(zoneBar());

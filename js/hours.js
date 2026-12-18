@@ -9,21 +9,27 @@
 // dashboard reads it).
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc } from './api.js';
-import { loading, el, pageHead, drawer, field, selectBox, toast, busy, avatar, confirmDrawer, pref, farmLocal, farmInstant, farmToday, farmDate, parseYmd, curSign, ymd, hours, emptyState } from './ui.js';
+import { exportHours } from './export.js';
+import { periodPicker, periodRange, periodValue } from './period.js';
+import { loading, el, pageHead, drawer, field, selectBox, toast, busy, avatar, confirmDrawer, pref, farmLocal, farmInstant, farmToday, farmDate, parseYmd, curSign, ymd, hours, emptyState, fmtDate, money } from './ui.js';
 
 // the farm's clock, like the In and Out fields of the window: on a laptop set to another zone the list said one hour
 // and the window another (review 13 Oct 2026)
 const clock = s => farmLocal(s).slice(11);
-const nice = s => s ? `${parseYmd(farmLocal(s)).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clock(s)}` : '—';
-const dayShort = s => new Date(String(s).slice(0, 10) + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' });
+const nice = s => s ? `${fmtDate(farmLocal(s).slice(0, 10), { weekday: 'short' })}, ${clock(s)}` : '—';
+const dayShort = s => fmtDate(s, { weekday: 'short', month: undefined, year: false });
 const localInput = s => farmLocal(s);           // shown and typed on the farm's clock, whatever the laptop's
 
-export function hoursRange(which = pref.get('fbc_hours_period') || 'week') {
-  const t = farmDate(); const monday = new Date(t.getFullYear(), t.getMonth(), t.getDate() - ((t.getDay() + 6) % 7));
-  if (which === 'last') { const m = new Date(monday); m.setDate(m.getDate() - 7); const s = new Date(m); s.setDate(s.getDate() + 6); return { p_from: ymd(m), p_to: ymd(s) }; }
-  if (which === 'month') return { p_from: ymd(new Date(t.getFullYear(), t.getMonth(), 1)), p_to: ymd(new Date(t.getFullYear(), t.getMonth() + 1, 0)) };
-  const s = new Date(monday); s.setDate(s.getDate() + 6);
-  return { p_from: ymd(monday), p_to: ymd(s) };
+const PERIOD_KEY = 'fbc_hours_period';
+const OPTIONS = [['week', 'This week'], ['last', 'Last week'], ['4weeks', '4 weeks'], ['month', 'This month'], ['season', 'Season'], ['custom', 'Custom']];
+const VALID = OPTIONS.map(o => o[0]);
+const LEGACY = {};     // "This month" stays on Hours: the pay month (verifier 18 Dec 2026)
+const currentPeriod = () => periodValue(PERIOD_KEY, VALID, LEGACY, 'week');
+
+// `which` kept as the first argument: a period value
+export function hoursRange(which = currentPeriod()) {
+  const r = periodRange(which, { key: PERIOD_KEY });
+  return { p_from: r.from, p_to: r.to };
 }
 
 let farm = null, mount = null, data = null, open = new Set();
@@ -43,17 +49,17 @@ async function load(fresh = false) {
 
 function paint() {
   mount.textContent = '';
-  const cur = pref.get('fbc_hours_period') || 'week';
-  const seg = el('div', 'seg');
-  [['week', 'This week'], ['last', 'Last week'], ['month', 'This month']].forEach(([v, label]) => {
-    const b = el('button', 'seg-btn', label); b.setAttribute('aria-pressed', String(v === cur));
-    b.onclick = () => { pref.set('fbc_hours_period', v); load(); };
-    seg.append(b);
-  });
+  const seg = periodPicker({ key: PERIOD_KEY, value: currentPeriod(), onPick: () => load(), options: OPTIONS });
   const add = data.may_edit ? el('button', 'btn btn-sm', 'Add hours') : null;
   if (add) add.onclick = () => editEntry(null);
-  mount.append(pageHead(null, 'Hours worked (the phone\'s task timers) against the hours planned per person. ' +
-    'The Admin and the Farm manager correct them and set the cost.', add, seg));
+  // Export CSV (D7, 18 Dec 2026): the time entries of the period on screen
+  const csv = el('button', 'btn btn-sm btn-ghost', 'Export CSV');
+  csv.onclick = async () => {
+    busy(csv, true);
+    try { const r = hoursRange(); await exportHours(farm, r.p_from, r.p_to); }
+    catch (e) { toast(e.message, 'error'); } finally { busy(csv, false); }
+  };
+  mount.append(pageHead(null, 'Hours worked against the hours planned, per person.', add, csv, seg));
   const R = curSign({ currency: data.currency || farm.currency });   // "R", as on Orders and Customers
 
   const ppl = data.people || [];
@@ -61,7 +67,7 @@ function paint() {
   const tiles = el('div', 'tiles hr-tiles');
   const tile = (v, l, s) => { const x = el('div', 'tile'); const b = el('div', 'tile-body'); b.append(el('div', 'tile-value', v), el('div', 'tile-label', l)); if (s) b.append(el('div', 'tile-sub', s)); x.append(b); return x; };
   tiles.append(tile(hours(tot('clocked')), 'Worked'), tile(hours(tot('planned')), 'Tasks planned'), tile(hours(tot('done')), 'Tasks done', `${tot('tasks_done')} of ${tot('tasks')} tasks`),
-               tile(tot('cost') ? `${R} ${Math.round(tot('cost')).toLocaleString()}` : '—', 'Cost of the hours worked'));
+               tile(tot('cost') ? money(tot('cost'), { currency: data.currency || farm.currency }) : '—', 'Cost of the hours worked'));
   mount.append(tiles);
 
   const card = el('div', 'card');
@@ -85,7 +91,7 @@ function paint() {
       rate.append(b);
     } else rate.textContent = p.hourly_cost != null ? `${R} ${Number(p.hourly_cost)}` : '—';
     tr.append(who, el('td', 'num', hours(p.clocked)), el('td', 'num', hours(p.planned)), el('td', 'num', hours(p.done)), rt,
-              el('td', 'num', `${p.tasks_done}/${p.tasks}`), rate, el('td', 'num', Number(p.cost) ? `${R} ${Math.round(p.cost).toLocaleString()}` : '—'));
+              el('td', 'num', `${p.tasks_done}/${p.tasks}`), rate, el('td', 'num', Number(p.cost) ? money(p.cost, { currency: data.currency || farm.currency }) : '—'));
     tr.onclick = () => { open.has(p.worker_id) ? open.delete(p.worker_id) : open.add(p.worker_id); paint(); };
     tb.append(tr);
     if (open.has(p.worker_id)) {
@@ -150,7 +156,8 @@ function editEntry(e) {
     const rm = el('button', 'btn btn-danger', 'Remove');
     rm.onclick = async () => {
       if (!await confirmDrawer('Remove these hours?', `${e.name}, ${nice(e.clock_in)}.`, 'Remove', true)) return;
-      try { await rpc('remove_time_entry', { p_id: e.id }); d.close(); load(true); } catch (x) { toast(x.message, 'bad'); }
+      busy(rm, true, 'Removing…');
+      try { await rpc('remove_time_entry', { p_id: e.id }); d.close(); load(true); } catch (x) { busy(rm, false, 'Remove'); toast(x.message, 'bad'); }
     };
     d.footer.append(rm);
   }

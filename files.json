@@ -1,5 +1,5 @@
 {
-  "version": "0.40.01",
+  "version": "0.40.02",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,7 +8,7 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "36998c0fbc638ab3e9495ef4ab5514e41c9fd718" },
+    { "path": "index.html", "git": "0fbf4146570c05549dd0085552865e745ca39e47" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
@@ -20,7 +20,7 @@
     { "path": "js/assistant-settings.js", "git": "f638175ab259852a608e8cb2092a8e0736cdc339" },
     { "path": "js/assistant-shape.js", "git": "a6c0d097ffa794ee69fdf6b93720f876244fda0d" },
     { "path": "js/assistant-voice.js", "git": "c027ec05a778a4c15346ae774df86decb22224e5" },
-    { "path": "js/assistant.js", "git": "3ef358b47b1370c906bb533bcee1134c71675eec" },
+    { "path": "js/assistant.js", "git": "24da4bb1ee48b8e75c110723ff60939b16b7978d" },
     { "path": "js/baskets.js", "git": "0ba67e83f039dcb4d067bdf5a884cf84ee7b71b3" },
     { "path": "js/camerapage.js", "git": "bb0491e76c909fd234aab9bc9ff14f805d35623e" },
     { "path": "js/cameras.js", "git": "b63ac88d37f6d2b995ea61808cd3450b5f812cf0" },
@@ -48,7 +48,7 @@
     { "path": "js/farmnet/sensors.js", "git": "fa0e81a5708ea913d999d29fb6563e625ad14533" },
     { "path": "js/farmnet/shell.js", "git": "10d61215717c5eb31dd703c4d5a0d120ee8ee223" },
     { "path": "js/farmnet/suncycle.js", "git": "7a7c093d3d65a02a685fe66efd4cff0eb83b559a" },
-    { "path": "js/farmnet/valves.js", "git": "31a3b61ec4a327d860fd3b87f44bc0f45db0c7ca" },
+    { "path": "js/farmnet/valves.js", "git": "a343ca4f07ffa2feace729fd96e6971dae81af0a" },
     { "path": "js/farmnet/windows-plan.js", "git": "d71d3f438a660478fe4435ce7e41ff2ceb7ad796" },
     { "path": "js/farmnet3d.js", "git": "e5f98b4e6b01e8fa8aa37028199d2daec4712e91" },
     { "path": "js/farmview/camstrip.js", "git": "15f3be06d13e558a0c31780384c2c3cca9c482cf" },
@@ -81,7 +81,7 @@
     { "path": "js/network.js", "git": "8b9a0eb2990ffcad5a9064984ae769e912940bd2" },
     { "path": "js/notify.js", "git": "7e1edc2265d73e0654ec07e0207a4eed45cd8e6e" },
     { "path": "js/op-actions.js", "git": "cf7475d2290cbc419874329660bdf404a0113f4f" },
-    { "path": "js/op-glyphs.js", "git": "712d48e3c645db8d5210ba79a41613d8882eaa3c" },
+    { "path": "js/op-glyphs.js", "git": "91def2a75436e9ab43ab57a66d1cd5c46386139e" },
     { "path": "js/op-history.js", "git": "62d714075c5a4de80cb07872ae2e1775b760d221" },
     { "path": "js/op-strip.js", "git": "6c2d8031cbb242a054b365c3ea085be5e002b65c" },
     { "path": "js/operations.js", "git": "75ce672a4d3b64ccc02eec5c23700b96ca1c361f" },
@@ -105,7 +105,7 @@
     { "path": "js/product/review.js", "git": "ae27229dae16fc51284018d8e6a2574b93755a86" },
     { "path": "js/product/stock.js", "git": "49cca9875dd55fa3d620898d3a67582a9170f706" },
     { "path": "js/purchasing.js", "git": "96b0c5188005d984e9e225b8ca678906bea41bf5" },
-    { "path": "js/registry-catalogue.js", "git": "a08a97c7771b4df3be18707c303d46b14698491f" },
+    { "path": "js/registry-catalogue.js", "git": "320986f1dcda610574de8efd8a8c8f51cbd8f310" },
     { "path": "js/registry.js", "git": "920a675b36ea7e1aae40fe7a5da90736462371f5" },
     { "path": "js/report-capture.js", "git": "43fd0b2fa5154ecd3c9930e9f910e54a957391fa" },
     { "path": "js/report-rules.js", "git": "d65a6a88179dcb84a0fc5b6f5dcac0187d6356db" },
@@ -161,7 +161,7 @@
     { "path": "js/ui.js", "git": "ae7faf880eef1feb129abd7f85babaf9721523cf" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "3918b84f71f8bdf297a2eb5bc13f007e41ae0c67" },
+    { "path": "js/update.js", "git": "6ae861474a2ca7eca703e284a7a6ad62c0746f2e" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -184,8 +184,8 @@
     { "path": "manifest.json", "git": "fb4a965e077b7e3c91f8e49e880047a9ec35b89f" },
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
-    { "path": "styles.css", "git": "1a70b34e3fc5b3554b5e00f50cbfb0284abfa8de" },
-    { "path": "sw.js", "git": "250767449ac11e2b709c8f3961681edc38183fb4" },
-    { "path": "version.json", "git": "d8a958dea10c29c05405d4f10a128938be4c37ec" }
+    { "path": "styles.css", "git": "2737517bdd25a03b6c0c4756688eae3fd6f3da26" },
+    { "path": "sw.js", "git": "187ea6441ce76339af64aaffae395c25fe6d4536" },
+    { "path": "version.json", "git": "9cd76d37b7ca95dba4477ae3ece61d14eecf16af" }
   ]
 }

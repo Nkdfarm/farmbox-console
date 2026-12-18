@@ -3914,10 +3914,6 @@ a.tls-more { display: inline-flex; align-items: center; text-decoration: none; }
 .tk-filter-row .tk-filter { max-width: none; width: 100%; }
 .tl-plan-item { justify-content: flex-start; text-align: left; }
 .chips-sep { align-self: center; }
-/* bigger targets for the delete cross and Water now (min 32 px; the cross stays round) */
-.ir-label > .ir-x { width: 32px; height: 32px; font-size: var(--text-sm); top: 2px; right: 2px; }
-.ir-ctl .ir-go-now { min-width: 32px; min-height: 32px; }
-.ir-ctl .switch { min-height: 32px; }
 
 /* ── 18 Dec 2026 improvements: feat ── */
 /* New features D3 jump, D4 shortcuts, D6 print, D8 notify — to be merged into console/styles.css by the lead. */

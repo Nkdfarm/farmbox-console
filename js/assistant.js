@@ -45,6 +45,8 @@ const ALLOWED = new Set(['plan_position', 'plan_succession', 'steady_apply', 'mo
   'cancel_crop_plan', 'set_batch_nursery', 'split_zone', 'clear_zone', 'save_order', 'plan_order_line', 'save_procedure',
   'save_crop', 'record_market_price', 'raise_issue', 'save_asset', 'save_maintenance_rule', 'save_farm_holiday', 'apply_batch_adjustment', 'fork_crop',
   'save_valve_zones',
+  // a crop's EC and pH range: a card since 18 Dec 2026 (owner), never a build step (20261218130000)
+  'save_crop_range',
   // phase F (0291, owner 22 Nov 2026): cards only, never steps of a build
   // (skip_task, make_purchase_orders, set_farm_market and save_crop_extras stay with a person: review of 22 Nov 2026)
   'add_hand_task', 'delete_hand_task', 'assign_task', 'assign_tasks', 'unassign_tasks', 'move_task', 'set_task_slot',

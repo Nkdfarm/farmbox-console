@@ -58,6 +58,7 @@ export const COMMAND_GLYPH = {
   fert_program_start: ['tank', 'start', R], fert_pause: ['tank', 'pause', R], fert_resume: ['tank', 'start', R], fert_stop: ['tank', 'stop', R],
   climate_set: ['climate', 'changed', S],
   save_valve_zones: ['valve', 'changed', S],
+  save_crop_range: ['settings', 'changed', S],
   plan_position: ['plan', 'new', S], plan_succession: ['plan', 'new', S], steady_apply: ['plan', 'new', S],
   move_batch: ['plan', 'changed', S], resize_batch: ['plan', 'changed', S], change_batch_crop: ['plan', 'changed', S],
   cancel_crop_plan: ['plan', 'deleted', S], set_batch_nursery: ['plan', 'changed', S], split_zone: ['plan', 'changed', S],

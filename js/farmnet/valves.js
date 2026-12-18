@@ -9,7 +9,8 @@
 //                       range in force and where it comes from — the farm's own, the crop library, or a starting value
 //                       from an extension guide (crop_range, 0288). The farm admin and the farm manager set the farm's own
 //                       range (save_crop_range), or put it back to the starting value. The assistant keeps the recipes and
-//                       programs it proposes inside these ranges; it never changes them.
+//                       programs it proposes inside these ranges; since 18 Dec 2026 (owner) it may propose a new range
+//                       as a card of its own (Do it, as the person), never as a build step.
 import { rpc } from '../api.js';
 import { el, drawer, field, pref, toast, busy, loading, fmtNum, emptyState } from '../ui.js';
 import { runCommand, tagCmd } from '../registry.js';

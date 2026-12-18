@@ -627,6 +627,16 @@ const CARDS_F = [
   // water
   { name: 'save_sump_reading', family: 'water', label: 'Type a sump reading', pages: SCOUT, revert: 'A', args: { p: SUMP },
     hint: 'At least one of ec, ph and water_temp. A reading at the same time is replaced.' },
+  // a crop's EC and pH range (0288; a card since 18 Dec 2026, owner): class D, a limit the AI's own recipes are checked against
+  // (revert A, not C: run_command keeps its rows and the Timeline puts them back, as for save_valve_zones)
+  { name: 'save_crop_range', family: 'water', label: 'Set the farm\'s EC and pH range of a crop', pages: IRR, revert: 'A',
+    args: { p_farm: uuid('FarmBox'), p_crop: uuid('Crop'),
+            p_phase: { type: 'string', required: true, enum: ['germination', 'nursery', 'transplant', 'vegetative', 'flowering', 'harvest_window', 'all'], label: 'Stage' },
+            p_ec_min: num('EC lowest (mS/cm)', { min: 0, max: 10 }), p_ec_max: num('EC highest (mS/cm)', { min: 0, max: 10 }),
+            p_ph_min: num('pH lowest', { min: 3, max: 9 }), p_ph_max: num('pH highest', { min: 3, max: 9 }),
+            p_note: { type: 'string', max: 500, label: 'Why (the note)' } },
+    hint: 'Read crop_ranges (and valve_crops) first. Send all seven: a pair not set as null keeps nothing of the farm\'s own for it (the crop library or the starting value applies); both pairs null put the stage back. p_note says why, from the data. Never in the same answer as a recipe or program that needs the new range.',
+    preview: a => `EC ${a?.p_ec_min ?? '–'}–${a?.p_ec_max ?? '–'}, pH ${a?.p_ph_min ?? '–'}–${a?.p_ph_max ?? '–'} (${a?.p_phase || 'all'})` },
   // equipment
   { name: 'generate_maintenance_tasks', family: 'equipment', label: 'Make the maintenance tasks', pages: ['#/maintenance/equipment'], revert: 'C',
     args: { p_farm: uuid('FarmBox'), p_horizon_days: int('Looking ahead', { min: 1, max: 365, unit: 'days' }) },

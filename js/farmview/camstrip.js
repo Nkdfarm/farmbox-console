@@ -1,20 +1,32 @@
 // Farm view › camera strip (8 Dec 2026; modular 9 Dec): one card per fixed camera, filling its modules of the plan. No stream is
-// opened here (seven streams would be too heavy on 5G) and nothing is asked for cameras without a src: a click opens
+// opened here (seven streams would be too heavy on 5G) and no pass is asked: a click opens
 // FarmNet › Cameras on that camera, where the live player (and its pass) is.
+// Live or not comes from the farm's camera rows (0309): a drawn camera whose row a farm box reports live (src) is lit; the
+// cards are drawn "Not connected yet" at once and lit when the rows come.
 import { el } from '../ui.js';
+import { cameraRows } from '../cameras.js';
 
 export function drawCamStrip(slot, fv) {
   const cells = fv.columns(slot, 'cams');   // modular: S2 · S1 · D1 (Bays 1–2) · D2 · D3 · S3 (Bay 7) · S4 (Bay 8)
   const cams = (fv.site.cameras || []).slice().sort((a, b) => a.s - b.s);
+  const cards = [];
   cams.forEach(c => {
     const cell = cells[c.col];
     if (!cell) return;
-    cell.append(card(c, fv));
+    const a = card(c, fv, false);
+    cell.append(a); cards.push([c, a]);
   });
+  if (!fv.farm?.id || !cards.length) return;
+  cameraRows([fv.farm.id]).then(d => {
+    cards.forEach(([c, a]) => {
+      const row = d.cameras.find(r => r.farm_id === fv.farm.id && r.code === c.id && r.src);
+      if (row && a.isConnected) a.replaceWith(card(c, fv, true));
+    });
+  }).catch(() => { /* offline: the cards stay as drawn */ });
 }
 
-function card(c, fv) {
-  const duo = c.kind === 'duo', live = !!c.src;
+function card(c, fv, live) {
+  const duo = c.kind === 'duo';
   const a = el('a', 'fvc-card' + (duo ? ' is-duo' : '') + (live ? ' is-live' : ''));
   a.href = '#/farmnet/cameras/' + c.id;
   a.dataset.go = '1';

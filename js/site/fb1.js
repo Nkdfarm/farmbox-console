@@ -59,15 +59,16 @@ export const SITE = {
     { id: 'mixer', kind: 'mixer', name: 'Fismart-S', s: -6.88, d: 16.9, w: 1.6, h: 2.6 },
   ],
   // the cameras (Vision/docs/camera-install, rev B 8 Dec 2026). aim = degrees off the d axis (+ towards Bay 8);
-  // hfov of a Duo 3 is its two lenses together. src = the go2rtc stream at cam.nkd.farm, null until it is connected
+  // hfov of a Duo 3 is its two lenses together. The drawing only: whether a camera plays, and its stream, are its device
+  // row of the same code (0309, Farm setup › Devices › Cameras)
   cameras: [
-    { id: 'S2', ref: 'CAM-E', kind: 'single', model: 'RLC-810A', s: -19.3, d: 0.4, h: 3.0, aim: 35, hfov: 87, range: 18, col: 'tech1', where: 'FB Tech 1, front corner', sees: 'FarmNet container, office', src: null },
-    { id: 'S1', ref: 'CAM-F', kind: 'single', model: 'RLC-810A', s: -0.9, d: 0.4, h: 3.0, aim: -22, hfov: 87, range: 18, col: 'tech2', where: 'FB Tech 2, front corner by Bay 1', sees: 'irrigation tanks, office', src: null },
-    { id: 'D1', ref: 'CAM-A', kind: 'duo', model: 'Duo 3 PoE', s: 9.6, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays12', where: 'front post, Bay 1 | Bay 2', sees: 'Bays 1 and 2 (E&B, NFT)', src: null },
-    { id: 'D2', ref: 'CAM-B', kind: 'duo', model: 'Duo 3 PoE', s: 28.8, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays34', where: 'front post, Bay 3 | Bay 4', sees: 'Bays 3 and 4 (NFT)', src: null },
-    { id: 'D3', ref: 'CAM-C', kind: 'duo', model: 'Duo 3 PoE', s: 48.0, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays56', where: 'front post, Bay 5 | Bay 6', sees: 'Bays 5 and 6 (vines)', src: null },
-    { id: 'S3', ref: 'CAM-G', kind: 'single', model: 'RLC-810A', s: 67.2, d: 0, h: 2.0, aim: -45, hfov: 87, range: 22, col: 'bay7', where: 'front post, Bay 7 | Bay 8', sees: 'Bay 7 (vines)', src: null },
-    { id: 'S4', ref: 'CAM-H', kind: 'single', model: 'RLC-810A', s: 67.2, d: 0, h: 2.0, aim: 45, hfov: 87, range: 22, col: 'bay8', where: 'front post, Bay 7 | Bay 8', sees: 'Bay 8 (strawberries)', src: null },
+    { id: 'S2', ref: 'CAM-E', kind: 'single', model: 'RLC-810A', s: -19.3, d: 0.4, h: 3.0, aim: 35, hfov: 87, range: 18, col: 'tech1', where: 'FB Tech 1, front corner', sees: 'FarmNet container, office' },
+    { id: 'S1', ref: 'CAM-F', kind: 'single', model: 'RLC-810A', s: -0.9, d: 0.4, h: 3.0, aim: -22, hfov: 87, range: 18, col: 'tech2', where: 'FB Tech 2, front corner by Bay 1', sees: 'irrigation tanks, office' },
+    { id: 'D1', ref: 'CAM-A', kind: 'duo', model: 'Duo 3 PoE', s: 9.6, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays12', where: 'front post, Bay 1 | Bay 2', sees: 'Bays 1 and 2 (E&B, NFT)' },
+    { id: 'D2', ref: 'CAM-B', kind: 'duo', model: 'Duo 3 PoE', s: 28.8, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays34', where: 'front post, Bay 3 | Bay 4', sees: 'Bays 3 and 4 (NFT)' },
+    { id: 'D3', ref: 'CAM-C', kind: 'duo', model: 'Duo 3 PoE', s: 48.0, d: 0, h: 2.5, aim: 0, hfov: 180, range: 26, col: 'bays56', where: 'front post, Bay 5 | Bay 6', sees: 'Bays 5 and 6 (vines)' },
+    { id: 'S3', ref: 'CAM-G', kind: 'single', model: 'RLC-810A', s: 67.2, d: 0, h: 2.0, aim: -45, hfov: 87, range: 22, col: 'bay7', where: 'front post, Bay 7 | Bay 8', sees: 'Bay 7 (vines)' },
+    { id: 'S4', ref: 'CAM-H', kind: 'single', model: 'RLC-810A', s: 67.2, d: 0, h: 2.0, aim: 45, hfov: 87, range: 22, col: 'bay8', where: 'front post, Bay 7 | Bay 8', sees: 'Bay 8 (strawberries)' },
   ],
   // the columns every strip under the plan is cut into, so each block sits under its part of the house
   cols: [

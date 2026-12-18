@@ -191,7 +191,11 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
     cyc.onchange = () => { const n = Math.round(Number(cyc.value)); const o = W.offForCycles(plan, sun, k, n); if (o !== null) x.off = o; redraw(); };
     const r1 = el('div', 'sc-pair'); r1.append(el('span', 'hint', 'Off'), off, el('span', 'hint', 'min'));
     const r2 = el('div', 'sc-pair'); r2.append(el('span', 'hint', 'or'), cyc, el('span', 'hint', 'cycles a day'));
-    box.append(r1, r2, nl);
+    // the shots of this period, as FarmNet will chain them (owner, 18 Dec 2026: the afternoon's 2 cycles were 12:36 and
+    // 18:09–18:19, not what the plan meant; the times make it plain)
+    const at = (sim?.starts || []).filter(s => s.k === k).map(s => W.clock(s.at));
+    const times = at.length ? el('div', 'hint sc-times', at.length > 6 ? `${at.slice(0, 3).join(' · ')} … ${at[at.length - 1]}` : at.join(' · ')) : null;
+    box.append(r1, r2, ...(times ? [times] : []), nl);
     return box;
   }
 

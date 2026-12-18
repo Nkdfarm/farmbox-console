@@ -3646,6 +3646,16 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-lens { flex: 1; display: grid; place-items: center; color: var(--text-faint); background: var(--track-soft); font-size: var(--text-sm); }
 .fvc-card.is-live .fvc-lens { color: var(--accent); }
 
+.fvc-pill.is-bad, .fvcp-state.is-bad, .fvcp-thumb-state.is-bad { background: var(--warning-bg); color: var(--warning); }
+/* Devices › Cameras: what the farm box found, not assigned yet (0309) */
+.fvcp-found { margin-bottom: var(--space-3); }
+.fvcp-found-list { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.fvcp-found-card { display: flex; flex-direction: column; gap: 6px; width: 220px; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.fvcp-found-pic { aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-sm); background: var(--closed-bg); }
+.fvcp-found-pic img { width: 100%; height: 100%; object-fit: cover; }
+.fvcp-found-facts { display: flex; flex-direction: column; gap: 2px; font-size: var(--text-sm); }
+.fvcp-found-card .btn { align-self: flex-start; }
+.fvcp-found-big { width: 100%; border-radius: var(--radius-md); margin-bottom: var(--space-3); }
 .fvcp-strip { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: var(--space-2); margin-bottom: var(--space-3); }
 .fvcp-thumb { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; width: 128px; padding: 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); cursor: pointer; font: inherit; text-align: left; }
 .fvcp-thumb.is-current { border-color: var(--accent); background: var(--accent-soft); }

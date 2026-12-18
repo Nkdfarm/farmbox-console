@@ -417,7 +417,7 @@ function paintCounting(mount, farm, d, back) {
 
 // ── Devices & API ────────────────────────────────────────────────────────────
 const KIND_LABEL = { controller: 'Controller', sensor: 'Sensor', gateway: 'Gateway', camera: 'Camera', robot: 'Robot' };
-const VENDORS = [['farmnet', 'FarmNet'], ['ridder', 'Ridder HortiMaX'], ['priva', 'Priva'], ['edge', 'Camera edge computer'], ['generic', 'Other']];
+const VENDORS = [['farmnet', 'FarmNet'], ['ridder', 'Ridder HortiMaX'], ['priva', 'Priva'], ['reolink', 'Reolink'], ['edge', 'Camera edge computer'], ['generic', 'Other']];
 const STATE = { online: ['online', 'ok'], quiet: ['quiet', 'warn'], never: ['not connected yet', ''], off: ['switched off', ''] };
 // the farm box (offline Naked Heart on the FarmNet PC, 0306–0307): not a kind the form offers — made by a setup code
 const KIND_NAME = { ...KIND_LABEL, box: 'Farm box' };
@@ -446,7 +446,8 @@ function paintDevices(mount, farm, d) {
     const tb = el('tbody');
     devs.forEach(v => {
       const tr = el('tr');
-      const name = el('td'); name.append(el('b', null, v.name), el('div', 'hint', [VENDORS.find(x => x[0] === v.vendor)?.[1] || v.vendor, v.code].filter(Boolean).join(' · ')));
+      const name = el('td'); name.append(el('b', null, v.name), el('div', 'hint', [VENDORS.find(x => x[0] === v.vendor)?.[1] || v.vendor, v.code,
+        v.kind === 'camera' && v.config?.stream ? `stream ${v.config.stream}` : ''].filter(Boolean).join(' · ')));
       const st = STATE[v.state] || [v.state, ''];
       const state = el('td'); state.append(el('span', 'pill ' + st[1], st[0]));
       if (v.kind === 'box') {
@@ -542,13 +543,21 @@ function editDevice(mount, farm, d, v) {
   const area = selectBox([['', '—'], ...(d.areas || []).map(a => [a.id, a.name])], v?.area_id || '');
   const ext = el('input', 'input'); ext.value = v?.external_id || ''; ext.placeholder = 'the id FarmNet gives it';
   const notes = el('textarea', 'input'); notes.value = v?.notes || '';
+  // a camera (0309): its code is its place on the plan, the platform names its stream; model and MAC in its config
+  const model = el('input', 'input'); model.value = v?.config?.model || ''; model.placeholder = 'Duo 3 PoE'; model.maxLength = 60;
+  const mac = el('input', 'input'); mac.value = v?.config?.mac || ''; mac.placeholder = 'ec:71:db:12:34:56';
+  const camF = el('div');
+  camF.append(field('Model', model), field('MAC address', mac, 'how the farm box knows it; only one the box has found (Cameras › Assign fills it)'),
+    el('p', 'hint', v?.config?.stream ? `Stream ${v.config.stream} (named by the platform, kept).` : 'The platform names its stream from the farm and the code. Code: its place on the plan (D1, S2).'));
+  const camSync = () => { camF.hidden = kind.value !== 'camera'; };
+  kind.addEventListener('change', camSync); camSync();
   // Save used to send "on" every time, so editing the name of a device that was switched off switched it on again
   // and its key worked again (review 13 Oct 2026). The tick says which, and is the way to switch one back on.
   const on = el('input'); on.type = 'checkbox'; on.checked = v ? v.active !== false : true;
   const onL = el('label', 'row'); onL.append(on, el('span', null, 'Switched on'));
   dr.body.append(field('Kind', kind), field('Make', vendor), field('Name', name), field('Code', code, 'short, unique on this farm'),
                  field('Zone', zone), field('Bay', sys, 'for a camera looking at one bay'), field('Area', area, 'for a camera counting people in an area'),
-                 field('External id', ext), field('Notes', notes));
+                 camF, field('External id', ext), field('Notes', notes));
   if (v) dr.body.append(field('State', onL, 'Switched off: its key is refused and nothing it sends is kept.'));
   const cancel = el('button', 'btn', 'Cancel'); cancel.onclick = dr.close;
   if (v) {
@@ -564,8 +573,10 @@ function editDevice(mount, farm, d, v) {
   go.onclick = async () => {
     busy(go, true, 'Saving…');
     try {
+      const config = kind.value === 'camera' ? { ...(v?.config || {}), model: model.value.trim(), mac: mac.value.trim() } : undefined;
       await rpc('save_device', { p_farm: farm.id, p: { id: v?.id || null, kind: kind.value, vendor: vendor.value, name: name.value, code: code.value,
-        zone_id: zone.value || null, system_id: sys.value || null, area_id: area.value || null, external_id: ext.value, notes: notes.value, active: v ? on.checked : true } });
+        zone_id: zone.value || null, system_id: sys.value || null, area_id: area.value || null, external_id: ext.value, notes: notes.value, active: v ? on.checked : true,
+        ...(config ? { config } : {}) } });
       dr.close(); renderDevices(mount, farm);
     } catch (e) { busy(go, false, 'Save'); toast(e.message, 'bad'); }
   };

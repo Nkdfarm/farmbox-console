@@ -16,15 +16,49 @@
 // hands it to the gate in front of the camera (cam-gate.js, beside the setup), which keeps it as a cookie for the
 // player. Nothing of the pass is kept here. When either step fails the player is asked for all the same: the gate
 // then says what is wrong in the tile itself.
+//
+// Cameras are rows (migration 0309, 18 Dec 2026; docs/plan-farm-box-cameras-2026-12-18.md step 2): a fixed camera is a
+// `device` of kind camera — its code is its place on the site plan (D1, L1), config.stream its go2rtc name. The list
+// that was here (duo3, fb1-d1) is gone: cameraRows() reads farm_cameras for the farms on screen, and the site files keep
+// only the drawing (position, aim, field of view), matched by code. A camera added or assigned in Farm setup › Devices
+// › Cameras plays with no release.
 import { el } from './ui.js';
-import { fn } from './api.js';
+import { fn, rpc, cachedRpc, BOX } from './api.js';
 
 const CAM = 'https://cam.nkd.farm';
-// unit: the FarmBox the camera looks at (its code, the pill on the overview); only that unit's overview shows it
-export const CAMERAS = [{ src: 'duo3', name: 'Duo 3', unit: 'FL' }];   // FarmLab (owner, 5 Oct 2026)
 
 export const player = c => `${CAM}/stream.html?src=${encodeURIComponent(c.src)}&mode=mse,hls`;
-const playing = () => document.querySelector('.cam-tile iframe');
+
+// The cameras of some farms (their ids): { may_assign: { farmId: bool }, cameras: [...], found: [...] }; each camera
+// also as `src` (its stream), the name the player and the pages use. One answer a minute per set of farms; asked again
+// after an assignment (forgetCameras). On the farm box there is no live camera (offline plan step 4): nothing is asked.
+const rows = new Map();   // key → { at, q }
+const keyOf = ids => [...new Set(ids.filter(Boolean))].sort().join(',');
+// src: the stream, only while a farm box reports it live (`playable`): the box is the one relay since the Ridder PC's was
+// taken off (18 Dec 2026), and a stream nobody serves would be a black player
+// — checked again here, so that a kept copy of hours ago never starts a player (verifier, 18 Dec 2026)
+const fresh15 = c => c.playable && c.seen?.state === 'live' && Date.now() - Date.parse(c.seen.checked_at) < 15 * 60000;
+const shape = d => ({ ...d, cameras: (d?.cameras || []).map(c => ({ ...c, src: fresh15(c) ? c.stream || null : null })), found: d?.found || [] });
+export function cameraRows(farmIds, { fresh = false } = {}) {
+  const key = keyOf(farmIds || []);
+  if (!key || BOX) return Promise.resolve(shape({}));
+  const hit = rows.get(key);
+  if (!fresh && hit && Date.now() - hit.at < 60000) return hit.q;
+  const q = rpc('farm_cameras', { p_farms: key.split(',') }).then(shape)
+    .catch(async e => { rows.delete(key); const kept = await cachedRpc('farm_cameras', { p_farms: key.split(',') }); if (kept) return shape(kept); throw e; });
+  rows.set(key, { at: Date.now(), q });
+  return q;
+}
+// the copy kept from last time, if any, for a page that draws at once
+export async function keptCameraRows(farmIds) {
+  const key = keyOf(farmIds || []);
+  if (!key || BOX) return null;
+  const kept = await cachedRpc('farm_cameras', { p_farms: key.split(',') });
+  return kept ? shape(kept) : null;
+}
+export function forgetCameras() { rows.clear(); }
+// a tile that plays, or has claimed the stream while its pass is on its way (tiles now come together, from the rows)
+const playing = () => document.querySelector('.cam-tile iframe, .cam-tile[data-claimed]');
 
 // One pass a visit, asked again when half its life is gone; several tiles share the one request.
 // holder: which person's pass it is — a pass asked for before a sign-out does not count for the next person
@@ -44,17 +78,25 @@ export function door() {
 }
 // the session ended (app.js endSession, review 16 Nov 2026): the next person asks for a pass of their own. The gate's
 // cookie on cam.nkd.farm stays until it expires; this tab no longer counts on it.
-export function forgetPass() { passUntil = 0; asking = null; holder++; }
+export function forgetPass() { passUntil = 0; asking = null; holder++; forgetCameras(); }
 
+// the unit's cameras that have a stream, as tiles; drawn when the rows come (a holder that takes no room of its own)
 export function cameraTiles(farm) {
-  return CAMERAS.filter(c => c.unit === farm?.code).map(tile);
+  if (!farm?.id || BOX) return [];
+  const holder = el('div', 'cam-tiles');
+  holder.style.display = 'contents';
+  cameraRows([farm.id]).then(d => {
+    if (!holder.isConnected && !holder.parentNode) return;
+    holder.replaceChildren(...d.cameras.filter(c => c.src && c.farm_id === farm.id).map(tile));
+  }).catch(() => { /* offline or refused: no camera tile, as when the farm has none */ });
+  return [holder];
 }
 
 function tile(c) {
   const t = el('div', 'tile cam-tile');
   const screen = el('div', 'cam-screen');
   const bar = el('div', 'cam-bar');
-  bar.append(el('span', 'cam-name', `${c.name} · live`));
+  bar.append(el('span', 'cam-name', `${c.name || c.code} · live`));
   const watch = el('button', 'cam-btn', 'Watch');
   watch.type = 'button';
   const tab = el('a', 'cam-btn', '⤢');
@@ -71,7 +113,7 @@ function tile(c) {
     // hidden, left or started again while the pass was on its way
     if (mine !== turn || screen.firstChild || !t.isConnected || document.hidden) return;
     const f = el('iframe');
-    f.src = player(c); f.title = `${c.name} live`; f.allow = 'autoplay; fullscreen';
+    f.src = player(c); f.title = `${c.name || c.code} live`; f.allow = 'autoplay; fullscreen';
     screen.append(f); watch.hidden = true;
   };
   const stop = () => { turn++; screen.textContent = ''; watch.hidden = false; };
@@ -85,7 +127,7 @@ function tile(c) {
   // once in the page: play, unless another camera tile already does (both units on screen)
   requestAnimationFrame(() => {
     if (!t.isConnected || playing()) return;
-    wanted = true;
+    wanted = true; t.dataset.claimed = '1';
     if (!document.hidden) start();
   });
   return t;

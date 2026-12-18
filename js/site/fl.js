@@ -35,10 +35,10 @@ export const SITE = {
     { kind: 'annex', name: 'Annex', s0: 4 * SPAN, s1: 4 * SPAN + 2.78, d0: 7.87, d1: LONG },
   ],
   equipment: [],
-  // the Duo 3 that plays on the dashboard (cameras.js, stream duo3)
+  // the Duo 3 that plays on the dashboard: drawn here, its stream (duo3) in its device row, code L1 (0309)
   cameras: [
     { id: 'L1', ref: 'FarmLab Duo 3', kind: 'duo', model: 'Duo 3 PoE', s: 2 * SPAN, d: 0, h: 2.5, aim: 0, hfov: 180, range: 22, col: 'z14',
-      where: 'FarmLab, corridor post, Zone 2 | Zone 3 (place assumed)', sees: 'the four zones from the corridor', src: 'duo3' },
+      where: 'FarmLab, corridor post, Zone 2 | Zone 3 (place assumed)', sees: 'the four zones from the corridor' },
   ],
   cols: [1, 2, 3, 4].map(n => ({ key: 'z' + n, name: 'Zone ' + n, s0: (n - 1) * SPAN, s1: n * SPAN })),
   sets: {

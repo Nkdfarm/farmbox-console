@@ -298,24 +298,32 @@ export function simulate(plan, sun, opts = {}) {
   const per = [0, 0, 0]; kept.forEach(x => per[x.k]++);
   return { starts: kept, perPeriod: per, on, from: last };
 }
-// cycles ⇄ off time in a period: n cycles in today's length of the period (FarmNet holds the off time only, so the count
-// moves a little as the days lengthen or shorten)
+// cycles ⇄ off time in a period: n cycles in today's length of the period. FarmNet holds the off time only, counted from
+// each shot's end, while the periods move with the sun every day (owner, 18 Dec 2026: "find a solution to be coherent
+// with FarmNet logic"): the off time is the middle of the run of off times that give exactly n cycles today with no shot
+// cut by a period with no irrigation — the one that keeps n cycles for the most days, as the period grows or shrinks.
+// (Until 18 Dec the longest such off time: EBB New's 2 afternoon cycles 323 min, 12:36 and 18:09–18:19, one minute from
+// losing the second shot as soon as sunset came earlier; the shortest, 180 min, gains a third, cut, as soon as it comes
+// later. The middle, 251 min: 12:00 and 16:21.)
 export function offForCycles(plan, sun, k, n) {
   const d = dayOf(plan, sun);
   if (!d || !Number.isInteger(n) || n < 1 || plan.periods[k]?.off === null) return null;
-  // the longest off time that still gives n cycles today (the count falls as the off time grows): a search, so the
-  // number typed is the number the day shows (verifier, 21 Nov 2026)
-  const count = off => { const p = structuredClone(plan); p.periods[k].off = off; return simulate(p, sun)?.perPeriod[k] ?? 0; };
-  if (count(1) < n) return 1;
-  let lo = 1, hi = OFF_MAX_MIN - 1;   // (1000 min is "no irrigation")
-  while (lo < hi) { const mid = Math.ceil((lo + hi) / 2); if (count(mid) >= n) lo = mid; else hi = mid - 1; }
-  // the period's last shot ends before a period with no irrigation starts (owner, 17 Dec 2026: 2 afternoon cycles gave
-  // EBB New 328 min and an 18:19 shot of 10 min, P3 from 18:20): the longest off time with n cycles and no shot cut, if any
-  const cut = off => { const p = structuredClone(plan); p.periods[k].off = off; return cutShots(p, sun).some(x => x.k === k); };
-  // (exactly n first: below the old answer the count can jump past n)
-  for (let off = lo; off >= 1; off--) if (count(off) === n && !cut(off)) return off;
-  for (let off = lo; off >= 1; off--) if (count(off) >= n && !cut(off)) return off;
-  return lo;
+  const withOff = off => { const p = structuredClone(plan); p.periods[k].off = off; return p; };
+  const MAX = OFF_MAX_MIN - 1;   // (1000 min is "no irrigation")
+  const counts = [];
+  for (let off = 1; off <= MAX; off++) counts[off] = simulate(withOff(off), sun)?.perPeriod[k] ?? 0;
+  const cut = off => cutShots(withOff(off), sun).some(x => x.k === k);
+  // the longest run of off times with exactly n cycles and no shot cut; its middle (a search, so the number typed is the
+  // number the day shows: verifier, 21 Nov 2026)
+  let best = null, run = null;
+  for (let off = 1; off <= MAX + 1; off++) {
+    if (off <= MAX && counts[off] === n && !cut(off)) { if (run) run.b = off; else run = { a: off, b: off }; }
+    else if (run) { if (!best || run.b - run.a > best.b - best.a) best = run; run = null; }
+  }
+  if (best) return Math.floor((best.a + best.b) / 2);
+  // none: where whole minutes cannot give exactly n, the longest off time with more (the nearest above), else 1
+  for (let off = MAX; off >= 1; off--) if (counts[off] >= n) return off;
+  return 1;
 }
 
 // the median of the measured volume of a program's runs (irrigation_records type 0, VLM m³), in litres; 0 = no flow reading

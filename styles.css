@@ -3914,11 +3914,6 @@ a.tls-more { display: inline-flex; align-items: center; text-decoration: none; }
 .tk-filter-row .tk-filter { max-width: none; width: 100%; }
 .tl-plan-item { justify-content: flex-start; text-align: left; }
 .chips-sep { align-self: center; }
-.ir-now { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5, 24px); align-items: center; margin: var(--space-2) 0 var(--space-3); padding: var(--space-2) var(--space-3);
-  background: var(--surface-offset); border-radius: var(--radius-md); }
-.ir-now-item { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-.ir-fold { margin: var(--space-3) 0; }
-.ir-fold > summary { cursor: pointer; }
 /* bigger targets for the delete cross and Water now (min 32 px; the cross stays round) */
 .ir-label > .ir-x { width: 32px; height: 32px; font-size: var(--text-sm); top: 2px; right: 2px; }
 .ir-ctl .ir-go-now { min-width: 32px; min-height: 32px; }

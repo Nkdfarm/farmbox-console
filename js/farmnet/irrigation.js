@@ -118,10 +118,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       // ── the card of the centre ──
       const k = card(`${c.name} — irrigation`, ...(ctx.may ? centreButtons(ctx, c) : []));
       if (c.status.e) k.append(bad(c.status.e));
-      else {
-        // what is running now and the next start first (B8, 18 Dec 2026); the water's way folded below the clock
-        k.append(nowStrip(s, programs.v || [], params, suns, running));
-      }
+      else k.append(waterPath(farm, s, colourOf, go));
 
       const th = el('div', 'fc-head fc-subhead');
       th.append(el('h4', 'fc-sub', 'Today'), el('div', 'spacer'),
@@ -183,21 +180,19 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         foldOff(box, 'fbc_fn_irr_off');
         k.append(box);
       }
-      if (!c.status.e) k.append(fold('fbc_fn_irr_water', 'The water’s way', waterPath(farm, s, colourOf, go)));
 
-      const rb = el('details', 'ir-fold');   // recipes, folded (B8)
-      rb.open = pref.get('fbc_fn_irr_recipes') === '1';
-      rb.ontoggle = () => pref.set('fbc_fn_irr_recipes', rb.open ? '1' : '0');
-      const rh = el('summary', 'fc-head fc-subhead');
+      // the layout of before 18 Dec 2026 (owner, 18 Dec 2026): the water's way on top, the recipes open; the B8 strip
+      // "Running now / Next start" reused the class of the clock's now line (.ir-now) and broke the clock
+      const rb = k;
+      const rh = el('div', 'fc-head fc-subhead');
       rh.append(el('h4', 'fc-sub', `Recipes · ${recipes.length}`), el('div', 'spacer'),
         el('span', 'hint', ctx.may ? 'Press a recipe to see it in full and change it.' : 'Press a recipe to see it in full.'));
       if (ctx.may && !formulas.e) {
         const nb = tagCmd(el('button', 'btn btn-sm', '＋ Add a recipe'), 'formula_add'); nb.type = 'button';
-        nb.onclick = e => { e.stopPropagation(); e.preventDefault(); newRecipe(ctx, c, recipes, ctx.redraw); };
+        nb.onclick = () => newRecipe(ctx, c, recipes, ctx.redraw);
         rh.append(nb);
       }
-      rb.append(rh);
-      k.append(rb);
+      k.append(rh);
       if (formulas.e) rb.append(bad(formulas.e));
       else {
         // two groups: in use (an irrigation program, a mixing program, a mixer now) and the library
@@ -298,32 +293,6 @@ const mins = s => { const n = num(s); return n === null ? '' : n >= 60 ? `${Math
 const FULL_DEFAULT = 300;
 const fullKey = (farm, t) => `fbc_fn_full_${farm.id}_${t.id}`;
 const fullOf = (farm, t) => { const n = num(pref.get(fullKey(farm, t))); return n && n > 0 ? n : FULL_DEFAULT; };
-
-// a folded block with its open state remembered on this computer
-function fold(key, title, ...kids) {
-  const d = el('details', 'ir-fold');
-  d.append(el('summary', 'fc-head fc-subhead', title));
-  d.append(...kids);
-  d.open = pref.get(key) === '1';
-  d.ontoggle = () => pref.set(key, d.open ? '1' : '0');
-  return d;
-}
-
-// "what is running now, and the next start", read from what is already on the page
-function nowStrip(s, programs, params, suns, running) {
-  const box = el('div', 'ir-now');
-  const runs = (s.valve?.runList || []).filter(x => Number(x?.VID) !== -1);
-  const now = el('div', 'ir-now-item');
-  now.append(el('span', 'hint', 'Running now'));
-  if (runs.length) now.append(...runs.map(x => el('span', 'pill ok', `${String(x.PN ?? '').trim() || 'a program'}${x.VN ? ' → ' + x.VN : ''}`)));
-  else now.append(el('b', null, 'nothing'));
-  const nx = programs.map((p, j) => ({ p, on: programOn(params[j]?.v || null, suns?.[j]) }))
-    .filter(x => x.on && x.p.NX && x.p.NX !== '----').sort((a, b) => String(a.p.NX).localeCompare(String(b.p.NX)))[0];
-  const next = el('div', 'ir-now-item');
-  next.append(el('span', 'hint', 'Next start'), nx ? el('b', null, `${nx.p.NM} · ${short(nx.p.NX)}`) : el('b', null, 'none planned'));
-  box.append(now, next);
-  return box;
-}
 
 function waterPath(farm, s, colourOf, redraw) {
   const tanks = s.tankList || [];

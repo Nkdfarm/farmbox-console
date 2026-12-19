@@ -2,12 +2,13 @@
 // to edit recipes for farm managers and admin, clear recipes with visual as well"). For each fertigation centre:
 //   Water      the water's way through the centre, left to right: the source tanks (drawn to their level), the
 //              disinfection, the mixer (EC and pH against their targets), the day tank, the irrigation valve
-//   Today      each program on a 24-hour clock: its planned starts (or its cycling window), what already ran, now;
+//   Programs   the day on show, today unless another is chosen at the right of the line (irrigation-day.js, 19 Dec 2026):
+//              each program on a 24-hour clock: its planned starts (or its cycling window), what already ran, now;
 //              a press on a program's row opens it in full (programs.js), where the Admin and Farm manager change
 //              its on/off, start times or cycling windows, valve run times and recipe (the time pressed is offered
 //              for a new start)
 //              the day tank carries what fills it: its recipe and on/off, changed in the window it opens or by a recipe
-//              card dropped on it (mixing.js, 19 Dec 2026); a mixing program whose tank is not drawn keeps a line under Today
+//              card dropped on it (mixing.js, 19 Dec 2026); a mixing program whose tank is not drawn keeps a line under Programs
 //   Recipes    one card each, EC and pH on a scale, its channels; a press opens it in full (recipes.js), where
 //              the Admin and Farm manager change its EC, pH and channel ratios
 //              In use (by an irrigation program, a mixing program, or in a mixer now) and Library; a recipe card
@@ -31,6 +32,8 @@ import { mixingRows, tankOf, fillTank, dropBar, clearBar } from './mixing.js';
 import { valvesSection, rangesSection } from './valves.js';
 import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
+import { dayClock, dayName, dayNav, hoursRow, pct, readDay } from './irrigation-day.js';
+import { isCycle, refused, tod, valveIdsOf } from './irrigation-records.js';
 import { DAY_SPANS, ask, bad, card, centres, colour, commandLog, link, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -42,8 +45,10 @@ const WORDS = { '每天执行': 'Daily', '定时': 'Timer', '循环': 'Cycle', '
   'AI灌溉': 'AI', '排队等待': 'Queued', '等待重试': 'Waiting to retry', '运行中': 'Running', '等待运行': 'Waiting', 'Execute Daily': 'Daily', None: '—' };
 const say = s => { const t = String(s ?? '').trim(); return WORDS[t] ?? t.replace(/^间隔(\d+)天执行$/, 'Every $1 days').replace(/^Interval (\d+) Days?$/i, 'Every $1 days'); };
 
-export async function renderFnIrrigation(mount, farm, _app, quiet) {
-  const go = () => renderFnIrrigation(mount, farm, null, true);
+// days: the day on show of each centre (a past day, or today) and the past days already read — for as long as the page is
+// open: opened again, it is on today (owner, 19 Dec 2026)
+export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Map()) {
+  const go = () => renderFnIrrigation(mount, farm, null, true, days);
   await page(mount, farm, null, async (ctx, body) => {
     const { at, seg } = spanPicker('fbc_fn_irr_span', DAY_SPANS, go);
     const [cl, log] = await Promise.all([centres(farm), soft(commandLog(farm, 10))]);
@@ -132,8 +137,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       }));
 
       const th = el('div', 'fc-head fc-subhead');
-      th.append(el('h4', 'fc-sub', 'Today'), el('div', 'spacer'),
-        el('span', 'hint', `${ctx.may ? 'Press a program to see it in full and change it.' : 'Press a program to see it in full.'} Drag it up or down to change the order shown.`));
+      // the hint takes what room is left, cut with …, so the day switcher adds no line
+      const hint = el('span', 'hint ir-head-hint');
+      th.append(el('h4', 'fc-sub', 'Programs'), hint);
       if (ctx.may && !programs.e) {
         const nb = tagCmd(el('button', 'btn btn-sm', '＋ Add a program'), 'program_add'); nb.type = 'button';
         nb.onclick = () => newProgram(ctx, c, recipes, programs.v || [], ctx.redraw);
@@ -143,8 +149,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         th.append(ns, nb);
       }
       k.append(th);
-      if (programs.e) k.append(bad(programs.e));
-      else {
+      const todayBox = () => {
         const box = clock(programs.v || [], params, suns, valveRecs, (records.v?.record || []), colourOf, recipeOfProgram, valvesOf,
           (p, at) => (isSunCycle(parOf(p.ID))
             ? openSunCycle(ctx, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
@@ -189,7 +194,52 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         });
         sortable(box, `fbc_fn_irr_order_${farm.id}_${c.id}`);
         foldOff(box, 'fbc_fn_irr_off');
-        k.append(box);
+        return box;
+      };
+      if (programs.e) k.append(bad(programs.e));
+      else {
+        if (!days.has(c.id)) days.set(c.id, { day: null, month: null, read: new Map() });
+        const st = days.get(c.id), slot = el('div', 'ir-slot');
+        const say2 = t => { hint.textContent = t; hint.title = t; };
+        const showDay = async () => {
+          const day = st.day, done = node => { slot.classList.remove('is-reading'); slot.replaceChildren(node); };
+          if (!day) {
+            say2(`${ctx.may ? 'Press a program to see it in full and change it.' : 'Press a program to see it in full.'} Drag it up or down to change the order shown.`);
+            done(todayBox()); return;
+          }
+          const kept = st.read.get(day);
+          if (kept) drawDay(day, kept.data);
+          if (!kept?.whole) {
+            if (!kept) {
+              say2(`Reading ${dayName(day)}…`);
+              // what is on screen stays, dimmed, until the day is read; a page just drawn again has nothing yet, and today's
+              // clock would be the wrong day
+              if (!slot.firstChild) slot.append(el('div', 'hint', `Reading ${dayName(day)}…`));
+              slot.classList.add('is-reading');
+            }
+            let data;
+            await new Promise(ok => setTimeout(ok, 300));        // ‹ pressed several times: only the last day is asked
+            if (st.day !== day) return;
+            try { data = await readDay(farm, c.id, programs.v || [], params.map(x => x.v || null), day); }
+            catch (e) { if (st.day === day && !kept) { say2(''); done(bad(`${dayName(day)} could not be read: ${e.message}`)); } return; }
+            st.read.set(day, { data, whole: !data.missed.length && data.records.every(r => r.ET) });   // a run still open: shown, and asked again
+            if (st.day === day) drawDay(day, data);
+          }
+        };
+        const drawDay = (day, data) => {
+          say2('What ran that day. Press a program to see it as it is set now.');
+          const box = dayClock({ programs: programs.v || [], params, data, day, ons: (programs.v || []).map((_, j) => programOn(params[j]?.v || null, suns[j])),
+            colourFor: id => colourOf(recipeOfProgram(id)),
+            open: p => (isSunCycle(parOf(p.ID))
+              ? openSunCycle(ctx, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
+              : openProgram(ctx, c, p, recipes, undefined, undefined, { records: records.v?.record || [], programs: programs.v || [] })) });
+          sortable(box, `fbc_fn_irr_order_${farm.id}_${c.id}`, true);
+          foldOff(box, 'fbc_fn_irr_idle', 'Did not run');
+          slot.classList.remove('is-reading'); slot.replaceChildren(box);
+        };
+        th.append(dayNav(st, showDay));
+        showDay();
+        k.append(slot);
       }
 
       // a mixing program whose tank is not drawn above, or a list FarmNet did not give: never out of sight (19 Dec 2026)
@@ -463,25 +513,7 @@ function valveView(v, colourOf) {
 }
 
 // ═══ Today on a clock ═══════════════════════════════════════════════════════
-// minutes after midnight of "06:00", "06:00:00", "2026-11-20 06:00:00", or a number of seconds
-export function tod(v) {
-  if (v === null || v === undefined || v === '') return null;
-  if (typeof v === 'number') return v >= 0 && v <= 86400 ? v / 60 : null;
-  const m = String(v).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/);
-  if (m) { const x = Number(m[1]) * 60 + Number(m[2]) + Number(m[3] || 0) / 60; return x <= 1440 ? x : null; }
-  const n = num(v);
-  return n !== null && n >= 0 && n <= 86400 ? n / 60 : null;
-}
 const diyV = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
-
-// a start FarmNet refused, no water (17 Dec 2026: at 00:10:40 it restarted its cycle programs for the day; Pepper new and
-// EBB New, in a P3 with no irrigation, got a run and a valve record ended at once — SC "Disable", RRT 0, 0.00 m³ — drawn
-// as watered dots at 00:11)
-const refused = r => String(r?.SC ?? '').trim() === 'Disable' && !(num(r?.RRT) > 0) && !(Number.parseFloat(r?.VLM) > 0);
-// a program in cycle mode (a sun cycle, a cycling window), and its valves' numbers
-const isCycle = par => !!par && (isSunCycle(par) || Number(par.SMD) === 1);
-const valveIdsOf = par => [...new Set((Array.isArray(par?.SRC) ? par.SRC : []).flatMap(s => (Array.isArray(s?.VAL) ? s.VAL : []).map(v => num(v?.ID)))
-  .filter(n => n !== null && n >= 0))];
 
 // The shots of a program in cycle mode today, from its valves' records → [{ a: minutes, secs, valves }] or null when a
 // valve's records could not be read. A valve record names no program: an opening during another program's timer or manual
@@ -561,13 +593,7 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
 function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfProgram, valvesOf, open, live = null) {
   const today = nowLocal().slice(0, 10), now = tod(nowLocal());
   const box = el('div', 'ir-clock');
-  const pct = m => `${(Math.max(0, Math.min(1440, m)) / 1440) * 100}%`;
-  // the axis
-  const axis = el('div', 'ir-row ir-axis');
-  axis.append(el('div', 'ir-label'));
-  const ax = el('div', 'ir-track');
-  for (let h = 0; h <= 24; h += 3) { const t = el('span', 'ir-hour' + (h === 24 ? ' is-end' : ''), String(h).padStart(2, '0')); t.style.left = pct(h * 60); ax.append(t); }
-  axis.append(ax);
+  const { axis, ax } = hoursRow();
   // the farm's sunrise and sunset today, as FarmNet holds them (a sun-cycle program's DIY carries them), one line each
   // across every row (owner, 16 Dec 2026)
   const farmSun = (suns || []).map(x => (x && !x.e ? sunOf(x.cst, x.en) : null)).find(Boolean) || null;
@@ -789,13 +815,15 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
 // The order of the programs on the clock (owner, 26 Nov 2026: "drag and drop programs just to change the showed order"):
 // for the eye only, kept on this computer per centre — nothing is sent to FarmNet. A program not in the kept order (a new
 // one) comes after the others, in FarmNet's order. Alt + ↑ / ↓ on a row moves it too.
-function sortable(box, key) {
+// fixed: a past day, in the same order but not moved there
+function sortable(box, key, fixed = false) {
   const rows = () => [...box.querySelectorAll('.ir-row[data-pid]')];
-  const end = box.querySelector('.ir-key');
+  const end = box.querySelector('.ir-row.is-gone') || box.querySelector('.ir-key');
   let kept = [];
   try { const v = JSON.parse(pref.get(key) || '[]'); if (Array.isArray(v)) kept = v.map(String); } catch { /* a bad value: FarmNet's order */ }
   const rank = r => { const k = kept.indexOf(r.dataset.pid); return k < 0 ? Infinity : k; };
   rows().map((r, i) => [r, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).forEach(([r]) => box.insertBefore(r, end));
+  if (fixed) return;
   const save = () => pref.set(key, JSON.stringify(rows().map(r => r.dataset.pid)));
   const TYPE = 'text/x-fn-program';
   const unmark = () => rows().forEach(r => r.classList.remove('is-before', 'is-after'));
@@ -839,11 +867,11 @@ function sortable(box, key) {
 // The programs switched off, under the ones on, folded (owner, 17 Dec 2026: "put all program off under the programs on
 // with collapsible window"). Off as the row's switch says (is-off, from clock); each group keeps the order kept above;
 // open or folded as this computer last left it.
-function foldOff(box, key) {
+function foldOff(box, key, title = 'Off') {
   const off = [...box.querySelectorAll(':scope > .ir-row.is-off[data-pid]')];
   if (!off.length) return;
   const d = el('details', 'ir-gfold ir-gfold-off');
-  d.append(el('summary', 'cx-kind-label ir-group', `Off · ${off.length}`));
+  d.append(el('summary', 'cx-kind-label ir-group', `${title} · ${off.length}`));
   const rows = el('div', 'ir-gfold-rows'); rows.append(...off);
   d.append(rows);
   d.open = pref.get(key) === '1';

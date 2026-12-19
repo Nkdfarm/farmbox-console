@@ -164,6 +164,9 @@ export const askNow = (farm, action, args = {}) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
   return fnRead({ farm: farm.id, action, args }).then(r => { keepPut(k, r?.data); return r?.data; });
 };
+// a past day's records (Irrigation's day switcher, 19 Dec 2026): not kept on this computer, a month of them would push out
+// the copies the pages open on
+export const askPast = (farm, action, args = {}) => fnRead({ farm: farm.id, action, args }).then(r => r?.data);
 // For a board that is not a page() (Farm view, 12 Dec 2026). replay(run): run() reads only what is kept, nothing is asked of
 // FarmNet → { v, at: the oldest answer it used } or null when something it asks was never kept. takeFellBack(): the age of the
 // oldest kept answer the reads since the last call fell back on because FarmNet did not answer (null: all came from FarmNet).

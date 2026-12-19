@@ -1695,6 +1695,20 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-gauge-now { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--surface);
   border: 3px solid var(--accent); }
 .ir-gauge-ends { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-faint); }
+/* the day on show, at the right end of the programs' line (irrigation-day.js, 19 Dec 2026): no line of its own */
+.ir-head-hint { flex: 1 1 0; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ir-daynav .pd-ghp-date { min-width: 116px; justify-content: center; }
+.ir-daynav .pd-ghp-date.is-past { border-color: var(--accent); background: var(--accent-soft, var(--surface-2)); }
+.ir-daynav .pd-ghp-cal { left: auto; right: 0; }
+/* on a phone: beside the title, the two buttons under them */
+@media (max-width: 700px) {
+  .fc-subhead:has(> .ir-daynav) > .ir-head-hint { display: none; }
+  .fc-subhead > .ir-daynav { order: 1; margin-left: auto; }
+  .fc-subhead:has(> .ir-daynav) > .btn { order: 2; }
+}
+.ir-slot.is-reading { opacity: .45; pointer-events: none; }
+.ir-row.is-gone { cursor: default; }
+.ir-clock.is-day .ir-label .hint { padding-right: 4px; }   /* no switch in the corner on a past day */
 /* the clock */
 /* compact rows (owner, 16 Dec 2026): each program a block, its band as tall as the block, the two almost touching */
 .ir-clock { display: grid; gap: 3px; overflow-x: auto; padding-bottom: 4px; }

@@ -1,0 +1,104 @@
+// FarmNet's irrigation records, read: what one past day's records say each program watered (owner, 19 Dec 2026: the day
+// switcher on FarmNet › Irrigation). No page and no network here, so scripts/check-irrigation-day.mjs can test it.
+import { isSunCycle, num } from './windows-plan.js';
+
+// minutes after midnight of "06:00", "06:00:00", "2026-11-20 06:00:00", or a number of seconds
+export function tod(v) {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return v >= 0 && v <= 86400 ? v / 60 : null;
+  const m = String(v).match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/);
+  if (m) { const x = Number(m[1]) * 60 + Number(m[2]) + Number(m[3] || 0) / 60; return x <= 1440 ? x : null; }
+  const n = num(v);
+  return n !== null && n >= 0 && n <= 86400 ? n / 60 : null;
+}
+// a start FarmNet refused, no water (17 Dec 2026: at 00:10:40 it restarted its cycle programs for the day; Pepper new and
+// EBB New, in a P3 with no irrigation, got a run and a valve record ended at once — SC "Disable", RRT 0, 0.00 m³ — drawn
+// as watered dots at 00:11)
+export const refused = r => String(r?.SC ?? '').trim() === 'Disable' && !(num(r?.RRT) > 0) && !(Number.parseFloat(r?.VLM) > 0);
+// a program in cycle mode (a sun cycle, a cycling window), and its valves' numbers
+export const isCycle = par => !!par && (isSunCycle(par) || Number(par.SMD) === 1);
+export const valveIdsOf = par => [...new Set((Array.isArray(par?.SRC) ? par.SRC : []).flatMap(s => (Array.isArray(s?.VAL) ? s.VAL : []).map(v => num(v?.ID)))
+  .filter(n => n !== null && n >= 0))];
+
+const nameOf = r => String(r?.NM ?? '').trim();
+export const cycleRecord = r => ['Cycle', '循环'].includes(String(r?.MD ?? '').trim());
+const manualRecord = r => ['Manual', '手动'].includes(String(r?.MD ?? '').trim());
+const dated = v => /^\d{4}-\d{2}-\d{2} /.test(String(v ?? ''));
+
+// FarmNet lists a run under the day it STARTED: a night run of 19:30–06:10 is not among the next morning's records (seen
+// 19 Dec 2026), so a day is asked with the days before it. A sun cycle's run may last longer than a day ("NFT new": 17 Dec
+// 14:10 – 18 Dec 23:59).
+export const DAYS_BEFORE = 7;
+
+// the minutes of `day` a run covers, [from, to], or null when it does not touch it (no end: to the end of the day)
+export function spanOn(r, day) {
+  if (!dated(r?.ST)) return null;
+  const s = r.ST.slice(0, 10), e = dated(r.ET) ? r.ET.slice(0, 10) : null;
+  if (s > day || (e && e < day)) return null;
+  const a = s === day ? tod(r.ST) : 0, b = e === day ? tod(r.ET) : 1440;
+  return a === null || b === null ? null : [a, Math.max(a, b)];
+}
+
+// the valves whose openings a past day needs: those of every program that is in cycle mode now or ran in it that day (such
+// a run's record spans the time the program was on, not its shots)
+export function valvesToRead(programs, params, records, day) {
+  const ran = new Set(records.filter(r => cycleRecord(r) && spanOn(r, day)).map(nameOf));
+  return [...new Set(programs.flatMap((p, i) => (isCycle(params[i]) || ran.has(nameOf(p)) ? valveIdsOf(params[i]) : [])))];
+}
+
+// What each program watered on a past day → [{ id (null: no program has this name now), name, manual, bars, runs, secs, volume }].
+// bars: { a, secs, kind: 'run' (a timer or manual run, by its record) | 'shot' (a cycle program's, by its valve's record) |
+// 'on' (a cycle run none of whose shots FarmNet lists: only its start is known; not counted), b, vol, valves }.
+// programs: FarmNet's list now; params: each one in full or null; valveRecs: { valve: its records (type 1) of that day }.
+// A valve record names no program. An opening inside a run is that run's: first a program that has this valve now, a timer
+// or manual run before a cycle's; then a run whose name no program has now (deleted or renamed since: shown under the name
+// it had). One that no run covers goes to a cycle program of that valve, one that is on now first.
+export function dayOfRecords({ programs, params, valveRecs, records, day, ons = [] }) {
+  const rows = programs.map((p, i) => ({ id: p.ID, name: nameOf(p), manual: false, on: !!ons[i], valves: valveIdsOf(params[i]), cycle: isCycle(params[i]), bars: [], volume: 0 }));
+  const listed = new Set(rows.map(r => r.name));
+  // (a run switched off by hand also says "Disable", and a valve with no meter 0.00 m³ — EBB New's 07:03–18:20 of 18 Dec:
+  // refused only when it ended as it began)
+  const atOnce = r => refused(r) && String(r.ST) === String(r.ET);
+  const runs = records.filter(r => !atOnce(r)).map(r => ({ r, name: nameOf(r), cyc: cycleRecord(r), span: spanOn(r, day), shots: 0 })).filter(x => x.span);
+  const rowOf = x => {
+    let row = rows.find(y => y.name === x.name);
+    if (!row) { row = { id: null, name: x.name, manual: manualRecord(x.r), valves: [], cycle: x.cyc, bars: [], volume: 0 }; rows.push(row); }
+    return row;
+  };
+  runs.forEach(x => {
+    const row = rowOf(x);
+    const vol = Number.parseFloat(x.r.VLM) || 0;
+    if (x.r.ST.startsWith(day)) row.volume += vol;              // a run's water counts on the day it started, as FarmNet files it
+    if (!x.cyc) row.bars.push({ kind: 'run', a: x.span[0], b: x.span[1], secs: (x.span[1] - x.span[0]) * 60, vol });
+  });
+  const covers = (x, a) => a >= x.span[0] - 0.1 && a <= x.span[1];
+  // a run no program has the name of: its valves are not known, so an opening that outlasts it is another program's
+  const within = (x, end) => x.span[1] >= 1440 || end <= x.span[1] + 0.2;
+  Object.entries(valveRecs || {}).forEach(([d, list]) => {
+    const valve = Number(d);
+    const uses = name => rows.find(y => y.name === name && y.id !== null)?.valves.includes(valve);
+    (list || []).filter(o => (o?.ID === undefined || o?.ID === null || Number(o.ID) === valve) && String(o?.ST || '').startsWith(day) && !refused(o)).forEach(o => {
+      const a = tod(o.ST), secs = num(o.RRT) ?? num(o.SRT) ?? 0;
+      if (a === null) return;
+      const by = runs.filter(x => covers(x, a));
+      const own = by.filter(x => uses(x.name)), gone = by.filter(x => !listed.has(x.name));
+      const x = own.find(y => !y.cyc) || own.find(y => y.cyc) || gone.find(y => !y.cyc && within(y, a + secs / 60)) || gone.find(y => y.cyc);
+      if (x && !x.cyc) return;                                  // that run is drawn by its own record
+      const mine = rows.filter(y => y.id !== null && y.cycle && y.valves.includes(valve));
+      const row = x ? rowOf(x) : mine.find(y => y.on) || mine[0];
+      if (!row) return;
+      if (x) x.shots++;
+      const vn = String(o.NM ?? '').trim();
+      const same = row.bars.find(y => y.kind === 'shot' && Math.abs(y.a - a) < 10 / 60);   // several valves opened together: one shot
+      if (same) { same.secs = Math.max(same.secs, secs); if (vn && !same.valves.includes(vn)) same.valves.push(vn); }
+      else row.bars.push({ kind: 'shot', a, b: a + secs / 60, secs, vol: 0, valves: vn ? [vn] : [] });
+    });
+  });
+  runs.filter(x => x.cyc && !x.shots).forEach(x =>
+    rowOf(x).bars.push({ kind: 'on', a: x.span[0], b: x.span[1], secs: 0, vol: x.r.ST.startsWith(day) ? Number.parseFloat(x.r.VLM) || 0 : 0 }));
+  return rows.map(({ id, name, manual, bars, volume }) => {
+    bars.sort((x, y) => x.a - y.a);
+    const water = bars.filter(x => x.kind !== 'on');
+    return { id, name, manual, bars, volume, runs: water.length, secs: water.reduce((s, x) => s + x.secs, 0) };
+  });
+}

@@ -1667,11 +1667,37 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .fn-src { display: inline-flex; align-items: center; gap: 6px; margin: 2px 14px 2px 0; font-size: var(--text-sm); cursor: pointer; }
 .fn-src .hint { font-size: var(--text-2xs); }
 /* FarmNet › Irrigation (farmnet/irrigation.js, recipes.js; 20 Nov 2026): the water's way, today's clock, the recipes */
-.ir-flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px 22px; margin: 4px 0 6px; }
-.ir-stage { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ir-stage + .ir-stage::before { content: ""; position: absolute; left: -17px; top: 50%; width: 10px; height: 10px;
-  border-top: 2px solid var(--text-faint); border-right: 2px solid var(--text-faint); transform: translateY(-50%) rotate(45deg); opacity: .6; }
-.ir-stage-items { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; flex: 1; }
+/* one line as it is piped (19 Dec 2026): it scrolls sideways when the room is short, and stands upright on a phone */
+.ir-flow { display: flex; align-items: stretch; gap: 6px; margin: 4px 0 6px; padding-bottom: 4px; overflow-x: auto; container-type: inline-size; }
+.ir-stage { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.ir-stage-items { display: flex; gap: 6px; align-items: stretch; flex: 1; }
+@media (min-width: 641px) { .ir-stage:has(> .ir-stage-items > .ir-mixer, > .ir-stage-items > .ir-cleaner) { flex: 1 1 200px; min-width: min-content; max-width: 290px; } }
+.ir-mixer, .ir-cleaner { flex: 1; }
+.ir-split { display: flex; flex-direction: column; gap: 8px; flex: 1 1 230px; min-width: 210px; max-width: 320px; }
+.ir-split .ir-stage { flex: 1 1 0; }
+.ir-split .ir-machine { flex: 1; min-width: 0; max-width: none; }
+.ir-split .ir-tank, .ir-split .ir-tank.is-fill { flex: 1; width: auto; flex-direction: row; justify-content: center; gap: 12px; }
+.ir-arrs { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.ir-arrs .ir-arr { flex: 1 1 0; }
+.ir-arr { display: flex; align-items: center; justify-content: center; flex: none; width: 28px; color: var(--text-faint); }
+.ir-arr-svg { width: 24px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+.ir-arr.is-lit { color: var(--accent); }
+.ir-arr.is-lit .ir-arr-svg { stroke-width: 3; opacity: 1; }
+.ir-uv { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: var(--text-xs); font-weight: 600; color: var(--text-faint); white-space: nowrap; }
+.ir-uv-svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ir-uv.is-on { color: #a78bfa; }
+.ir-uv.is-on .ir-uv-svg { fill: currentColor; }
+.ir-chiller.ir-machine { min-width: 104px; width: 104px; align-items: center; justify-content: center; text-align: center; }
+.ir-chiller-svg { width: 34px; height: 34px; fill: none; stroke: var(--text-faint); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.ir-chiller.is-on .ir-chiller-svg { stroke: var(--accent); }
+@container (max-width: 1400px) {          /* a smaller screen: the whole way still seen at once */
+  .ir-stage .ir-tank { width: 92px; }
+  .ir-stage .ir-machine { min-width: 174px; }
+  .ir-stage .ir-chiller.ir-machine { min-width: 88px; width: 88px; }
+  .ir-arr { width: 20px; }
+  .ir-split { min-width: 190px; flex-basis: 190px; }
+  .ir-cleaner .fc-unit-head { gap: 4px; }
+}
 .ir-tank { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 112px; padding: 8px 6px; border-radius: var(--radius-md);
   border: 1px solid var(--divider); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; text-align: center; }
 .ir-tank:hover { border-color: var(--border-strong); }
@@ -1690,7 +1716,6 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-tank-vol { font-size: var(--text-lg); font-weight: 750; }
 .ir-machine { display: flex; flex-direction: column; gap: 6px; min-width: 200px; max-width: 280px; padding: 10px; border-radius: var(--radius-md);
   border: 1px solid var(--divider); background: var(--surface-2); font-size: var(--text-sm); }
-.ir-kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
 /* FarmNet › Windows (21 Nov 2026): one card a program, FarmNet now, the form, today's clock times */
 .win-off { white-space: nowrap; margin-left: 6px; }
 .win-days { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -1913,8 +1938,18 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
   flex-basis: 0; white-space: nowrap; }
 .ir-chan-list .fc-param .ir-ch { margin-right: 4px; }
 @media (max-width: 640px) {
-  .ir-stage + .ir-stage::before { display: none; }
-  .ir-machine { max-width: none; flex: 1; }
+  .ir-flow { flex-direction: column; overflow-x: visible; }
+  /* upright: the valves first, so that the disinfector's arrow points at the day tank, not at them */
+  .ir-split { flex-direction: column-reverse; max-width: none; flex: none; }
+  .ir-arrs { flex-direction: row-reverse; flex: none; }
+  .ir-arrs .ir-arr.is-none { display: none; }
+  .ir-flow .ir-arr { width: auto; min-height: 24px; }
+  .ir-flow > .ir-arr .ir-arr-svg, .ir-arrs .ir-arr-svg { transform: rotate(90deg); }
+  .ir-stage-items { flex-wrap: wrap; gap: 4px; }
+  .ir-flow .ir-stage-items > .ir-arr { width: 16px; }
+  .ir-flow .ir-stage-items .ir-tank { flex: 1; width: auto; min-width: 78px; }
+  .ir-flow .ir-stage { flex: none; max-width: none; }
+  .ir-flow .ir-machine, .ir-flow .ir-chiller.ir-machine { max-width: none; width: auto; flex: 1; }
   .ir-targets { grid-template-columns: 1fr; }
   .ir-prog-slot { grid-template-columns: auto 1fr; }
   .ir-prog-slot-r { grid-column: 2; }

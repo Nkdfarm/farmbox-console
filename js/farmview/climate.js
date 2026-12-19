@@ -6,7 +6,7 @@
 import { el, pref, fmtNum } from '../ui.js';
 import { weatherTile } from '../weather.js';
 import { BAY_W } from '../site/fb1.js';
-import { recipeWord } from '../farmnet/irrigation-records.js';
+import { recipeWord, routeOf } from '../farmnet/irrigation-records.js';
 import { hit, openDevice, openWind } from './device.js';   // the device and wind windows (read only; 12 Dec 2026)
 import { hasWind } from './wind.js';
 
@@ -144,8 +144,6 @@ const kindOf = name => (KINDS.find(k => k[1].test(name)) || [null])[0];
 const HIDDEN = /cooling[\s_-]*pump/i;
 // the water chiller (owner, 12 Dec 2026): FarmNet has no device of that name, only its two water routes, "Route A" and
 // "Route B" — the water goes round the chiller on A (chiller OFF) and through it on B (chiller ON). One cell for both.
-const ROUTE = /^route[\s_-]*([ab])$/i;
-const routeOf = name => (ROUTE.exec(String(name || '').trim())?.[1] || '').toUpperCase();
 const icon = {
   // chiller: a snowflake (three crossed arms with tips) over a water line
   chiller: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');

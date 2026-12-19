@@ -60,6 +60,36 @@ export function mixerTempIds(sources, mixers) {
 // the first of their live values a water can have: a probe that is not there reads -96 or 65535 (Fismart-0's EC2)
 export const waterTemp = (ids, real) => (ids || []).map(id => num((real || []).find(r => r?.id === id)?.value)).find(n => n !== null && n > -5 && n < 60) ?? null;
 
+// The disinfector's two ways back to the day tank (owner, 12 and 19 Dec 2026): FarmNet's devices "Route A" (straight to the tank)
+// and "Route B" (through the chiller). Farm view's chiller cell reads the same names
+const ROUTE = /^route[\s_-]*([ab])$/i;
+export const routeOf = name => (ROUTE.exec(String(name || '').trim())?.[1] || '').toUpperCase();
+// → { A, B }: the signal source of each route's switch; null when the farm has none, or two (whose it is would be a guess)
+export function routeIds(sources) {
+  const of = k => (sources || []).filter(s => /^switch status$/i.test(s.label) && (s.path || []).some(p => routeOf(p) === k));
+  const a = of('A'), b = of('B');
+  return a.length === 1 && b.length === 1 ? { A: a[0].id, B: b[0].id } : null;
+}
+// what their live values say: { on: true through the chiller, false not, null not known; text }
+export function chillerNow(ids, real) {
+  const read = id => { const n = num((real || []).find(r => r?.id === id)?.value); return n === null || n < 0 || n > 100 ? null : n > 0; };
+  const a = read(ids?.A), b = read(ids?.B);
+  if (b === null) return { on: null, text: 'no reading' };
+  return { on: b, text: a === null ? (b ? 'Route B' : 'Route B closed') : a && b ? 'Routes A and B both open: check on FarmNet' : b ? 'Route B' : a ? 'Route A' : 'Routes A and B closed' };
+}
+
+// the order the source water takes (owner, 19 Dec 2026): borehole → filtered → RO and rain; FarmNet lists them in its own order
+const STEP = [/bore/i, /filter|clean/i, /\bRO\b|rain|osmos/i];
+export const waterOrder = tanks => (tanks || []).map((t, i) => { const k = STEP.findIndex(r => r.test(t?.name || '')); return { t, i, k: k < 0 ? STEP.length : k }; })
+  .sort((x, y) => x.k - y.k || x.i - y.i).map(x => x.t);
+
+// where a running mixer's water goes: { tank, valves }. A filling that runs goes to the tank; a mixer that runs without one waters
+export function mixerFlows(status) {
+  const on = (Array.isArray(status?.fertList) ? status.fertList : []).filter(f => f?.run);
+  const fills = f => (f.runList || []).some(x => aRecipe(x?.FA) && !atRest(x.ST));
+  return { tank: on.some(fills), valves: on.some(f => !fills(f)) };
+}
+
 const nameOf = r => String(r?.NM ?? '').trim();
 export const cycleRecord = r => ['Cycle', '循环'].includes(String(r?.MD ?? '').trim());
 const manualRecord = r => ['Manual', '手动'].includes(String(r?.MD ?? '').trim());

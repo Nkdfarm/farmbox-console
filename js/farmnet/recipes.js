@@ -15,6 +15,8 @@ import { copyThing, historyOf } from './irrigation-actions.js';
 // the scales the cards draw on; the band is where a hydroponic solution usually sits
 export const EC_SCALE = { lo: 0, hi: 4, band: [1, 2.6], unit: 'mS/cm' };
 export const PH_SCALE = { lo: 4, hi: 8, band: [5.5, 6.5], unit: '' };
+// the water's temperature: green from 15 to 25 °C (owner, 19 Dec 2026)
+export const TEMP_SCALE = { lo: 10, hi: 35, band: [15, 25], unit: '°C' };
 const MODES = { 0: 'Ratio dilution', 1: 'Fixed flow', 2: 'Manual', 3: 'PID + ratio (automatic)' };
 
 // FarmNet's one-line summary of a recipe, in English or in Chinese:

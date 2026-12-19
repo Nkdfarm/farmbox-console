@@ -101,7 +101,10 @@ export function fillTank(ctx, c, node, txt, item, recipes, extra) {
 // pointer moving again (it does not move during a drag)
 export function dropBar(ctx, c, targets, recipes) {
   clearBar();
-  const seen = n => { const r = n.getBoundingClientRect(); return r.top >= 60 && r.bottom <= innerHeight; };
+  const seen = n => {
+    const r = n.getBoundingClientRect(), row = n.closest('.ir-flow')?.getBoundingClientRect();   // the row scrolls sideways when narrow
+    return r.top >= 60 && r.bottom <= innerHeight && (!row || (r.left >= row.left - 1 && r.right <= row.right + 1));
+  };
   const away = targets.filter(t => !seen(t.node));
   targets.forEach(t => t.node.classList.add('is-target'));
   const bar = away.length ? el('div', 'ir-dropbar') : null;

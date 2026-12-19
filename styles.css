@@ -1698,6 +1698,14 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
   .ir-split { min-width: 190px; flex-basis: 190px; }
   .ir-cleaner .fc-unit-head { gap: 4px; }
 }
+@container (min-width: 641px) and (max-width: 1110px) {          /* a window of some 1170 px: the chiller is not cut off */
+  .ir-stage .ir-tank { width: 86px; padding: 8px 2px; }
+  .ir-stage .ir-chiller.ir-machine { min-width: 80px; width: 80px; }
+  .ir-stage-items { gap: 3px; }
+  .ir-arr { width: 14px; }
+  .ir-arr-svg { width: 16px; height: 14px; }
+  .ir-split { min-width: 180px; flex-basis: 180px; }
+}
 .ir-tank { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 112px; padding: 8px 6px; border-radius: var(--radius-md);
   border: 1px solid var(--divider); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; text-align: center; }
 .ir-tank:hover { border-color: var(--border-strong); }

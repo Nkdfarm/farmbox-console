@@ -257,7 +257,7 @@ export function simulate(plan, sun, opts = {}) {
   // when it passed already); a period set to no irrigation is skipped.
   const nextBound = s => {   // the next period start after s (absolute seconds)
     let best = null;
-    for (const q of d.periods) { let x = q.start; while (x <= s) x += DAY; if (best === null || x < best) best = x; }
+    for (const q of d.periods) { let x = q.start; while (x - DAY > s) x -= DAY; while (x <= s) x += DAY; if (best === null || x < best) best = x; }
     return best;
   };
   const nextAfter = (end, start = end) => {   // start: no shot before it (now, for a shot already missed)
@@ -298,10 +298,11 @@ export function simulate(plan, sun, opts = {}) {
   // midnight, stayed on the clock once it was past — FarmNet, counting from its 13:10:09 shot, made none). Before the day's
   // first real shot: the day from midnight; between two real shots: from the first one's end, up to the second (a planned
   // shot within 3 min after a real start is that one); from the last shot's end: the rest of the day.
+  // (a past day, 19 Dec 2026: a real shot may be of the day before, its times negative; nothing before 00:00 is kept)
   const SAME = 180, kept = [];
   const chain = (from, until, next) => {   // next: the rest of the day, no shot before now (one overdue is drawn at now)
     let u = next ? nextAfter(from, Math.max(from, now)) : nextAfter(from), g = 0;
-    while (u !== null && u < until && g++ < 2000) { kept.push({ at: u % DAY, k: kOf(u), ...(next && u >= now ? { next: true } : {}) }); u = nextAfter(u + on); }
+    while (u !== null && u < until && g++ < 2000) { if (u >= 0) kept.push({ at: u % DAY, k: kOf(u), ...(next && u >= now ? { next: true } : {}) }); u = nextAfter(u + on); }
   };
   const first = real.length ? real[0].a : null;
   starts.filter(x => x.at < Math.min(first !== null ? first + SAME : Infinity, now)).forEach(x => kept.push(x));

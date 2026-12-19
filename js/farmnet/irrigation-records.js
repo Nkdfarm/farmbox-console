@@ -39,51 +39,62 @@ export function spanOn(r, day) {
   return a === null || b === null ? null : [a, Math.max(a, b)];
 }
 
-// the valves whose openings a past day needs: those of every program that is in cycle mode now or ran in it that day (such
-// a run's record spans the time the program was on, not its shots)
+// a program's names (a run's record keeps the one it had when the run began), valves and mode on that day: as
+// irrigation-schedule.js worked them out, else from the program as it is now
+const namesOf = p => p.names || [nameOf(p)];
+const valvesOf = (p, par) => p.valves || valveIdsOf(par);
+const cycles = (p, par) => p.cycle ?? isCycle(par);
+
+// the valves whose openings a past day needs: those of every program in cycle mode (its run's record spans the time the
+// program was on, not its shots) and of every one that ran: a run's record starts when the program is due, also when it
+// then waits for another to finish (18 Dec 2026: Cucumber establishment's 12:30:02 run, its valve open from 12:31:06)
 export function valvesToRead(programs, params, records, day) {
-  const ran = new Set(records.filter(r => cycleRecord(r) && spanOn(r, day)).map(nameOf));
-  return [...new Set(programs.flatMap((p, i) => (isCycle(params[i]) || ran.has(nameOf(p)) ? valveIdsOf(params[i]) : [])))];
+  const ran = new Set(records.filter(r => spanOn(r, day)).map(nameOf));
+  return [...new Set(programs.flatMap((p, i) => (cycles(p, params[i]) || namesOf(p).some(n => ran.has(n)) ? valvesOf(p, params[i]) : [])))];
 }
 
 // What each program watered on a past day → [{ id (null: no program has this name now), name, manual, bars, runs, secs, volume }].
-// bars: { a, secs, kind: 'run' (a timer or manual run, by its record) | 'shot' (a cycle program's, by its valve's record) |
+// bars: { a, secs, kind: 'run' (a timer or manual run: from its valves' first opening to their last end, secs the time one
+// was open; by its record when none is listed) | 'shot' (a cycle program's, by its valve's record) |
 // 'on' (a cycle run none of whose shots FarmNet lists: only its start is known; not counted), b, vol, valves }.
 // programs: FarmNet's list now; params: each one in full or null; valveRecs: { valve: its records (type 1) of that day }.
 // A valve record names no program. An opening inside a run is that run's: first a program that has this valve now, a timer
 // or manual run before a cycle's; then a run whose name no program has now (deleted or renamed since: shown under the name
 // it had). One that no run covers goes to a cycle program of that valve, one that is on now first.
 export function dayOfRecords({ programs, params, valveRecs, records, day, ons = [] }) {
-  const rows = programs.map((p, i) => ({ id: p.ID, name: nameOf(p), manual: false, on: !!ons[i], valves: valveIdsOf(params[i]), cycle: isCycle(params[i]), bars: [], volume: 0 }));
-  const listed = new Set(rows.map(r => r.name));
+  const rows = programs.map((p, i) => ({ id: p.ID, name: nameOf(p), names: namesOf(p), ranAs: new Set(), manual: false, on: !!ons[i],
+    valves: valvesOf(p, params[i]), cycle: cycles(p, params[i]), bars: [], volume: 0 }));
+  // the row a name belongs to: the program that had it at the end of that day, else one that had it before
+  const named = name => rows.find(r => r.name === name) || rows.find(r => r.names.includes(name));
   // (a run switched off by hand also says "Disable", and a valve with no meter 0.00 m³ — EBB New's 07:03–18:20 of 18 Dec:
   // refused only when it ended as it began)
   const atOnce = r => refused(r) && String(r.ST) === String(r.ET);
-  const runs = records.filter(r => !atOnce(r)).map(r => ({ r, name: nameOf(r), cyc: cycleRecord(r), span: spanOn(r, day), shots: 0 })).filter(x => x.span);
+  const runs = records.filter(r => !atOnce(r)).map(r => ({ r, name: nameOf(r), cyc: cycleRecord(r), span: spanOn(r, day), shots: 0, opens: [] })).filter(x => x.span);
   const rowOf = x => {
-    let row = rows.find(y => y.name === x.name);
-    if (!row) { row = { id: null, name: x.name, manual: manualRecord(x.r), valves: [], cycle: x.cyc, bars: [], volume: 0 }; rows.push(row); }
+    let row = named(x.name);
+    if (!row) { row = { id: null, name: x.name, names: [x.name], ranAs: new Set(), manual: manualRecord(x.r), valves: [], cycle: x.cyc, bars: [], volume: 0 }; rows.push(row); }
     return row;
   };
   runs.forEach(x => {
     const row = rowOf(x);
     const vol = Number.parseFloat(x.r.VLM) || 0;
     if (x.r.ST.startsWith(day)) row.volume += vol;              // a run's water counts on the day it started, as FarmNet files it
-    if (!x.cyc) row.bars.push({ kind: 'run', a: x.span[0], b: x.span[1], secs: (x.span[1] - x.span[0]) * 60, vol });
+    if (x.name !== row.name) row.ranAs.add(x.name);
   });
   const covers = (x, a) => a >= x.span[0] - 0.1 && a <= x.span[1];
   // a run no program has the name of: its valves are not known, so an opening that outlasts it is another program's
   const within = (x, end) => x.span[1] >= 1440 || end <= x.span[1] + 0.2;
   Object.entries(valveRecs || {}).forEach(([d, list]) => {
     const valve = Number(d);
-    const uses = name => rows.find(y => y.name === name && y.id !== null)?.valves.includes(valve);
+    const uses = name => { const y = named(name); return !!y && y.id !== null && y.valves.includes(valve); };
     (list || []).filter(o => (o?.ID === undefined || o?.ID === null || Number(o.ID) === valve) && String(o?.ST || '').startsWith(day) && !refused(o)).forEach(o => {
       const a = tod(o.ST), secs = num(o.RRT) ?? num(o.SRT) ?? 0;
       if (a === null) return;
       const by = runs.filter(x => covers(x, a));
-      const own = by.filter(x => uses(x.name)), gone = by.filter(x => !listed.has(x.name));
-      const x = own.find(y => !y.cyc) || own.find(y => y.cyc) || gone.find(y => !y.cyc && within(y, a + secs / 60)) || gone.find(y => y.cyc);
-      if (x && !x.cyc) return;                                  // that run is drawn by its own record
+      const own = by.filter(x => uses(x.name)), gone = by.filter(x => (named(x.name)?.id ?? null) === null);
+      // (two timer runs of one valve overlap when the second waits for the first: the one the opening ends in)
+      const x = own.find(y => !y.cyc && within(y, a + secs / 60)) || own.find(y => !y.cyc) || own.find(y => y.cyc) || gone.find(y => !y.cyc && within(y, a + secs / 60)) || gone.find(y => y.cyc);
+      if (x && !x.cyc) { x.opens.push([a, Math.min(1440, a + secs / 60)]); return; }   // drawn as that run, below
       const mine = rows.filter(y => y.id !== null && y.cycle && y.valves.includes(valve));
       const row = x ? rowOf(x) : mine.find(y => y.on) || mine[0];
       if (!row) return;
@@ -94,11 +105,18 @@ export function dayOfRecords({ programs, params, valveRecs, records, day, ons = 
       else row.bars.push({ kind: 'shot', a, b: a + secs / 60, secs, vol: 0, valves: vn ? [vn] : [] });
     });
   });
+  runs.filter(x => !x.cyc).forEach(x => {
+    const vol = Number.parseFloat(x.r.VLM) || 0, opens = x.opens.filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]);
+    if (!opens.length) { rowOf(x).bars.push({ kind: 'run', a: x.span[0], b: x.span[1], secs: (x.span[1] - x.span[0]) * 60, vol }); return; }
+    let mins = 0, upto = -Infinity;                             // valves open together count once
+    opens.forEach(([a, b]) => { mins += Math.max(0, b - Math.max(a, upto)); upto = Math.max(upto, b); });
+    rowOf(x).bars.push({ kind: 'run', a: opens[0][0], b: upto, secs: mins * 60, vol });
+  });
   runs.filter(x => x.cyc && !x.shots).forEach(x =>
     rowOf(x).bars.push({ kind: 'on', a: x.span[0], b: x.span[1], secs: 0, vol: x.r.ST.startsWith(day) ? Number.parseFloat(x.r.VLM) || 0 : 0 }));
-  return rows.map(({ id, name, manual, bars, volume }) => {
+  return rows.map(({ id, name, ranAs, manual, bars, volume }) => {
     bars.sort((x, y) => x.a - y.a);
     const water = bars.filter(x => x.kind !== 'on');
-    return { id, name, manual, bars, volume, runs: water.length, secs: water.reduce((s, x) => s + x.secs, 0) };
+    return { id, name, ranAs: [...ranAs], manual, bars, volume, runs: water.length, secs: water.reduce((s, x) => s + x.secs, 0) };
   });
 }

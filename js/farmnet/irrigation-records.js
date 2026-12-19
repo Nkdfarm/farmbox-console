@@ -31,7 +31,7 @@ export const fromDayTank = (srcs, tanks) => {
 };
 export const recipeWord = (recipe, fromDay) => recipe || (fromDay ? 'Day Tank' : 'no recipe');
 
-// What each mixer mixes now, from the centre's status (irrigation_detail) → [{ mixer, recipe, to, state, left, on }]; on: the
+// What each mixer mixes now, from the centre's status (irrigation_detail) → [{ mixer, recipe, to, state, left, on, fill: the day tank's }]; on: the
 // mixer runs (else it is opening its valves). FarmNet keeps the filling of the day tank in a mixer's list all day, "Wait Run",
 // also while a crop program waters through that mixer: that row is not a run (owner, 19 Dec 2026: "the day tank recipe looks
 // running all the time"). A crop program's recipe is in the valves' list; it is said of a mixer only when one alone can be
@@ -41,7 +41,7 @@ const aRecipe = s => !/^(-+|none|)$/i.test(String(s ?? '').trim());
 export function mixingNow(status) {
   const mixers = Array.isArray(status?.fertList) ? status.fertList : [];
   const fills = mixers.flatMap(f => (f.runList || []).filter(x => aRecipe(x?.FA) && !atRest(x.ST))
-    .map(x => ({ mixer: f.id, recipe: x.FA, to: x.TK || x.N || '', state: x.ST, left: x.TM || '', on: !!f.run })));
+    .map(x => ({ mixer: f.id, recipe: x.FA, to: x.TK || x.N || '', state: x.ST, left: x.TM || '', on: !!f.run, fill: true })));
   const free = mixers.filter(f => f.run && !fills.some(x => x.mixer === f.id));
   const crops = !free.length ? [] : (status?.valve?.runList || []).filter(x => aRecipe(x?.FA) && num(x.VID) !== -1 && !atRest(x.ST))
     .map(x => ({ mixer: free.length === 1 ? free[0].id : null, recipe: x.FA, to: x.VN || x.PN || '', state: x.ST, left: x.TM || '', on: true }));
@@ -83,12 +83,53 @@ const STEP = [/bore/i, /filter|clean/i, /\bRO\b|rain|osmos/i];
 export const waterOrder = tanks => (tanks || []).map((t, i) => { const k = STEP.findIndex(r => r.test(t?.name || '')); return { t, i, k: k < 0 ? STEP.length : k }; })
   .sort((x, y) => x.k - y.k || x.i - y.i).map(x => x.t);
 
-// where a running mixer's water goes: { tank, valves }. A filling that runs goes to the tank; a mixer that runs without one waters
-export function mixerFlows(status) {
-  const on = (Array.isArray(status?.fertList) ? status.fertList : []).filter(f => f?.run);
-  const fills = f => (f.runList || []).some(x => aRecipe(x?.FA) && !atRest(x.ST));
-  return { tank: on.some(fills), valves: on.some(f => !fills(f)) };
+// Where water runs now, one answer for each arrow of the water path (owner, 19 Dec 2026): true it runs, false it does not,
+// null FarmNet does not say (never drawn as running) → { ro: RO tank → mixer, tank: mixer → day tank, bays: mixer → valves,
+// plants: day tank → valves, clean: day tank → disinfector, cool: disinfector → chiller → sump }.
+// Whose water an open valve takes is FarmNet's own word (the row's PI, "Day Tank" or the mixer's name), else the water source
+// of its program (sidsOf(program's name) → its sources' numbers): no list of valve names to keep. A cycle program between two
+// shots stays in the list with no valve (VID -1). route: chillerNow's answer. The chiller has no signal of its own: its water
+// runs while the disinfector does and Route B is open
+const some = list => (list.includes(true) ? true : list.includes(null) ? null : false);
+const runs = x => (typeof x?.run === 'boolean' ? x.run : null);
+const openValve = x => num(x?.VID) !== -1 && !atRest(x?.ST) && !/paus|stop|暂停|停止/i.test(String(x?.ST ?? ''));
+export function waterFlows(status, route, sidsOf = () => []) {
+  const list = k => (Array.isArray(status?.[k]) ? status[k] : null);
+  const mixers = list('fertList'), tanks = list('tankList') || [], disi = list('disiList');
+  const days = tanks.filter(t => Number(t?.type) === DAY_TANK);
+  const same = (x, name) => String(x?.name ?? '').trim().toLowerCase() === name;
+  // an open valve's water: 'plants' (the day tank's), 'bays' (a mixer's), 'other' (another tank's), null not known
+  const sourceOf = x => {
+    const pi = String(x?.PI ?? '').trim().toLowerCase();
+    if (aRecipe(pi)) {
+      if ((mixers || []).some(m => same(m, pi))) return 'bays';
+      if (days.some(t => same(t, pi)) || fromDayTank([{ SNM: pi }], [])) return 'plants';
+      if (tanks.some(t => same(t, pi))) return 'other';
+    }
+    const kinds = new Set((sidsOf(String(x?.PN ?? '').trim()) || []).map(num).map(id =>
+      ((mixers || []).some(m => num(m?.id) === id) ? 'bays' : days.some(t => num(t.id) === id) ? 'plants' : tanks.some(t => num(t?.id) === id) ? 'other' : null)));
+    return kinds.size === 1 ? [...kinds][0] : null;
+  };
+  const rows = Array.isArray(status?.valve?.runList) ? status.valve.runList.filter(openValve).map(sourceOf) : null;
+  const valves = k => (!rows ? null : rows.includes(k) ? true : rows.includes(null) ? null : false);
+  const inlet = days.some(t => (t.dataList || []).some(d => d?.N === 'Inlet' && Number(d.V) === 100));
+  const ro = mixers ? some(mixers.map(runs)) : null, clean = disi ? some(disi.map(runs)) : null;
+  // a filling that runs, or the day tank's inlet open, while a mixer runs
+  const filling = (mixers || []).some(f => f?.run === true && (f.runList || []).some(x => aRecipe(x?.FA) && !atRest(x.ST)));
+  return { ro, tank: ro && (filling || inlet), bays: valves('bays'), plants: valves('plants'), clean,
+    cool: clean === false || route?.on === false ? false : clean && (route?.on ?? null) };
 }
+
+// The sump (owner, 19 Dec 2026): FarmNet has no tank of that name and no reading of its level yet. Its sensor is taken from the
+// signal sources as soon as one is called sump and is in cm: the board's own signal first, then one of the irrigation centre's.
+// Two of a kind: whose it is would be a guess, so none
+export function sumpId(sources) {
+  const all = (sources || []).filter(s => /^cm$/i.test(String(s?.unit ?? '').trim()) && [s.label, ...(s.path || [])].some(p => /\bsump\b/i.test(p)) && !(s.path || []).includes('Custom Measure'));
+  const own = all.filter(s => /^2\//.test(s.id)), pick = own.length ? own : all;
+  return pick.length === 1 ? pick[0].id : null;
+}
+// its level in cm, or null (no reading: below 0, or FarmNet's 65535)
+export const sumpLevel = (id, real) => { const n = id ? num((real || []).find(r => r?.id === id)?.value) : null; return n !== null && n >= 0 && n < 2000 ? n : null; };
 
 const nameOf = r => String(r?.NM ?? '').trim();
 export const cycleRecord = r => ['Cycle', '循环'].includes(String(r?.MD ?? '').trim());

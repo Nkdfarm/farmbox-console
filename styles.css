@@ -1671,9 +1671,10 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-flow { display: flex; align-items: stretch; gap: 6px; margin: 4px 0 6px; padding-bottom: 4px; overflow-x: auto; container-type: inline-size; }
 .ir-stage { display: flex; flex-direction: column; gap: 6px; flex: none; }
 .ir-stage-items { display: flex; gap: 6px; align-items: stretch; flex: 1; }
-@media (min-width: 641px) { .ir-stage:has(> .ir-stage-items > .ir-mixer, > .ir-stage-items > .ir-cleaner) { flex: 1 1 200px; min-width: min-content; max-width: 290px; } }
+@media (min-width: 641px) { .ir-stage:has(> .ir-stage-items > .ir-mixer, > .ir-stage-items > .ir-cleaner) { flex: 1 1 190px; min-width: min-content; max-width: 225px; } }
+.ir-stage-items > .ir-mixer, .ir-stage-items > .ir-cleaner { min-width: 180px; }
 .ir-mixer, .ir-cleaner { flex: 1; }
-.ir-split { display: flex; flex-direction: column; gap: 8px; flex: 1 1 230px; min-width: 210px; max-width: 320px; }
+.ir-split { display: flex; flex-direction: column; gap: 2px; flex: 1 1 230px; min-width: 210px; max-width: 320px; }
 .ir-split .ir-stage { flex: 1 1 0; }
 .ir-split .ir-machine { flex: 1; min-width: 0; max-width: none; }
 .ir-split .ir-tank, .ir-split .ir-tank.is-fill { flex: 1; width: auto; flex-direction: row; justify-content: center; gap: 12px; }
@@ -1681,13 +1682,20 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-arrs .ir-arr { flex: 1 1 0; }
 .ir-arr { display: flex; align-items: center; justify-content: center; flex: none; width: 28px; color: var(--text-faint); }
 .ir-arr-svg { width: 24px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; opacity: .7; }
+.ir-arr.is-down { width: auto; height: 26px; }
+.ir-arr.is-down .ir-arr-svg { width: 21px; height: 24px; }
+/* water runs here now: flashing blue (owner, 19 Dec 2026), steady for who asks for less motion; dashed: not known */
 .ir-arr.is-lit { color: var(--accent); }
-.ir-arr.is-lit .ir-arr-svg { stroke-width: 3; opacity: 1; }
+.ir-arr.is-lit .ir-arr-svg { stroke-width: 3; opacity: 1; animation: irFlash 1.2s ease-in-out infinite; }
+@keyframes irFlash { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .ir-arr.is-lit .ir-arr-svg { animation: none; } }
+.ir-arr.is-unknown .ir-arr-svg { stroke-dasharray: 2 5; }
+.ir-pair { display: flex; align-items: stretch; gap: 6px; flex: none; }
 .ir-uv { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: var(--text-xs); font-weight: 600; color: var(--text-faint); white-space: nowrap; }
 .ir-uv-svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .ir-uv.is-on { color: #a78bfa; }
 .ir-uv.is-on .ir-uv-svg { fill: currentColor; }
-.ir-chiller.ir-machine { min-width: 104px; width: 104px; align-items: center; justify-content: center; text-align: center; }
+.ir-chiller.ir-machine { min-width: 112px; width: 112px; align-items: center; justify-content: center; text-align: center; }
 .ir-chiller-svg { width: 34px; height: 34px; fill: none; stroke: var(--text-faint); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .ir-chiller.is-on .ir-chiller-svg { stroke: var(--accent); }
 @container (max-width: 1400px) {          /* a smaller screen: the whole way still seen at once */
@@ -1698,7 +1706,14 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
   .ir-split { min-width: 190px; flex-basis: 190px; }
   .ir-cleaner .fc-unit-head { gap: 4px; }
 }
-@container (min-width: 641px) and (max-width: 1110px) {          /* a window of some 1170 px: the chiller is not cut off */
+@container (min-width: 641px) and (max-width: 1260px) {          /* the sump under the chiller, not cut off at the right */
+  .ir-pair { flex-direction: column; gap: 2px; }
+  .ir-pair > .ir-stage { flex: 1 1 auto; }
+  .ir-pair > .ir-arr { width: auto; height: 24px; }
+  .ir-pair > .ir-arr .ir-arr-svg { transform: rotate(90deg); }
+}
+@container (min-width: 641px) and (max-width: 1140px) {          /* a window of some 1170 px: the chiller is not cut off */
+  .ir-cleaner .fc-unit-head { flex-wrap: wrap; }
   .ir-stage .ir-tank { width: 86px; padding: 8px 2px; }
   .ir-stage .ir-chiller.ir-machine { min-width: 80px; width: 80px; }
   .ir-stage-items { gap: 3px; }
@@ -1953,12 +1968,14 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-chan-list .fc-param .ir-ch { margin-right: 4px; }
 @media (max-width: 640px) {
   .ir-flow { flex-direction: column; overflow-x: visible; }
-  /* upright: the valves first, so that the disinfector's arrow points at the day tank, not at them */
+  /* upright: the valves first, so that the arrow to the disinfector leaves from the day tank, not from them */
   .ir-split { flex-direction: column-reverse; max-width: none; flex: none; }
   .ir-arrs { flex-direction: row-reverse; flex: none; }
   .ir-arrs .ir-arr.is-none { display: none; }
   .ir-flow .ir-arr { width: auto; min-height: 24px; }
-  .ir-flow > .ir-arr .ir-arr-svg, .ir-arrs .ir-arr-svg { transform: rotate(90deg); }
+  .ir-flow > .ir-arr .ir-arr-svg, .ir-arrs .ir-arr-svg, .ir-pair > .ir-arr .ir-arr-svg { transform: rotate(90deg); }
+  .ir-split > .ir-arr .ir-arr-svg { transform: rotate(180deg); }   /* the tank is under the valves here */
+  .ir-pair { flex-direction: column; }
   .ir-stage-items { flex-wrap: wrap; gap: 4px; }
   .ir-flow .ir-stage-items > .ir-arr { width: 16px; }
   .ir-flow .ir-stage-items .ir-tank { flex: 1; width: auto; min-width: 78px; }

@@ -1,8 +1,8 @@
 // FarmNet Irrigation (owner, 20 Nov 2026: "a more intuitive irrigation page with visual tanks and with possibility
 // to edit recipes for farm managers and admin, clear recipes with visual as well"). For each fertigation centre:
 //   Water      the water's way through the centre as it is piped (owner, 19 Dec 2026), left to right: borehole → filtered →
-//              RO and rain → the mixer → the day tank (top) and the irrigation valve (bottom); from the right, the
-//              disinfector back to the day tank, and the chiller it goes through on Route B. An arrow is lit while water runs
+//              RO and rain → the mixer → the day tank (top) and the irrigation valve (bottom); on the right, the
+//              disinfector, which the day tank feeds, then the chiller (Route B) and the sump. An arrow flashes while water runs
 //   Programs   the day on show, today unless another is chosen at the right of the line (irrigation-day.js, 19 Dec 2026):
 //              each program on a 24-hour clock: its planned starts (or its cycling window), what already ran, now;
 //              a press on a program's row opens it in full (programs.js), where the Admin and Farm manager change
@@ -38,8 +38,8 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { chillerNow, fromDayTank, isCycle, mixerFlows, mixerTempIds, mixingLater, mixingNow, recipeWord, refused, routeIds, tod, valveIdsOf, waterOrder, waterTemp } from './irrigation-records.js';
-import { DAY_SPANS, NO_SENSOR, ask, bad, card, centres, colour, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
+import { chillerNow, fromDayTank, isCycle, mixerTempIds, mixingLater, mixingNow, recipeWord, refused, routeIds, sumpId, sumpLevel, tod, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
+import { DAY_SPANS, NO_SENSOR, ask, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
 const T = { RAW: 4, DAY: 5, DISINFECTED: 6, NOT_DISINFECTED: 7, ACID: 8 };
@@ -60,16 +60,17 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
     const log = { ...cmds, v: (cmds.v || []).slice(0, 10) };
     const refills = ctx.refills = refillsOf(cmds.v);      // refill mode (19 Dec 2026): the mixers paused to refill the tanks
     if (!cl.length) { body.append(el('div', 'note', 'FarmNet lists no fertigation centre.')); return; }
-    // what the centre's status does not say, read from its signal sources: the mixer's water temperature, the chiller's routes
+    // what the centre's status does not say, read from its signal sources: the mixer's water temperature, the chiller's routes, the sump
     // (of a farm with one disinfector: with two, whose routes they are would be a guess)
     const extra = soft((async () => {
       const src = await sourcesOf(farm);
       const temps = mixerTempIds(src, cl.flatMap(c => c.status.v?.fertList || []));
       const routes = cl.flatMap(c => c.status.v?.disiList || []).length === 1 ? routeIds(src) : null;
-      // two questions: a route FarmNet does not answer for must not take the mixer's temperature with it
+      const sump = routes ? sumpId(src) : null;
+      // a question each: a route FarmNet does not answer for must not take the mixer's temperature with it
       const real = ids => (ids.length ? ask(farm, 'source_real', { srcId: ids.join(',') }) : []);
-      const [temp, way] = await Promise.all([soft(real(temps)), soft(real(routes ? [routes.A, routes.B] : []))]);
-      return { temp: temp.v ? waterTemp(temps, temp.v) : null, chiller: routes ? chillerNow(routes, way.v || []) : null, routes };
+      const [temp, way, deep] = await Promise.all([soft(real(temps)), soft(real(routes ? [routes.A, routes.B] : [])), soft(real(sump ? [sump] : []))]);
+      return { temp: temp.v ? waterTemp(temps, temp.v) : null, chiller: routes ? chillerNow(routes, way.v || []) : null, routes, kept: keptAtOf(way.v) !== null, sump: sumpLevel(sump, deep.v) };
     })());
     const per = await Promise.all(cl.map(async c => {
       const [programs, manual, formulas, records] = await Promise.all([
@@ -108,7 +109,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       valveRecs.signals = { centre: c.id, v: valveSignals.v };
       return { programs, manual, formulas, records, params, mixProgs, mixPars, suns, valveRecs };
     }));
-    const live = (await extra).v || { temp: null, chiller: null, routes: null };
+    const live = (await extra).v || { temp: null, chiller: null, routes: null, sump: null };
     if (!ctx.live()) return;
 
     cl.forEach((c, i) => {
@@ -162,7 +163,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
         if (!item) return;
         fillTank(ctx, c, node, txt, item, recipes, fullMark);
         fills.push({ item, node, name: t.name });
-      }, d => openCleaning(ctx, c, d, live.routes)));
+      }, d => openCleaning(ctx, c, d, live.routes),
+        // a kept copy says what ran then, not now
+        waterFlows(keptAtOf(s) === null ? s : null, live.kept ? null : live.chiller, name => (parOf((programs.v || []).find(p => String(p.NM ?? '').trim() === name)?.ID)?.SRC || []).map(x => x?.SID))));
 
       const th = el('div', 'fc-head fc-subhead');
       // the hint takes what room is left, cut with …, so the day switcher adds no line
@@ -389,9 +392,10 @@ const FULL_DEFAULT = 300;
 const fullKey = (farm, t) => `fbc_fn_full_${farm.id}_${t.id}`;
 const fullOf = (farm, t) => { const n = num(pref.get(fullKey(farm, t))); return n && n > 0 ? n : FULL_DEFAULT; };
 
-// dress(tank, its node, its text, its full mark line): what the page adds to a tank a mixing program fills
-function waterPath(farm, s, colourOf, redraw, live, dress, settings) {
-  const tanks = s.tankList || [], disi = s.disiList || [], to = mixerFlows(s), cleaning = disi.some(d => d.run);
+// dress(tank, its node, its text, its full mark line): what the page adds to a tank a mixing program fills.
+// now: where water runs (waterFlows)
+function waterPath(farm, s, colourOf, redraw, live, dress, settings, now) {
+  const tanks = s.tankList || [], disi = s.disiList || [];
   const flow = el('div', 'ir-flow');
   const stage = (title, ...items) => {
     const items2 = items.flat().filter(Boolean);
@@ -404,24 +408,29 @@ function waterPath(farm, s, colourOf, redraw, live, dress, settings) {
   };
   // the disinfected and non-disinfected tanks are not drawn (owner, 15 Dec 2026: "remove the disef and not disfect tanks
   // from this page" — FarmNet gives them no level reading); they stay out of "Other tanks" too
-  const water = stage('Water in', waterOrder(tanks.filter(t => t.type === T.RAW)).flatMap((t, i) => [i ? arrow('r') : null, tankView(farm, t, redraw)]));
-  const mixing = stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf, mixingNow(s).filter(x => x.mixer === f.id), live.temp)));
+  const water = stage('Water in', waterOrder(tanks.filter(t => t.type === T.RAW))
+    // none into the RO and rain tank: the filtered water does not go there (owner, 19 Dec 2026)
+    .flatMap((t, i) => [i && !isRo(t) ? arrow() : null, tankView(farm, t, redraw)]));
+  const mixing = stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf, mixingNow(s).filter(x => x.mixer === f.id && !x.fill), live.temp)));
   const day = stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t, redraw, dress)));
   const plants = stage('To the plants', s.valve ? valveView(s.valve, colourOf) : null);
   const clean = stage('Cleaning', disi.map(d => cleanerView(d, settings)));
-  const chill = clean && live.chiller ? stage('Cooling', chillerView(live.chiller)) : null;
+  // the chiller and the sump after it: one over the other where the room is short. Calm: what is low for a sump is not known
+  const chill = clean && live.chiller ? el('div', 'ir-pair') : null;
+  chill?.append(stage('Cooling', chillerView(live.chiller)), arrow(now.cool),
+    stage('Sump', tankView(farm, { id: 'sump', name: 'Sump', calm: true, dataList: live.sump === null ? [] : [{ N: 'Level', T: 52, U: 'cm', V: live.sump }] }, redraw)));
   const other = stage('Other tanks', tanks.filter(t => ![T.RAW, T.DAY, T.ACID, T.DISINFECTED, T.NOT_DISINFECTED].includes(t.type)).map(t => tankView(farm, t, redraw, dress)));
-  // the day tank over the valves, two halves of one height; an arrow beside each half
+  // the day tank over the valves it feeds, two halves of one height; an arrow beside each half
   const halves = [day, plants].filter(Boolean);
-  const split = halves.length ? el('div', 'ir-split') : null; split?.append(...halves);
+  const split = halves.length ? el('div', 'ir-split') : null; split?.append(...(halves.length === 2 ? [day, arrow(now.plants, 'd'), plants] : halves));
   const beside = of => { const b = el('div', 'ir-arrs'); b.append(...halves.map(of)); return b; };
   const join = (a, node, b) => { if (b) { if (a) flow.append(node); flow.append(b); } };
   join(null, null, water);
-  join(water, arrow('r'), mixing);
-  join(mixing || water, beside(h => arrow('r', h === day ? to.tank : to.valves)), split);
+  join(water, arrow(now.ro), mixing);
+  join(mixing || water, beside(h => arrow(h === day ? now.tank : now.bays)), split);
   // the disinfector works on the day tank alone: nothing beside the valves
-  join(day, beside(h => (h === day ? arrow('l', cleaning) : el('span', 'ir-arr is-none'))), clean);
-  join(clean, arrow('both', cleaning && !!live.chiller?.on), chill);
+  join(day, beside(h => (h === day ? arrow(now.clean) : el('span', 'ir-arr is-none'))), clean);
+  join(clean, arrow(now.cool), chill);
   join(null, null, other);
   return flow;
 }
@@ -433,15 +442,15 @@ function drawn(cls, box, paths) {
   paths.forEach(d => { const p = document.createElementNS(SVG, 'path'); p.setAttribute('d', d); s.append(p); });
   return s;
 }
-// the way the water goes: 'r' →, 'l' ←, 'both' ⇄ ; lit: it runs now
-const WAYS = { r: ['M2 12 H26', 'M20 6 L26 12 L20 18'], l: ['M2 12 H26', 'M8 6 L2 12 L8 18'],
-  both: ['M2 7 H26', 'M21 2 L26 7 L21 12', 'M2 17 H26', 'M7 12 L2 17 L7 22'] };
-function arrow(way, lit = false) {
-  const a = el('span', 'ir-arr' + (lit ? ' is-lit' : ''));
-  a.append(drawn('ir-arr-svg', '0 0 28 24', WAYS[way]));
-  if (lit) a.title = 'Water runs here now';
+// the way the water goes: 'r' →, 'd' ↓ ; flows: true it runs now (it flashes), false it does not, null FarmNet does not say
+const WAYS = { r: ['0 0 28 24', ['M2 12 H26', 'M20 6 L26 12 L20 18']], d: ['0 0 24 28', ['M12 2 V26', 'M6 20 L12 26 L18 20']] };
+function arrow(flows = false, way = 'r') {
+  const a = el('span', `ir-arr${way === 'd' ? ' is-down' : ''}${flows ? ' is-lit' : flows === null ? ' is-unknown' : ''}`);
+  a.append(drawn('ir-arr-svg', ...WAYS[way]));
+  if (flows !== false) a.title = flows ? 'Water runs here now' : 'Not known: FarmNet gives no reading now';
   return a;
 }
+const isRo = t => /\bRO\b|rain|osmos/i.test(t?.name || '');
 
 const uvOf = list => { const u = (list || []).find(d => Number(d.T) === 33028 || Number(d.T) === 33029 || /UV/i.test(d.N)); return !u ? '—' : Number(u.V) === -100 ? 'off' : 'on'; };
 
@@ -451,7 +460,7 @@ function tankView(farm, t0, redraw, dress) {
   const tap = (t.dataList || []).find(d => Number(d.T) === -1);
   const level = num(lv?.V), full = fullOf(farm, t);
   const frac = level === null ? null : Math.max(0, Math.min(1, level / full));
-  const b = el('button', 'ir-tank' + (level === null ? ' is-unknown' : '') + (frac !== null && frac < 0.2 ? ' is-low' : ''));
+  const b = el('button', 'ir-tank' + (level === null ? ' is-unknown' : '') + (frac !== null && frac < 0.2 && !t.calm ? ' is-low' : ''));
   b.type = 'button';
   b.title = level === null ? `${t.name}: FarmNet sends no level` : `${t.name}: ${level} cm of a full mark at ${full} cm (set on this computer — press to change)`;
   b.append(tankSvg(frac, Number(tap?.V) === 100));
@@ -573,7 +582,8 @@ function chillerView(c) {
   return m;
 }
 
-// temp: its water's temperature in ℃ (its EC probe's), or null: the line is left out
+// runs: the crop recipes it mixes now. The day tank's filling is not told here: the tank's own block has its recipe, the arrow
+// between them flashes (owner, 19 Dec 2026). temp: its water's temperature in ℃ (its EC probe's), or null: the line is left out
 function mixerView(f, colourOf, runs, temp) {
   const m = el('div', 'ir-machine ir-mixer');
   const h = el('div', 'fc-unit-head'); h.append(el('b', null, f.name), el('span', 'pill ' + (f.run ? 'ok' : Number(f.status) ? 'warn' : ''), f.run ? 'Mixing' : Number(f.status) === 1 ? 'Paused' : Number(f.status) === 2 ? 'Stopped' : 'Idle'));
@@ -584,9 +594,6 @@ function mixerView(f, colourOf, runs, temp) {
     m.append(r);
   };
   runs.forEach(x => recipeLine(x.recipe, x.to, `${say(x.state)}${x.left ? ' · ' + x.left + ' left' : ''}`));
-  // nothing mixed: the filling it holds for later. The time FarmNet gives it then is not a run's: not shown (19 Dec 2026)
-  if (!runs.length) mixingLater(f).slice(0, 1).forEach(x => recipeLine(x.FA, x.TK || x.N || '',
-    /level/i.test(x.MD || '') && !Number(f.status) ? 'Waiting · fills when the tank is low' : 'Waiting'));
   const of = n => reading(val(f.dataList, n));
   m.append(measure('EC', of('EC'), { ...EC_LINE, t: of('EC Target') }), measure('pH', of('pH'), { ...PH_LINE, t: of('pH Target') }));
   if (temp !== null) m.append(measure('Temp', temp, TEMP_LINE));

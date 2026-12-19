@@ -31,6 +31,25 @@ export const fromDayTank = (srcs, tanks) => {
 };
 export const recipeWord = (recipe, fromDay) => recipe || (fromDay ? 'Day Tank' : 'no recipe');
 
+// What each mixer mixes now, from the centre's status (irrigation_detail) → [{ mixer, recipe, to, state, left, on }]; on: the
+// mixer runs (else it is opening its valves). FarmNet keeps the filling of the day tank in a mixer's list all day, "Wait Run",
+// also while a crop program waters through that mixer: that row is not a run (owner, 19 Dec 2026: "the day tank recipe looks
+// running all the time"). A crop program's recipe is in the valves' list; it is said of a mixer only when one alone can be
+// the one (mixer null: not known which)
+const atRest = s => /^\s*$|^wait(ing)?\s*run$|queue|retry|interval|等待运行|排队|重试|间隔/i.test(String(s ?? '').trim());
+const aRecipe = s => !/^(-+|none|)$/i.test(String(s ?? '').trim());
+export function mixingNow(status) {
+  const mixers = Array.isArray(status?.fertList) ? status.fertList : [];
+  const fills = mixers.flatMap(f => (f.runList || []).filter(x => aRecipe(x?.FA) && !atRest(x.ST))
+    .map(x => ({ mixer: f.id, recipe: x.FA, to: x.TK || x.N || '', state: x.ST, left: x.TM || '', on: !!f.run })));
+  const free = mixers.filter(f => f.run && !fills.some(x => x.mixer === f.id));
+  const crops = !free.length ? [] : (status?.valve?.runList || []).filter(x => aRecipe(x?.FA) && num(x.VID) !== -1 && !atRest(x.ST))
+    .map(x => ({ mixer: free.length === 1 ? free[0].id : null, recipe: x.FA, to: x.VN || x.PN || '', state: x.ST, left: x.TM || '', on: true }));
+  return [...fills, ...crops];
+}
+// the fillings a mixer holds for later
+export const mixingLater = f => (f?.runList || []).filter(x => aRecipe(x?.FA) && atRest(x.ST));
+
 const nameOf = r => String(r?.NM ?? '').trim();
 export const cycleRecord = r => ['Cycle', '循环'].includes(String(r?.MD ?? '').trim());
 const manualRecord = r => ['Manual', '手动'].includes(String(r?.MD ?? '').trim());

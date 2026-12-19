@@ -36,7 +36,7 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { fromDayTank, isCycle, recipeWord, refused, tod, valveIdsOf } from './irrigation-records.js';
+import { fromDayTank, isCycle, mixingLater, mixingNow, recipeWord, refused, tod, valveIdsOf } from './irrigation-records.js';
 import { DAY_SPANS, ask, bad, card, centres, colour, link, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -117,7 +117,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
         .some(x => fromDayTank(x?.SRC, s.tankList));
       const valvesOf = id => ((manual.v || []).find(p => Number(p.ID) === Number(id))?.SRC || [])
         .flatMap(x => (x.VALVE || []).map(v => `${v.NM} ${mins(v.STM ?? v.ATM)}`));
-      const mixing = new Set((s.fertList || []).flatMap(f => (f.runList || []).map(x => x.FA)).filter(Boolean));
+      // in a mixer now, and held by one: for later (the day tank's filling, which FarmNet lists all day) or its valves opening
+      const mixing = new Set(mixingNow(s).filter(x => x.on).map(x => x.recipe));
+      const held = new Set([...(s.fertList || []).flatMap(mixingLater).map(x => x.FA), ...mixingNow(s).map(x => x.recipe)]);
       c.names = { programs: (programs.v || []).map(p => p.NM), recipes: recipes.map(r => r.NM) };   // for Copy…: no two alike
       // who uses a recipe: an irrigation program's water source (its number, from the program in full; else the name
       // FarmNet shows for it), a mixing program (by name: that list carries names)
@@ -287,7 +289,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
         const inUse = [], library = [];
         recipes.forEach(r => {
           const used = usersOf(r), mix = mixUsersOf(r), now = mixing.has(r.NM);
-          const users = [...used, ...mix, ...(now ? ['a mixer now'] : [])];
+          const users = [...used, ...mix, ...(now ? ['a mixer now'] : held.has(r.NM) ? ['a mixer, waiting'] : [])];
           const wrap = el('div', 'ir-card-wrap');
           const cardEl = recipeCard(r, colourOf(r.NM), [...used, ...mix], now, () => openRecipe(ctx, c, r, users));
           wrap.append(cardEl);
@@ -392,7 +394,7 @@ function waterPath(farm, s, colourOf, redraw, dress) {
     ['Water', show(val(d.dataList, 'Water Temp')?.V, '℃')], ['UV lamp', uvOf(d.dataList)]])));
   // the disinfected and non-disinfected tanks are not drawn (owner, 15 Dec 2026: "remove the disef and not disfect tanks
   // from this page" — FarmNet gives them no level reading); they stay out of "Other tanks" too
-  stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf)));
+  stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf, mixingNow(s).filter(x => x.mixer === f.id))));
   stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t, redraw, dress)));
   stage('Other tanks', tanks.filter(t => ![T.RAW, T.DAY, T.ACID, T.DISINFECTED, T.NOT_DISINFECTED].includes(t.type)).map(t => tankView(farm, t, redraw, dress)));
   if (s.valve) stage('To the plants', valveView(s.valve, colourOf));
@@ -481,16 +483,19 @@ function machine(name, run, rows) {
   return m;
 }
 
-function mixerView(f, colourOf) {
+function mixerView(f, colourOf, runs) {
   const m = el('div', 'ir-machine ir-mixer');
   const h = el('div', 'fc-unit-head'); h.append(el('b', null, f.name), el('span', 'pill ' + (f.run ? 'ok' : Number(f.status) ? 'warn' : ''), f.run ? 'Mixing' : Number(f.status) === 1 ? 'Paused' : Number(f.status) === 2 ? 'Stopped' : 'Idle'));
   m.append(h);
-  const now = (f.runList || [])[0];
-  if (now?.FA) {
-    const r = el('div', 'ir-now-recipe'); r.style.setProperty('--rc', colourOf(now.FA));
-    r.append(el('span', 'ir-dot'), el('span', null, `${now.FA} → ${now.TK || now.N || ''}`), el('span', 'hint', `${say(now.ST)}${now.TM ? ' · ' + now.TM + ' left' : ''}`));
+  const recipeLine = (name, to, hint) => {
+    const r = el('div', 'ir-now-recipe'); r.style.setProperty('--rc', colourOf(name));
+    r.append(el('span', 'ir-dot'), el('span', null, `${name} → ${to}`), el('span', 'hint', hint));
     m.append(r);
-  }
+  };
+  runs.forEach(x => recipeLine(x.recipe, x.to, `${say(x.state)}${x.left ? ' · ' + x.left + ' left' : ''}`));
+  // nothing mixed: the filling it holds for later. The time FarmNet gives it then is not a run's: not shown (19 Dec 2026)
+  if (!runs.length) mixingLater(f).slice(0, 1).forEach(x => recipeLine(x.FA, x.TK || x.N || '',
+    /level/i.test(x.MD || '') && !Number(f.status) ? 'Waiting · fills when the tank is low' : 'Waiting'));
   const line = (label, n, tn, scale, u) => {
     const v = num(val(f.dataList, n)?.V), t = num(val(f.dataList, tn)?.V);
     const row = el('div', 'ir-meas');

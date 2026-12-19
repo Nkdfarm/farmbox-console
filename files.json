@@ -1,5 +1,5 @@
 {
-  "version": "0.45.00",
+  "version": "0.45.01",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,7 +8,7 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "e60c02ebae04ad40c8405de46e96e89ad1a247dc" },
+    { "path": "index.html", "git": "104a606995883a64e9f4bc804fd28db982b3724c" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
@@ -44,10 +44,10 @@
     { "path": "js/farmnet/control.js", "git": "83b5fd6627ca13a2cc571012bfda2b9f2b8704fd" },
     { "path": "js/farmnet/irrigation-actions.js", "git": "063364d1344656a3c546f1b8df5630f60c1baa0d" },
     { "path": "js/farmnet/irrigation-day.js", "git": "0ba0a76d08c6a3d52f8aa7c526c0ea813e7baab7" },
-    { "path": "js/farmnet/irrigation-records.js", "git": "3972d13dafc69fed453b9b7372b2dab169aaa41d" },
+    { "path": "js/farmnet/irrigation-records.js", "git": "1fd908ec6bc364ee4e8c28a5ed25f72e0cde2d00" },
     { "path": "js/farmnet/irrigation-schedule.js", "git": "b4416898733e1188bb5c479b303cafb5b2196aae" },
     { "path": "js/farmnet/irrigation.js", "git": "e73ea7c104b276a90660b24e996a93119f551370" },
-    { "path": "js/farmnet/mixing.js", "git": "d6686df74e7bf6c03fd9c6974f6fcf283e1fced3" },
+    { "path": "js/farmnet/mixing.js", "git": "8c5a68e99dfe2cc3a99a1eac8f67da511940d3b5" },
     { "path": "js/farmnet/overview.js", "git": "260d43edfe533f62bbd7dd35a38a54eef466918b" },
     { "path": "js/farmnet/programs.js", "git": "4711e79abe4a99d1cf540631646422554b0e05ae" },
     { "path": "js/farmnet/recipes.js", "git": "8f20ff5c37b92f2cdc2c86348b4c1c99c8f228e6" },
@@ -113,7 +113,7 @@
     { "path": "js/product/review.js", "git": "ae27229dae16fc51284018d8e6a2574b93755a86" },
     { "path": "js/product/stock.js", "git": "49cca9875dd55fa3d620898d3a67582a9170f706" },
     { "path": "js/purchasing.js", "git": "96b0c5188005d984e9e225b8ca678906bea41bf5" },
-    { "path": "js/registry-catalogue.js", "git": "3e9e45d8de415288530448d107ec87153d12b264" },
+    { "path": "js/registry-catalogue.js", "git": "ce6979638c60fc2a9ff875f0c1398fd948a318f6" },
     { "path": "js/registry.js", "git": "920a675b36ea7e1aae40fe7a5da90736462371f5" },
     { "path": "js/report-capture.js", "git": "43fd0b2fa5154ecd3c9930e9f910e54a957391fa" },
     { "path": "js/report-rules.js", "git": "d65a6a88179dcb84a0fc5b6f5dcac0187d6356db" },
@@ -169,7 +169,7 @@
     { "path": "js/ui.js", "git": "ae7faf880eef1feb129abd7f85babaf9721523cf" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "37a3fc364813fd1b4e37ddb78753e38c9dbc5bab" },
+    { "path": "js/update.js", "git": "5e9bd7eebb2bccf47824c808f78119e94c390c09" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -193,7 +193,7 @@
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
     { "path": "styles.css", "git": "abc6e6579f4edf7cb25a79ab7da15c5f2c9182c3" },
-    { "path": "sw.js", "git": "e7f4ae7c8c554d123f2046522517b1e60995143b" },
-    { "path": "version.json", "git": "47d9f19686dd9684250ebeb7d160f476a4b7565c" }
+    { "path": "sw.js", "git": "f0e425774543f03332f32521ea0e13177e6487ae" },
+    { "path": "version.json", "git": "9ead23a30641a055334bc0af71cbab57161b89d6" }
   ]
 }

@@ -51,12 +51,11 @@ export function levelLimits(par) {
   if (!t || t.LVF !== true || lo === null || hi === null || lo < 0 || hi > 1000 || hi - lo < 20 + 50 + LEVEL_GAP) return null;
   return { min: lo + 20, max: hi - 50, top: hi };
 }
-// Water alone into a tank, by hand (owner, 20 Dec 2026): a mixing program with FarmNet's recipe "None". How many whole minutes it may
-// run from this level, FarmNet looking at none when started by hand; the function's own rule (fnlink.ts waterMinutes: 7 cm a minute up to the max; 13, the sump pumping too, never over the top)
+// Water alone into a tank, by hand (owner, 20 Dec 2026): a mixing program with FarmNet's recipe "None". How fast the mixer raises the
+// tank: 6 to 7 cm a minute (FB1, fillings of 17 and 18 Dec 2026)
 export const WATER_NAME = 'Water only';
-export const FILL_RATE = 7, FILL_RATE_SUMP = 13;
+export const FILL_RATE = 7;
 export const waterOnly = par => { const n = num(par?.FMID); return n !== null && n < 0; };
-export const waterMinutes = (level, max) => Math.max(0, Math.floor(Math.min((max - level) / FILL_RATE, (max + 50 - level) / FILL_RATE_SUMP)));
 export function levelsWrong(start, stop, lim) {
   if (!Number.isInteger(start) || !Number.isInteger(stop)) return 'Write both levels, in whole cm.';
   if (start < lim.min) return `Start at ${lim.min} cm or more: lower, what drinks from the tank runs dry.`;

@@ -271,7 +271,7 @@ const FARMNET = [
   // water alone into a tank, by hand only (owner, 20 Dec 2026). A person's: the AI never proposes it (ai-coverage.json)
   { name: 'water_add', family: 'water', label: 'Add a water-only filling', pages: IRR, revert: 'B', stageable: false,
     args: { id: centre, devId: mixer, changes: { type: 'object', required: true, label: 'What it fills', fields: { tank: { type: 'int', required: true, min: 0, label: 'the tank number' } } } },
-    hint: 'A person only: a mixing program with no recipe that never starts by itself, one a tank; fert_program_start runs it, for as many minutes as the level of the tank allows.',
+    hint: 'A person only: a mixing program with no recipe that never starts by itself, one a tank; fert_program_start runs it, for the minutes the person gives.',
     preview: a => `Add a water-only filling of tank ${a.changes?.tank}` },
 
   // the disinfector (the Dismart; owner, 19 Dec 2026): its program's days and times, or its on/off, and the two temperatures of

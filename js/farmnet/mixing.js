@@ -10,14 +10,14 @@
 // program fills a drawn tank, fillTank dresses the picture, dropBar is the target shown while a recipe card is dragged from
 // further down the page. The lines (mixingRows) stay on Mixing.
 // A tank may have one more: water alone (recipe None), by hand only, for when its EC is too high (owner, 20 Dec 2026: "a water only
-// program for day tank to run manually for few minutes"). addWater makes it (water_add), its ▶ starts it for as many minutes as keep the
-// tank under levelLimits' max (startWater; the function refuses more).
+// program for day tank to run manually for few minutes"). addWater makes it (water_add), its ▶ starts it for the minutes the person gives, with no
+// limit from the level: the tank has an overflow (startWater; owner, 20 Dec 2026).
 // mix_param answers the program in full: FMID its recipe, EN its on/off, SMD what starts it, SL / EL its levels, STID its
 // tank (named in TANK), FID its mixer, FORMULA the recipes it may take. A function older than mix_param refuses that read:
 // the row then shows what FarmNet's list says, and nothing can be changed.
 import { el, drawer, toast, busy, confirmDrawer, confirmPop, loading, fmtNum } from '../ui.js';
 import { askNow, bad, keptAtOf, num, colour, NO_SENSOR, short } from './shell.js';
-import { FILL_RATE, WATER_NAME, fillKind, fillsOn, levelLimits, levelsWrong, mixingNow, tod, waterMinutes, waterOnly } from './irrigation-records.js';
+import { FILL_RATE, WATER_NAME, fillKind, fillsOn, levelLimits, levelsWrong, mixingNow, tod, waterOnly } from './irrigation-records.js';
 import { kindIcon, pct } from './irrigation-day.js';
 import { startMixing } from './commands.js';
 import { readInf } from './recipes.js';
@@ -128,13 +128,11 @@ export function fillRow(ctx, c, { p, par, dev }, recipes, { records, unread, day
     const ctl = el('div', 'ir-ctl');
     ctl.onclick = e => e.stopPropagation(); ctl.onkeydown = e => e.stopPropagation();   // the row opens the window; these do not
     const mixer = (status?.fertList || []).find(f => Number(f.id) === Number(dev));
-    const lim = water ? levelLimits(par) : null, most = lim && level !== null ? waterMinutes(level, lim.max) : 0;
-    const no = !mixer ? 'FarmNet did not show its mixer' : filling ? 'It is filling now' : !water ? null : mixer.run !== false ? 'The mixer is running: wait until it has finished'
-      : !lim || level === null ? 'The level of the tank is not known now' : most < 1 ? `The tank is at ${level} cm: too full to add water (up to ${lim.max} cm)` : null;
+    const no = !mixer ? 'FarmNet did not show its mixer' : filling ? 'It is filling now' : !water ? null : mixer.run !== false ? 'The mixer is running: wait until it has finished' : null;
     const go = tagCmd(el('button', 'btn btn-sm ir-go-now', '▶'), 'fert_program_start', p.ID); go.type = 'button';
     go.setAttribute('aria-label', water ? `Add water to ${tank} now` : `Fill ${tank} now`); go.setAttribute('aria-disabled', String(!!no)); go.classList.toggle('is-disabled', !!no);
-    go.title = no || (water ? `Add water now, for ${most} min at most` : 'Fill it now, for some minutes; its levels do not change');
-    go.onclick = () => { if (no) return; if (water) startWater(ctx, c, p, { tank, level, max: lim.max, most }); else startMixing(ctx, c, mixer, p.ID, level === null ? null : `${tank} is at ${level} cm now${byLevel ? ` (by itself it fills from ${low} to ${high} cm)` : ''}. A start by hand runs for the minutes you give: watch the tank.`); };
+    go.title = no || (water ? 'Add water now, for some minutes' : 'Fill it now, for some minutes; its levels do not change');
+    go.onclick = () => { if (no) return; if (water) startWater(ctx, c, p, { tank, level, top: levelLimits(par)?.top ?? null }); else startMixing(ctx, c, mixer, p.ID, level === null ? null : `${tank} is at ${level} cm now${byLevel ? ` (by itself it fills from ${low} to ${high} cm)` : ''}. A start by hand runs for the minutes you give: watch the tank.`); };
     // water alone has no recipe to change and no on/off: it never starts by itself
     if (!water) ctl.append(onOffSwitch(ctx, c, p, par, name));
     ctl.append(go);
@@ -145,14 +143,16 @@ export function fillRow(ctx, c, { p, par, dev }, recipes, { records, unread, day
   return row;
 }
 
-// water alone, now: its minutes. at: the tank, its level, how high it may get, for how many minutes at most
+// water alone, now: its minutes. at: the tank, its level and its top in cm (null: not known)
 function startWater(ctx, c, p, at) {
   if (heldByRefill(ctx, c)) return;
   const name = nameOf(p), d = drawer(`Add water to ${at.tank}`, `${c.name} · by hand, now`);
-  const mins = el('input', 'input'); mins.type = 'number'; mins.min = '1'; mins.max = String(at.most); mins.step = '1'; mins.value = String(Math.min(2, at.most));
+  const mins = el('input', 'input'); mins.type = 'number'; mins.min = '1'; mins.max = '1440'; mins.step = '1'; mins.value = '3';
   const say = el('div', 'hint');
-  const read = () => { const m = Number(mins.value); return Number.isInteger(m) && m >= 1 && m <= at.most ? m : null; };
-  const paint = () => { const m = read(); say.textContent = m === null ? `1 to ${at.most} min: the tank may reach ${at.max} cm, the rest is for the sump.` : `The tank goes from ${at.level} to some ${at.level + m * FILL_RATE} cm; ${at.max} cm at most, the rest is for the sump.`; };
+  const read = () => { const m = Number(mins.value); return Number.isInteger(m) && m >= 1 && m <= 1440 ? m : null; };
+  // where the level ends, as far as it can be told
+  const ends = m => { const to = at.level === null ? null : at.level + m * FILL_RATE; return to === null ? '' : at.top !== null && to >= at.top ? `The tank goes from ${at.level} cm to its top (${at.top} cm): the rest goes to the overflow.` : `The tank goes from ${at.level} to some ${to} cm.`; };
+  const paint = () => { const m = read(); say.textContent = m === null ? 'Whole minutes, 1 to 1440.' : ends(m); };
   mins.oninput = paint; paint();
   const f = el('div', 'field'); f.append(el('label', null, 'Run time (minutes)'), mins, say);
   d.body.append(f, el('div', 'note', 'Water without fertiliser or acid: it lowers the EC, the pH hardly moves. Stay at the tank, and look at the EC on the mixer: it should fall to that of the water.'));
@@ -160,9 +160,9 @@ function startWater(ctx, c, p, at) {
   go.onclick = async () => {
     if (go.disabled) return;
     const m = read();
-    if (m === null) { toast(`Run time: 1 to ${at.most} minutes`, 'bad'); return; }
+    if (m === null) { toast('Run time: 1 to 1440 minutes', 'bad'); return; }
     go.disabled = true;
-    if (!(await confirmDrawer(`Add water for ${m} min?`, `"${name}" starts at once: water, no fertiliser, into ${at.tank}.`, 'Start it'))) { go.disabled = false; return; }
+    if (!(await confirmDrawer(`Add water for ${m} min?`, `"${name}" starts at once: water, no fertiliser, into ${at.tank}. ${ends(m)}`, 'Start it'))) { go.disabled = false; return; }
     busy(go, true, 'Sending…');
     try { const r = await runCommand('fert_program_start', { id: c.id, proId: p.ID, runTime: m * 60 }, { ctx }); toast(`Started "${name}" — FarmNet: ${r?.msg || 'OK'}`, 'ok'); }
     catch (e) { toast(e.message, 'bad'); busy(go, false, 'Add water…'); return; }
@@ -179,9 +179,9 @@ export function tankChoices(ctx, c, items, opened) {
   const own = named.filter(x => !waterOnly(x.par)).map(x => ({ label: `Fills ${x.p.ST}`, cta: 'Open its settings',
     say: `"${nameOf(x.p)}" fills ${x.p.ST} already. A tank has one filling program: two would both start when it is low. Open it to set its recipe, its levels and its on/off.`,
     act: d => { d.close(); opened(x); } }));
-  const dry = named.filter(x => levelLimits(x.par) && !named.some(y => waterOnly(y.par) && num(y.par.STID) === num(x.par.STID)));
+  const dry = named.filter(x => !waterOnly(x.par) && num(x.par?.STID) !== null && !named.some(y => waterOnly(y.par) && num(y.par.STID) === num(x.par.STID)));
   return [...own, ...dry.map(x => ({ label: `Water into ${x.p.ST}`, cta: 'Add it', cmd: 'water_add',
-    say: `"${WATER_NAME}": water without fertiliser into ${x.p.ST}, when its EC is too high. It never starts by itself: its ▶ starts it for the minutes you give, as long as the tank stays under ${levelLimits(x.par).max} cm.`,
+    say: `"${WATER_NAME}": water without fertiliser into ${x.p.ST}, when its EC is too high. It never starts by itself: its ▶ starts it for the minutes you give.`,
     act: async (d, btn) => {
       busy(btn, true, 'Making it…');
       try { const r = await runCommand('water_add', { id: c.id, devId: x.dev, changes: { tank: num(x.par.STID) } }, { ctx }); toast(`"${WATER_NAME}" made — FarmNet: ${r?.msg || 'OK'}`, 'ok'); }

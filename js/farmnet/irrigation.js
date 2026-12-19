@@ -30,6 +30,7 @@ import { openSunCycle, newSunCycle } from './suncycle.js';
 import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, linked, enNowOf, programOn } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { mixingRows, tankOf, fillTank, dropBar, clearBar } from './mixing.js';
+import { openCleaning } from './cleaning.js';
 import { valvesSection, rangesSection } from './valves.js';
 import { refillButtons, refillLog, refillPanel } from './refill.js';
 import { refillsOf } from './refill-state.js';
@@ -68,7 +69,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       // two questions: a route FarmNet does not answer for must not take the mixer's temperature with it
       const real = ids => (ids.length ? ask(farm, 'source_real', { srcId: ids.join(',') }) : []);
       const [temp, way] = await Promise.all([soft(real(temps)), soft(real(routes ? [routes.A, routes.B] : []))]);
-      return { temp: temp.v ? waterTemp(temps, temp.v) : null, chiller: routes ? chillerNow(routes, way.v || []) : null };
+      return { temp: temp.v ? waterTemp(temps, temp.v) : null, chiller: routes ? chillerNow(routes, way.v || []) : null, routes };
     })());
     const per = await Promise.all(cl.map(async c => {
       const [programs, manual, formulas, records] = await Promise.all([
@@ -107,7 +108,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       valveRecs.signals = { centre: c.id, v: valveSignals.v };
       return { programs, manual, formulas, records, params, mixProgs, mixPars, suns, valveRecs };
     }));
-    const live = (await extra).v || { temp: null, chiller: null };
+    const live = (await extra).v || { temp: null, chiller: null, routes: null };
     if (!ctx.live()) return;
 
     cl.forEach((c, i) => {
@@ -161,7 +162,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
         if (!item) return;
         fillTank(ctx, c, node, txt, item, recipes, fullMark);
         fills.push({ item, node, name: t.name });
-      }));
+      }, d => openCleaning(ctx, c, d, live.routes)));
 
       const th = el('div', 'fc-head fc-subhead');
       // the hint takes what room is left, cut with …, so the day switcher adds no line
@@ -389,7 +390,7 @@ const fullKey = (farm, t) => `fbc_fn_full_${farm.id}_${t.id}`;
 const fullOf = (farm, t) => { const n = num(pref.get(fullKey(farm, t))); return n && n > 0 ? n : FULL_DEFAULT; };
 
 // dress(tank, its node, its text, its full mark line): what the page adds to a tank a mixing program fills
-function waterPath(farm, s, colourOf, redraw, live, dress) {
+function waterPath(farm, s, colourOf, redraw, live, dress, settings) {
   const tanks = s.tankList || [], disi = s.disiList || [], to = mixerFlows(s), cleaning = disi.some(d => d.run);
   const flow = el('div', 'ir-flow');
   const stage = (title, ...items) => {
@@ -407,7 +408,7 @@ function waterPath(farm, s, colourOf, redraw, live, dress) {
   const mixing = stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf, mixingNow(s).filter(x => x.mixer === f.id), live.temp)));
   const day = stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t, redraw, dress)));
   const plants = stage('To the plants', s.valve ? valveView(s.valve, colourOf) : null);
-  const clean = stage('Cleaning', disi.map(d => cleanerView(d)));
+  const clean = stage('Cleaning', disi.map(d => cleanerView(d, settings)));
   const chill = clean && live.chiller ? stage('Cooling', chillerView(live.chiller)) : null;
   const other = stage('Other tanks', tanks.filter(t => ![T.RAW, T.DAY, T.ACID, T.DISINFECTED, T.NOT_DISINFECTED].includes(t.type)).map(t => tankView(farm, t, redraw, dress)));
   // the day tank over the valves, two halves of one height; an arrow beside each half
@@ -531,8 +532,8 @@ function flowLine(list) {
   return [r];
 }
 
-// the disinfector: the mixer's own measures, and its UV lamp
-function cleanerView(d) {
+// the disinfector: the mixer's own measures, its UV lamp, and ✎ its settings (cleaning.js)
+function cleanerView(d, settings) {
   const m = el('div', 'ir-machine ir-cleaner'), list = d.dataList, uv = uvOf(list), st = Number(d.status);
   const h = el('div', 'fc-unit-head');
   h.append(el('b', null, d.name));
@@ -545,6 +546,10 @@ function cleanerView(d) {
     h.append(b);
   }
   h.append(el('span', 'pill ' + (d.run ? 'ok' : st ? 'warn' : ''), d.run ? 'Running' : st === 1 ? 'Paused' : st === 2 ? 'Stopped' : 'Idle'));
+  const pen = el('button', 'btn btn-ghost btn-sm ir-pen', '✎'); pen.type = 'button';
+  pen.title = 'Its settings: days, times, and the chiller\'s temperatures'; pen.setAttribute('aria-label', `Settings of ${d.name}`);
+  pen.onclick = () => settings(d);
+  h.append(pen);
   m.append(h);
   (d.disiList || []).slice(0, 2).forEach(x => {
     const r = el('div', 'ir-now-recipe');

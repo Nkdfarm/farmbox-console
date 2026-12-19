@@ -25,6 +25,7 @@ const when = at => farmLocal(at).replace('T', ' ').slice(0, 16);
 const WHAT = {
   program_set: 'changed', formula_set: 'changed', program_remove: 'deleted', formula_remove: 'deleted',
   program_restore: 'put back', formula_restore: 'put back', mix_set: 'changed', mix_restore: 'put back',
+  disi_set: 'changed', disi_restore: 'put back', chiller_set: 'changed', chiller_restore: 'put back',
 };
 const nameOk = n => n.length > 0 && n.length <= 40 && !/[\u0000-\u001f<>]/.test(n);
 
@@ -130,10 +131,15 @@ const listOf = (ctx, c, kind, object, limit) =>
   rpc('farmnet_snapshots', { p_farm: ctx.farm.id, p_centre: c.id, p_kind: kind, p_object: object ?? null, p_limit: limit }, { quiet: true });
 
 // the command that puts a kept copy back; a mixing program's (0310) gives back its recipe only
-const RESTORE = { program: 'program_restore', recipe: 'formula_restore', mixing: 'mix_restore' };
+const RESTORE = { program: 'program_restore', recipe: 'formula_restore', mixing: 'mix_restore', disinfection: 'disi_restore', chiller: 'chiller_restore' };
+// what comes back of the disinfector's program and of the chiller (0312)
+const PART = { disinfection: ['days and times', 'Its on/off stays as it is now.'], chiller: ['two temperatures', 'Nothing else changes.'] };
 async function restore(ctx, c, kind, s, inPlace, after) {
-  const ok = await confirmDrawer(kind === 'mixing' ? `Put the recipe of "${s.name}" back?` : inPlace ? `Put "${s.name}" back as it was?` : `Make "${s.name}" again?`,
-    kind === 'mixing'
+  const part = PART[kind];
+  const ok = await confirmDrawer(part ? `Put the ${part[0]} of "${s.name}" back?` : kind === 'mixing' ? `Put the recipe of "${s.name}" back?` : inPlace ? `Put "${s.name}" back as it was?` : `Make "${s.name}" again?`,
+    part
+      ? `"${s.name}" gets back the ${part[0]} it had on ${when(s.at)}, before it was ${WHAT[s.action] || 'changed'} by ${s.by}. ${part[1]} What it is now is kept too: this can be undone the same way.`
+      : kind === 'mixing'
       ? `"${s.name}" mixes again the recipe it had on ${when(s.at)}, before it was ${WHAT[s.action] || 'changed'} by ${s.by}. Its on/off and its levels stay as they are now.`
       : inPlace
       ? `"${s.name}" becomes as it was on ${when(s.at)}, before it was ${WHAT[s.action] || 'changed'} by ${s.by}.${kind === 'program' ? ' Its on/off stays as it is now.' : ''} What it is now is kept too: this can be undone the same way.`

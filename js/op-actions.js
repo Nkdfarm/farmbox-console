@@ -63,11 +63,13 @@ export function actionsOf(o, ctx) {
 const fnPrefix = o => o.command.split('_')[0];
 export function farmnetUndo(o) {
   const id = o.args?.id;
-  if (id == null || !['program', 'formula', 'diy', 'mix'].includes(fnPrefix(o))) return null;
+  if (id == null || !['program', 'formula', 'diy', 'mix', 'disi', 'chiller'].includes(fnPrefix(o))) return null;
   // a program setting's DIY (FarmNet › Windows, 0289): the copy kept before it — its periods back, or FarmNet's DIY remove
   // when it was not DIY then (diy_add)
   if (fnPrefix(o) === 'diy') return o.snapshot_id ? { name: 'diy_restore', args: { id, snapshot: o.snapshot_id }, text: 'FarmNet gets back the DIY periods kept just before this change (or the setting its own value again, when it was not DIY then).' } : null;
   if (fnPrefix(o) === 'mix') return o.snapshot_id ? { name: 'mix_restore', args: { id, snapshot: o.snapshot_id }, text: 'The mixing program gets back the recipe it had just before this change. Its on/off and its levels stay as they are now.' } : null;
+  if (fnPrefix(o) === 'disi') return o.snapshot_id ? { name: 'disi_restore', args: { id, snapshot: o.snapshot_id }, text: 'The cleaning program gets back the days and times it had just before this change. Its on/off stays as it is now.' } : null;
+  if (fnPrefix(o) === 'chiller') return o.snapshot_id ? { name: 'chiller_restore', args: { id, snapshot: o.snapshot_id }, text: 'The chiller gets back the two temperatures it had just before this change.' } : null;
   if (o.snapshot_id) return { name: `${fnPrefix(o)}_restore`, args: { id, snapshot: o.snapshot_id }, text: 'FarmNet gets back the copy kept just before this change.' };
   if (o.args?.created != null) return { name: `${fnPrefix(o)}_remove`, args: { id, proId: o.args.created }, text: `FarmNet deletes the ${fnPrefix(o) === 'program' ? 'program' : 'recipe'} ${o.args.created} this made (a copy is kept, to make it again).` };
   return null;
@@ -169,6 +171,7 @@ export function undoneBy(o) {
     case 'refill_start': return 'Undone by Finish refill on FarmNet › Irrigation';
     case 'refill_end': return 'Undone by Refill tanks… on FarmNet › Irrigation';
     case 'mix_set': return 'Undone by its switch on FarmNet › Irrigation';
+    case 'disi_set': return 'Undone by its switch on FarmNet › Irrigation (the pencil of the disinfector)';
     case 'climate_set': return 'Undone by setting the old values again on FarmNet › Climate';
     case 'irrigation_program_start': case 'irrigation_pause': case 'fert_pause': return 'Over, or changed since';
     default: return 'Nothing to undo: start it again if needed';

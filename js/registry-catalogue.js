@@ -267,6 +267,31 @@ const FARMNET = [
     args: { id: centre, devId: mixer }, hint: 'A person only, after the checks at the tanks: starts the mixer again and reads it back.',
     preview: () => 'Refill mode finished: the mixer back on automatic' },
 
+  // the disinfector (the Dismart; owner, 19 Dec 2026): its program's days and times, or its on/off, and the two temperatures of
+  // the chiller. A copy is kept before each (0312): put back (A). A person's: the AI never proposes them (ai-coverage.json)
+  { name: 'disi_set', family: 'water', label: 'Change a cleaning program', pages: IRR, revert: 'A', stageable: false,
+    args: { id: centre, proId, changes: { type: 'object', required: true, label: 'What changes', fields: {
+      on: { type: 'boolean', label: 'on or off, alone' },
+      days: { type: 'object', label: 'the days', fields: { mode: { type: 'int', required: true, enum: [0, 1, 2, 3, 4], label: '0 every day, 1 every N days, 2 weekdays, 3 odd, 4 even dates' },
+        every: { type: 'int', min: 1, max: 365, label: 'every N days' }, weekdays: { type: 'int', min: 1, max: 127, label: 'bit 0 Monday … bit 6 Sunday' },
+        from: { type: 'date', label: 'the first day' }, to: { type: 'string', max: 10, label: 'the last day, or empty' } } },
+      times: { type: 'array', min: 1, max: 10, label: 'the times', items: { type: 'object', fields: { i: { type: 'int', required: true, min: 0, max: 9, label: 'its place, from 0' },
+        use: { type: 'boolean', required: true, label: 'in use' }, st: secs('its start after midnight', 0, 86399, true), et: secs('its end after midnight', 0, 86399, true) } } } } } },
+    hint: 'A person only: the days and times of the disinfector\'s program, or its on/off alone. The dose, the lamp, the levels and the acid are changed on FarmNet.',
+    preview: a => `Change cleaning program ${a.proId}: ${[a.changes?.days ? 'its days' : '', a.changes?.times ? 'its times' : '', a.changes?.on !== undefined ? (a.changes.on ? 'on' : 'off') : ''].filter(Boolean).join(', ') || 'nothing'}`,
+    anchor: keyed('disi_set', a => a.proId) },
+  { name: 'disi_restore', family: 'water', label: 'Put the days and times of a cleaning program back as they were', pages: IRR, revert: 'A', stageable: false,
+    args: { id: centre, snapshot }, hint: SNAPSHOT_HINT + 'the cleaning program gets back its days and times; its on/off and everything else stay as they are now. A person only.',
+    preview: () => 'Put the days and times of a cleaning program back as they were', anchor: keyed('disi_restore', a => a.snapshot) },
+  { name: 'chiller_set', family: 'water', label: 'Change the temperatures of the chiller', pages: IRR, revert: 'A', stageable: false,
+    args: { id: centre, devId: { type: 'int', required: true, min: 0, label: 'The chiller\'s route (Route B) on FarmNet' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
+      on_at: { type: 'number', min: 15, max: 40, unit: '°C', label: 'the chiller starts at' }, off_under: { type: 'number', min: 15, max: 40, unit: '°C', label: 'the chiller stops under' } } } },
+    hint: 'A person only: the temperatures of the water in the disinfector at which FarmNet sends it through the chiller, and back to the direct way; at least 1 °C apart.',
+    preview: a => `Chiller: ${[a.changes?.on_at !== undefined ? `starts at ${a.changes.on_at} °C` : '', a.changes?.off_under !== undefined ? `stops under ${a.changes.off_under} °C` : ''].filter(Boolean).join(', ') || 'nothing'}` },
+  { name: 'chiller_restore', family: 'water', label: 'Put the temperatures of the chiller back as they were', pages: IRR, revert: 'A', stageable: false,
+    args: { id: centre, snapshot }, hint: SNAPSHOT_HINT + 'the chiller gets back its two temperatures. A person only.',
+    preview: () => 'Put the temperatures of the chiller back as they were', anchor: keyed('chiller_restore', a => a.snapshot) },
+
   // climate setpoints: FarmNet's own parameters, no copy kept before a change (0283 keeps programs and recipes only) —
   // undone by setting the old values again, which the log keeps (B)
   { name: 'climate_set', family: 'climate', label: 'Change climate setpoints', pages: ['#/farmnet/climate'], revert: 'B', stageable: false,

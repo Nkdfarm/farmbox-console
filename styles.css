@@ -1732,7 +1732,13 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .win-steps li.is-bad { color: var(--error); }
 .ir-meas { display: flex; align-items: baseline; gap: 8px; }
 .ir-meas b { font-size: var(--text-lg); }
-.ir-meas .ir-off { color: var(--warning); }
+.ir-meas .ir-off, .ir-clean .ir-off { color: var(--warning); }
+.ir-pen { flex: 0 0 auto; padding: 0 6px; min-height: 24px; }
+/* the settings of the disinfector (cleaning.js) */
+.ir-clean-h { display: flex; justify-content: space-between; gap: 8px; padding-top: 8px; }
+.ir-clean .ir-prog-slot.is-off .ir-prog-times { opacity: .55; }
+.ir-clean .ir-prog-slot { grid-template-columns: 40px 1fr auto; }
+@media (max-width: 640px) { .ir-clean .ir-prog-slot { grid-template-columns: 40px 1fr; } .ir-clean .ir-prog-slot > :last-child { grid-column: 2; } }
 .ir-now-recipe { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: var(--text-xs); }
 .ir-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--rc, var(--text-faint)); flex: none; }
 .ir-gauge-wrap { margin: 2px 0 4px; }

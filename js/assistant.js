@@ -461,6 +461,8 @@ const short = r => {
 const doCard = (name, args, summary, unit) => {
   const f = ctx.farm();
   const farm = typeof unit === 'string' && unit && f && unit !== f.id && getCommand(name)?.kind === 'farmnet' ? { ...f, id: unit } : f;
+  // set by a person in its own window, never from a card (supabase/functions/assistant/plan.ts personOnly)
+  if (name === 'mix_set' && (args?.changes?.start !== undefined || args?.changes?.stop !== undefined)) throw new Error('The levels of a tank are set in its own window, on FarmNet › Irrigation');
   return runCommand(name, args, { actor: 'human', source: 'assistant', summary, ctx: { farm } });
 };
 

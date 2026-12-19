@@ -1686,8 +1686,8 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-arr.is-down .ir-arr-svg { width: 21px; height: 24px; }
 /* water runs here now: flashing blue (owner, 19 Dec 2026), steady for who asks for less motion; dashed: not known */
 .ir-arr.is-lit { color: var(--accent); }
-.ir-arr.is-lit .ir-arr-svg { stroke-width: 3; opacity: 1; animation: irFlash 1.2s ease-in-out infinite; }
-@keyframes irFlash { 50% { opacity: .2; } }
+.ir-arr.is-lit .ir-arr-svg { stroke-width: 3; opacity: 1; animation: irFlows 1.2s ease-in-out infinite; }
+@keyframes irFlows { 50% { opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .ir-arr.is-lit .ir-arr-svg { animation: none; } }
 .ir-arr.is-unknown .ir-arr-svg { stroke-dasharray: 2 5; }
 .ir-pair { display: flex; align-items: stretch; gap: 6px; flex: none; }
@@ -1786,7 +1786,21 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-row.is-open { height: 72px; }
 .ir-row.is-open .ir-label { overflow: hidden; }
 .ir-row.is-open .ir-label b, .ir-row.is-open .ir-label .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
-.ir-label .ir-sun { margin-left: 4px; padding: 0 4px; font-size: var(--text-2xs); }
+/* what starts a program, before its name (irrigation-day.js kindIcon, 20 Dec 2026) */
+.ir-kind { display: inline-flex; width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; color: var(--text-muted); flex: none; }
+.ir-kind svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ir-kind.is-sun { color: var(--warning); } .ir-kind.is-level { color: var(--accent); }
+.ir-key .ir-kind { margin-right: 0; }
+.ir-fill-note { position: absolute; inset: 0 12px; display: flex; align-items: center; overflow: hidden; white-space: nowrap; pointer-events: none; }
+/* the two levels of a tank's filling, in its window (mixing.js levelFields) */
+.ir-lvl { position: relative; height: 12px; margin: 12px 0 4px; border-radius: 6px; background: var(--track-soft); }
+.ir-lvl i { position: absolute; top: 0; bottom: 0; }
+.ir-lvl-ok { background: color-mix(in srgb, var(--text-faint) 30%, transparent); }
+.ir-lvl-band { background: var(--accent); border-radius: 6px; }
+.ir-lvl .ir-lvl-now { top: -4px; bottom: -4px; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); }
+.ir-lvl-ends { display: flex; justify-content: space-between; }
+.ir-wrong { color: var(--error); }
+.ir-new-what { flex-wrap: wrap; }
 .ir-axis .ir-label { background: none; }
 /* a program switched off: dimmed, but its switch and Water now stay readable */
 .ir-row.is-off > .ir-track, .ir-row.is-off .ir-label > :not(.ir-ctl) { opacity: .45; }

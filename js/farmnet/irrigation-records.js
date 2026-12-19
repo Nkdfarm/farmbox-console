@@ -31,6 +31,43 @@ export const fromDayTank = (srcs, tanks) => {
 };
 export const recipeWord = (recipe, fromDay) => recipe || (fromDay ? 'Day Tank' : 'no recipe');
 
+// What starts a program (owner, 20 Dec 2026: "a special icon for all program when cycle, time based or level based"):
+// 'sun' a cycle that follows the sun, 'cycle', 'time', 'level' (a tank's filling), 'signal' anything else (light sum, substrate
+// weight, an outside contact); null when FarmNet did not say. par: the program in full; md: the word of FarmNet's list.
+const wordKind = md => { const s = String(md ?? '').trim(); return /cycl|循环/i.test(s) ? 'cycle' : /timer|定时/i.test(s) ? 'time' : /level|液位/i.test(s) ? 'level' : s && !/^-+$/.test(s) ? 'signal' : null; };
+export function kindOf(par, md) {
+  const m = num(par?.SMD);
+  return m === null ? wordKind(md) : isSunCycle(par) ? 'sun' : m === 1 ? 'cycle' : m === 0 ? 'time' : 'signal';
+}
+export const fillKind = (par, md) => { const m = num(par?.SMD); return m === null ? wordKind(md) : m === 1 ? 'level' : m === 0 ? 'time' : 'signal'; };
+
+// The two levels of a tank's filling, in cm: how low it may start, how high it may stop — the function's own rule
+// (supabase/functions/farmnet/fnlink.ts levelLimits, which says why; it refuses whatever this lets through)
+export const LEVEL_GAP = 30;
+export function levelLimits(par) {
+  const t = (Array.isArray(par?.TANK) ? par.TANK : []).find(x => Number(x?.ID) === Number(par.STID));
+  const lo = num(t?.LVL), hi = num(t?.LVH);
+  if (!t || t.LVF !== true || lo === null || hi === null || lo < 0 || hi > 1000 || hi - lo < 20 + 50 + LEVEL_GAP) return null;
+  return { min: lo + 20, max: hi - 50, top: hi };
+}
+export function levelsWrong(start, stop, lim) {
+  if (!Number.isInteger(start) || !Number.isInteger(stop)) return 'Write both levels, in whole cm.';
+  if (start < lim.min) return `Start at ${lim.min} cm or more: lower, what drinks from the tank runs dry.`;
+  if (stop > lim.max) return `Stop at ${lim.max} cm or less: higher, the tank could overflow when the sump pumps back into it.`;
+  if (stop - start < LEVEL_GAP) return `Leave at least ${LEVEL_GAP} cm between the two.`;
+  return null;
+}
+// the fillings of one mixing program on a day, from FarmNet's mixing records → [{ a, b: minutes after midnight, vol, recipe,
+// manual }]; a start ended at once with no water is none (19 Dec 2026 14:19:17)
+export function fillsOn(records, name, day) {
+  const on = t => String(t || '').startsWith(day);
+  return (records || []).filter(r => String(r?.NM ?? '').trim() === name && (on(r.ST) || on(r.ET)) && !(r.ST === r.ET && !(Number.parseFloat(r.VLM) > 0)))
+    .map(r => {
+      const a = on(r.ST) ? tod(r.ST) : 0, end = on(r.ET) ? tod(r.ET) : String(r.ET || '') > day ? 1440 : null;
+      return { a, b: end !== null && end > a ? end : a + 1, vol: Number.parseFloat(r.VLM) || 0, recipe: r.FNM, manual: /manual|手动/i.test(r.MD || '') };
+    }).sort((x, y) => x.a - y.a);
+}
+
 // What each mixer mixes now, from the centre's status (irrigation_detail) → [{ mixer, recipe, to, state, left, on, fill: the day tank's }]; on: the
 // mixer runs (else it is opening its valves). FarmNet keeps the filling of the day tank in a mixer's list all day, "Wait Run",
 // also while a crop program waters through that mixer: that row is not a run (owner, 19 Dec 2026: "the day tank recipe looks

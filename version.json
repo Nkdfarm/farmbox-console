@@ -1,5 +1,5 @@
 {
-  "version": "0.43.01",
-  "released": "2026-12-19",
-  "note": "The water path shows where water runs now"
+  "version": "0.44.00",
+  "released": "2026-12-20",
+  "note": "The day tank is filled from its own line among the programs"
 }

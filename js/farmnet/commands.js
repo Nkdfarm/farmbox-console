@@ -45,7 +45,8 @@ export async function startIrrigation(ctx, c) {
   d.footer.append(go);
 }
 
-export async function startMixing(ctx, c, f) {
+// pick: the program chosen first; note: what is said above (the tank's level)
+export async function startMixing(ctx, c, f, pick, note) {
   if (heldByRefill(ctx, c)) return;
   const d = drawer('Start a mixing program', `${c.name} · ${f.name} · by hand, now`);
   d.body.append(loading('Reading the programs…'));
@@ -53,7 +54,8 @@ export async function startMixing(ctx, c, f) {
   try { list = await ask(ctx.farm, 'fert_manual', { id: c.id, devId: f.id }) || []; } catch (e) { d.body.textContent = ''; d.body.append(bad(e.message)); return; }
   d.body.textContent = '';
   if (!list.length) { d.body.append(el('div', 'note', 'FarmNet lists no mixing program for this mixer.')); return; }
-  const sel = selectBox(list.map(p => [String(p.ID), `${p.NM} — recipe ${p.FNM || 'none'} → ${p.TNM || '—'}`]), String(list[0].ID));
+  const sel = selectBox(list.map(p => [String(p.ID), `${p.NM} — recipe ${p.FNM || 'none'} → ${p.TNM || '—'}`]), String((list.find(p => Number(p.ID) === Number(pick)) || list[0]).ID));
+  if (note) d.body.append(el('div', 'note warn', note));
   const mins = el('input', 'input'); mins.type = 'number'; mins.min = '1'; mins.max = '1440'; mins.step = '1'; mins.value = '10';
   d.body.append(field('Program', sel), field('Run time (minutes)', mins, 'Sent to FarmNet in seconds.'));
   const go = tagCmd(el('button', 'btn btn-primary', 'Start…'), 'fert_program_start');

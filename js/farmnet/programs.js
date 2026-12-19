@@ -41,11 +41,29 @@ export function treeOf(data) {
 }
 
 // a new program: its name, then FarmNet makes it (switched off) and it opens in full
-export async function newProgram(ctx, c, recipes, existing, redraw) {
+// fills: [{ name, tank, open }] the programs that fill a tank already (owner, 20 Dec 2026). A tank has one: two would both
+// start when it is low, perhaps with two recipes, so choosing the tank here opens the one it has
+export async function newProgram(ctx, c, recipes, existing, redraw, fills = []) {
   const d = drawer('Add an irrigation program', `${c.name} · FarmNet makes it switched off; you set it next`);
   const name = el('input', 'input'); name.maxLength = 40; name.placeholder = 'e.g. Lettuce bay 3';
   const w = el('div', 'field'); w.append(el('label', null, 'Name'), name);
-  d.body.append(w, el('div', 'hint', 'It is made with FarmNet\'s own defaults and stays off until you give it valves and times and switch it on.'));
+  const plants = el('div'), tank = el('div'); tank.hidden = true;
+  plants.append(w, el('div', 'hint', 'It is made with FarmNet\'s own defaults and stays off until you give it valves and times and switch it on.'));
+  const toTank = el('button', 'btn btn-primary', 'Open its settings'); toTank.type = 'button'; toTank.hidden = true;
+  if (fills.length) {
+    const seg = el('div', 'seg ir-new-what'), f = el('div', 'field');
+    const choose = (b, x) => {
+      seg.querySelectorAll('button').forEach(y => y.setAttribute('aria-pressed', String(y === b)));
+      plants.hidden = !!x; tank.hidden = !x; go.hidden = !!x; toTank.hidden = !x;
+      if (!x) return;
+      tank.replaceChildren(el('div', 'note', `"${x.name}" fills ${x.tank} already. A tank has one filling program: two would both start when it is low. Open it to set its recipe, its levels and its on/off.`));
+      toTank.onclick = () => { d.close(); x.open(); };
+    };
+    const add = (label, x) => { const b = el('button', 'seg-btn', label); b.type = 'button'; b.setAttribute('aria-pressed', String(!x)); b.onclick = () => choose(b, x); seg.append(b); };
+    add('Waters plants', null); fills.forEach(x => add(`Fills ${x.tank}`, x));
+    f.append(el('label', null, 'What it does'), seg); d.body.append(f);
+  }
+  d.body.append(plants, tank);
   const go = tagCmd(el('button', 'btn btn-primary', 'Add it'), 'program_add');
   go.onclick = async () => {
     const n = name.value.trim();
@@ -65,7 +83,7 @@ export async function newProgram(ctx, c, recipes, existing, redraw) {
     if (Number.isInteger(id)) openProgram(ctx, c, { ID: id, NM: n }, recipes, undefined, redraw);
     else redraw();
   };
-  d.footer.append(go);
+  d.footer.append(go, toTank);
   setTimeout(() => name.focus(), 50);
 }
 

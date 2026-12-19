@@ -36,8 +36,8 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { fromDayTank, isCycle, mixingLater, mixingNow, recipeWord, refused, tod, valveIdsOf } from './irrigation-records.js';
-import { DAY_SPANS, ask, bad, card, centres, colour, link, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
+import { fromDayTank, isCycle, mixerTempIds, mixingLater, mixingNow, recipeWord, refused, tod, valveIdsOf, waterTemp } from './irrigation-records.js';
+import { DAY_SPANS, ask, bad, card, centres, colour, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
 const T = { RAW: 4, DAY: 5, DISINFECTED: 6, NOT_DISINFECTED: 7, ACID: 8 };
@@ -58,6 +58,10 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
     const log = { ...cmds, v: (cmds.v || []).slice(0, 10) };
     const refills = ctx.refills = refillsOf(cmds.v);      // refill mode (19 Dec 2026): the mixers paused to refill the tanks
     if (!cl.length) { body.append(el('div', 'note', 'FarmNet lists no fertigation centre.')); return; }
+    const mixerTemp = soft((async () => {
+      const ids = mixerTempIds(await sourcesOf(farm), cl.flatMap(c => c.status.v?.fertList || []));
+      return ids.length ? waterTemp(ids, await ask(farm, 'source_real', { srcId: ids.join(',') })) : null;
+    })());
     const per = await Promise.all(cl.map(async c => {
       const [programs, manual, formulas, records] = await Promise.all([
         soft(ask(farm, 'irrigation_programs', { id: c.id })),
@@ -95,6 +99,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       valveRecs.signals = { centre: c.id, v: valveSignals.v };
       return { programs, manual, formulas, records, params, mixProgs, mixPars, suns, valveRecs };
     }));
+    const temp = (await mixerTemp).v ?? null;
     if (!ctx.live()) return;
 
     cl.forEach((c, i) => {
@@ -143,7 +148,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       if (c.status.e) k.append(bad(c.status.e));
       // the tanks a mixing program fills (19 Dec 2026): the picture shows its recipe and changes it
       const fills = [];
-      if (!c.status.e) k.append(waterPath(farm, s, colourOf, go, (t, node, txt, fullMark) => {
+      if (!c.status.e) k.append(waterPath(farm, s, colourOf, go, temp, (t, node, txt, fullMark) => {
         const item = tankOf(mixPars, t);
         if (!item) return;
         fillTank(ctx, c, node, txt, item, recipes, fullMark);
@@ -376,7 +381,7 @@ const fullKey = (farm, t) => `fbc_fn_full_${farm.id}_${t.id}`;
 const fullOf = (farm, t) => { const n = num(pref.get(fullKey(farm, t))); return n && n > 0 ? n : FULL_DEFAULT; };
 
 // dress(tank, its node, its text, its full mark line): what the page adds to a tank a mixing program fills
-function waterPath(farm, s, colourOf, redraw, dress) {
+function waterPath(farm, s, colourOf, redraw, temp, dress) {
   const tanks = s.tankList || [];
   const flow = el('div', 'ir-flow');
   const stage = (title, ...items) => {
@@ -394,7 +399,7 @@ function waterPath(farm, s, colourOf, redraw, dress) {
     ['Water', show(val(d.dataList, 'Water Temp')?.V, '℃')], ['UV lamp', uvOf(d.dataList)]])));
   // the disinfected and non-disinfected tanks are not drawn (owner, 15 Dec 2026: "remove the disef and not disfect tanks
   // from this page" — FarmNet gives them no level reading); they stay out of "Other tanks" too
-  stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf, mixingNow(s).filter(x => x.mixer === f.id))));
+  stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf, mixingNow(s).filter(x => x.mixer === f.id), temp)));
   stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t, redraw, dress)));
   stage('Other tanks', tanks.filter(t => ![T.RAW, T.DAY, T.ACID, T.DISINFECTED, T.NOT_DISINFECTED].includes(t.type)).map(t => tankView(farm, t, redraw, dress)));
   if (s.valve) stage('To the plants', valveView(s.valve, colourOf));
@@ -483,7 +488,8 @@ function machine(name, run, rows) {
   return m;
 }
 
-function mixerView(f, colourOf, runs) {
+// temp: its water's temperature in ℃ (its EC probe's), or null: the line is left out
+function mixerView(f, colourOf, runs, temp) {
   const m = el('div', 'ir-machine ir-mixer');
   const h = el('div', 'fc-unit-head'); h.append(el('b', null, f.name), el('span', 'pill ' + (f.run ? 'ok' : Number(f.status) ? 'warn' : ''), f.run ? 'Mixing' : Number(f.status) === 1 ? 'Paused' : Number(f.status) === 2 ? 'Stopped' : 'Idle'));
   m.append(h);
@@ -509,6 +515,7 @@ function mixerView(f, colourOf, runs) {
   m.append(line('EC', 'EC', 'EC Target', EC_SCALE, 'mS/cm'), line('pH', 'pH', 'pH Target', PH_SCALE, ''));
   const fl = val(f.dataList, 'Flow');
   if (fl) { const r = el('div', 'ir-meas'); r.append(el('span', 'hint', 'Flow'), el('b', null, show(fl.V, (fl.U || '').replace('m3', 'm³')))); m.append(r); }
+  if (temp !== null) { const r = el('div', 'ir-meas'); r.append(el('span', 'hint', 'Temp'), el('b', null, `${fmtNum(temp, 1)} °C`)); m.append(r); }
   if (f.next && f.next !== '----') m.append(el('div', 'hint', `next mixing ${short(f.next)}`));
   return m;
 }

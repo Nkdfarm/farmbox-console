@@ -50,6 +50,16 @@ export function mixingNow(status) {
 // the fillings a mixer holds for later
 export const mixingLater = f => (f?.runList || []).filter(x => aRecipe(x?.FA) && atRest(x.ST));
 
+// The water's temperature in the mixer (owner, 19 Dec 2026). FarmNet's status of a mixer has none; its EC probes measure one,
+// listed among the signal sources as "Fismart-0 › EC1 Water Temp" for the mixer "Fismart-S": found by the name's first word, so
+// only when the farm has one mixer (with two, whose probe it is would be a guess) → the sources' ids, the first probe first
+export function mixerTempIds(sources, mixers) {
+  const word = mixers?.length === 1 ? String(mixers[0]?.name ?? '').match(/^[a-z]{3,}/i)?.[0].toLowerCase() : null;
+  return !word ? [] : (sources || []).filter(s => /water temp/i.test(s.label) && (s.path || []).some(p => p.toLowerCase().split(/[^a-z]+/).includes(word))).map(s => s.id);
+}
+// the first of their live values a water can have: a probe that is not there reads -96 or 65535 (Fismart-0's EC2)
+export const waterTemp = (ids, real) => (ids || []).map(id => num((real || []).find(r => r?.id === id)?.value)).find(n => n !== null && n > -5 && n < 60) ?? null;
+
 const nameOf = r => String(r?.NM ?? '').trim();
 export const cycleRecord = r => ['Cycle', '循环'].includes(String(r?.MD ?? '').trim());
 const manualRecord = r => ['Manual', '手动'].includes(String(r?.MD ?? '').trim());

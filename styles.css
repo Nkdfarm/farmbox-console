@@ -1831,6 +1831,17 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-ctl .is-disabled { opacity: .45; cursor: not-allowed; }
 .ir-ctl .ir-go-now { padding: 0 6px; height: 16px; min-height: 0; font-size: 10px; line-height: 1; }
 .ir-row.is-drop .ir-track { box-shadow: 0 0 0 2px var(--accent); background-color: var(--accent-soft, var(--track-soft)); }
+/* tank filling: one line a mixing program (mixing.js) */
+.ir-fills { display: grid; gap: 4px; }
+.ir-fill { display: flex; align-items: center; gap: 10px; padding-right: 8px; background: var(--track-soft); border-radius: 6px; border-left: 3px solid var(--rc, var(--text-faint)); }
+.ir-fill-open { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 8px 10px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.ir-fill-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ir-fill:hover { box-shadow: 0 0 0 1px var(--border-strong); }
+.ir-fill-text { display: flex; flex-direction: column; min-width: 180px; }
+.ir-fill-recipe { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.ir-fill.is-off .ir-fill-open { opacity: .45; }
+.ir-fill .is-disabled { opacity: .45; cursor: not-allowed; }
+.ir-fill.is-drop { box-shadow: 0 0 0 2px var(--accent); background: var(--accent-soft, var(--track-soft)); }
 .ir-group { margin: 10px 0 6px; }
 /* programs switched off and recipes no program uses, folded under the others (17 Dec 2026) */
 .ir-gfold > summary { cursor: pointer; list-style: none; width: max-content; }

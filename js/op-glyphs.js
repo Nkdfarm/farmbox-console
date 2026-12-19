@@ -56,6 +56,7 @@ export const COMMAND_GLYPH = {
   irrigation_program_start: ['run', 'start', R], irrigation_pause: ['run', 'pause', R],
   irrigation_resume: ['run', 'start', R], irrigation_stop: ['run', 'stop', R],
   fert_program_start: ['tank', 'start', R], fert_pause: ['tank', 'pause', R], fert_resume: ['tank', 'start', R], fert_stop: ['tank', 'stop', R],
+  mix_set: ['tank', 'changed', S], mix_restore: ['tank', 'revert', S],
   climate_set: ['climate', 'changed', S],
   save_valve_zones: ['valve', 'changed', S],
   save_crop_range: ['settings', 'changed', S],

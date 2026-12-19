@@ -143,6 +143,8 @@ const SUN_CYCLE = 'A sun cycle: exactly three interval (SR 3) periods in this or
 const irrigationProgram = { type: 'int', required: true, enum: [0], label: 'Irrigation program (0)' };
 const RUN = ['#/farmnet/overview', '#/farmnet/irrigation'];
 const MIX = ['#/farmnet/overview', '#/farmnet/mixing'];
+const MIXP = ['#/farmnet/irrigation', '#/farmnet/mixing'];
+const mixId = { type: 'int', required: true, min: 0, label: 'Mixing program number' };
 const what = (a, word) => `${word}${a?.changes?.name ? ` "${a.changes.name}"` : ''}`;
 
 const FARMNET = [
@@ -208,6 +210,19 @@ const FARMNET = [
     args: { id: centre, snapshot },
     hint: SNAPSHOT_HINT + 'the recipe is put back in place, or made again when it was deleted.',
     preview: () => 'Put a recipe back as it was', anchor: keyed('formula_restore', a => a.snapshot) },
+
+  // the mixing program that fills the day tank (owner, 19 Dec 2026): its recipe and on/off only; a copy is kept before each
+  // change (0310), so it is put back (A). The AI may propose it as a card, never build it: no crop range covers a day tank.
+  { name: 'mix_set', family: 'water', label: 'Change a mixing program', pages: MIXP, revert: 'A', stageable: false,
+    args: { id: centre, proId: mixId, changes: { type: 'object', required: true, label: 'What changes', fields: {
+      recipe: { type: 'int', min: 0, label: 'the recipe number' }, on: { type: 'boolean', label: 'on or off' } } } },
+    hint: 'The program that fills a tank (the day tank). Read farmnet_read fert_programs and mix_param (its recipe is FMID, its on/off EN) and formulas first; send the recipe or the on/off, one at a time. Its levels, tank, mixer and times are changed on FarmNet. The AI may propose it as a card a person presses, never build it; on only when the person asked for it in words.',
+    preview: a => `Change mixing program ${a.proId}: ${[a.changes?.recipe !== undefined ? `recipe ${a.changes.recipe}` : '', a.changes?.on !== undefined ? (a.changes.on ? 'on' : 'off') : ''].filter(Boolean).join(', ') || 'nothing'}`,
+    anchor: keyed('mix_set', a => a.proId) },
+  { name: 'mix_restore', family: 'water', label: 'Put the recipe of a mixing program back as it was', pages: MIXP, revert: 'A', stageable: false,
+    args: { id: centre, snapshot },
+    hint: SNAPSHOT_HINT + 'the mixing program gets back the recipe of the copy; its on/off and its levels stay as they are now. The AI may propose it as a card a person presses, never build it.',
+    preview: () => 'Put the recipe of a mixing program back as it was', anchor: keyed('mix_restore', a => a.snapshot) },
 
   // run control: what was started is stopped, not undone (B); the AI may propose it, never build it. Stop, Pause and
   // Resume are emergency controls: never locked during a build.

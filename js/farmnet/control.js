@@ -2,6 +2,7 @@
 import { el, fmtNum } from '../ui.js';
 import { setpoints } from './commands.js';
 import { mixerButtons } from './overview.js';
+import { mixingRows } from './mixing.js';
 import { DAY_SPANS, ask, bad, btn, card, centres, link, nextOf, num, page, range, soft, spanPicker, table, unit } from './shell.js';
 
 // Irrigation is a page of its own since 20 Nov 2026: irrigation.js (the water's way, today's clock, the recipes)
@@ -20,6 +21,8 @@ export async function renderFnMixing(mount, farm, _app, quiet) {
       ]))),
       Promise.all(cl.map(c => soft(ask(farm, 'formulas', { id: c.id })))),
     ]);
+    const full = await Promise.all(mixers.map(({ c }, i) => Promise.all((per[i][0].v || []).map(async p => ({ p, par: (await soft(ask(farm, 'mix_param', { id: c.id, proId: p.ID }))).v || null })))));
+    if (!ctx.live()) return;
     cl.filter(c => c.status.e).forEach(c => body.append(bad(`${c.name}: ${c.status.e}`)));
     if (!mixers.length && !cl.some(c => c.status.e)) body.append(el('div', 'note', 'FarmNet lists no mixer.'));
     mixers.forEach(({ c, f }, i) => {
@@ -28,7 +31,7 @@ export async function renderFnMixing(mount, farm, _app, quiet) {
       k.append(unit('Now', !!f.run, f.dataList, ctx.may ? mixerButtons(ctx, c, f) : null, nextOf(f)));
       k.append(el('h4', 'fc-sub', 'Mixing programs'));
       if (programs.e) k.append(bad(programs.e));
-      else k.append(table(['Program', 'Mode', 'Recipe', 'Into'], (programs.v || []).map(p => [p.NM, p.MD, p.FNM, p.ST])));
+      else k.append(mixingRows(ctx, c, full[i], recipes[cl.indexOf(c)]?.v || []));
       const recs = records.v?.record || [];
       const vol = recs.reduce((a, r) => a + (num(r.VLM) || 0), 0);
       const sub = el('div', 'fc-head fc-subhead');

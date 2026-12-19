@@ -6,6 +6,7 @@
 //              a press on a program's row opens it in full (programs.js), where the Admin and Farm manager change
 //              its on/off, start times or cycling windows, valve run times and recipe (the time pressed is offered
 //              for a new start)
+//   Tank filling   each mixing program (the day tank's): its recipe and on/off, changed as a program's (mixing.js, 19 Dec 2026)
 //   Recipes    one card each, EC and pH on a scale, its channels; a press opens it in full (recipes.js), where
 //              the Admin and Farm manager change its EC, pH and channel ratios
 //              In use (by an irrigation program, a mixing program, or in a mixer now) and Library; a recipe card
@@ -25,6 +26,7 @@ import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
 import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, dayOf, linked, enNowOf, programOn } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
+import { mixingRows } from './mixing.js';
 import { valvesSection, rangesSection } from './valves.js';
 import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
@@ -55,6 +57,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       const params = await Promise.all((programs.v || []).map(p => soft(ask(farm, 'program_param', { id: c.id, proId: p.ID }))));
       // each mixer's own programs: a recipe a mixing program uses is "in use" too
       const mixProgs = await Promise.all((c.status.v?.fertList || []).map(f => soft(ask(farm, 'fert_programs', { id: c.id, devId: f.id }))));
+      const mixPars = await Promise.all(mixProgs.flatMap(m => (Array.isArray(m.v) ? m.v : [])).map(async p => ({ p, par: (await soft(ask(farm, 'mix_param', { id: c.id, proId: p.ID }))).v || null })));
       // a sun-cycle program's window is the whole day: its irrigations come from its interval and on/off per period (DIY),
       // so the clock reads those too and draws the day the sun-cycle panel shows (owner, 26 Nov 2026: Tomato 1's row was
       // one full-day band, not its morning cycles)
@@ -79,12 +82,12 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       const valveSignals = cycleValves.length ? await soft(ask(farm, 'source_history', {
         srcId: cycleValves.map(d => `1/${c.id}/0/${d}/2`).join(','), startTime: `${nowLocal().slice(0, 10)} 00:00`, endTime: nowLocal(0).slice(0, 16) })) : { v: null };
       valveRecs.signals = { centre: c.id, v: valveSignals.v };
-      return { programs, manual, formulas, records, params, mixProgs, suns, valveRecs };
+      return { programs, manual, formulas, records, params, mixProgs, mixPars, suns, valveRecs };
     }));
     if (!ctx.live()) return;
 
     cl.forEach((c, i) => {
-      const { programs, manual, formulas, records, params, mixProgs, suns, valveRecs } = per[i];
+      const { programs, manual, formulas, records, params, mixProgs, mixPars, suns, valveRecs } = per[i];
       const s = c.status.v || {};
       const recipes = formulas.v || [];
       // a recipe's colour is its place in FarmNet's list; a program's recipe is the one its water source mixes
@@ -181,6 +184,15 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         k.append(box);
       }
 
+      // what fills the day tank: the irrigation programs that drink from it have no recipe of their own (19 Dec 2026)
+      if (mixPars.length || mixUnknown) {
+        const mh = el('div', 'fc-head fc-subhead');
+        mh.append(el('h4', 'fc-sub', 'Tank filling'), el('div', 'spacer'), el('span', 'hint', 'The recipe of the programs that drink from this tank.'));
+        k.append(mh);
+        mixProgs.filter(m => m.e).forEach(m => k.append(bad(m.e)));
+        if (mixPars.length) k.append(mixingRows(ctx, c, mixPars, recipes));
+      }
+
       // the layout of before 18 Dec 2026 (owner, 18 Dec 2026): the water's way on top, the recipes open; the B8 strip
       // "Running now / Next start" reused the class of the clock's now line (.ir-now) and broke the clock
       const rb = k;
@@ -239,7 +251,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
             lib.ontoggle = () => pref.set('fbc_fn_irr_library', lib.open ? '1' : '0');
             rb.append(lib);
           }
-          if (ctx.may) rb.append(el('div', 'hint ir-drag-hint', 'Drag a recipe onto a program on the clock to make it mix that recipe.'));
+          if (ctx.may) rb.append(el('div', 'hint ir-drag-hint', 'Drag a recipe onto a program on the clock, or onto a tank filling, to make it mix that recipe.'));
         }
       }
 

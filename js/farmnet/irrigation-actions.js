@@ -22,7 +22,7 @@ import { openRecipe } from './recipes.js';
 const when = at => farmLocal(at).replace('T', ' ').slice(0, 16);
 const WHAT = {
   program_set: 'changed', formula_set: 'changed', program_remove: 'deleted', formula_remove: 'deleted',
-  program_restore: 'put back', formula_restore: 'put back',
+  program_restore: 'put back', formula_restore: 'put back', mix_set: 'changed', mix_restore: 'put back',
 };
 const nameOk = n => n.length > 0 && n.length <= 40 && !/[\u0000-\u001f<>]/.test(n);
 
@@ -127,15 +127,19 @@ const nameOf = (recipes, id) => (Number(id) === -1 || id === undefined ? 'no rec
 const listOf = (ctx, c, kind, object, limit) =>
   rpc('farmnet_snapshots', { p_farm: ctx.farm.id, p_centre: c.id, p_kind: kind, p_object: object ?? null, p_limit: limit }, { quiet: true });
 
+// the command that puts a kept copy back; a mixing program's (0310) gives back its recipe only
+const RESTORE = { program: 'program_restore', recipe: 'formula_restore', mixing: 'mix_restore' };
 async function restore(ctx, c, kind, s, inPlace, after) {
-  const ok = await confirmDrawer(inPlace ? `Put "${s.name}" back as it was?` : `Make "${s.name}" again?`,
-    inPlace
+  const ok = await confirmDrawer(kind === 'mixing' ? `Put the recipe of "${s.name}" back?` : inPlace ? `Put "${s.name}" back as it was?` : `Make "${s.name}" again?`,
+    kind === 'mixing'
+      ? `"${s.name}" mixes again the recipe it had on ${when(s.at)}, before it was ${WHAT[s.action] || 'changed'} by ${s.by}. Its on/off and its levels stay as they are now.`
+      : inPlace
       ? `"${s.name}" becomes as it was on ${when(s.at)}, before it was ${WHAT[s.action] || 'changed'} by ${s.by}.${kind === 'program' ? ' Its on/off stays as it is now.' : ''} What it is now is kept too: this can be undone the same way.`
       : `FarmNet makes a new ${kind} with the settings "${s.name}" had on ${when(s.at)}${kind === 'program' ? ', switched off' : ''}. It gets a new number.`,
     inPlace ? 'Put it back' : 'Make it again');
   if (!ok) return false;
   try {
-    const res = await runCommand(kind === 'program' ? 'program_restore' : 'formula_restore', { id: c.id, snapshot: s.id }, { ctx });
+    const res = await runCommand(RESTORE[kind], { id: c.id, snapshot: s.id }, { ctx });
     toast(res?.restored !== undefined ? `"${s.name}" put back` : `"${s.name}" made again (number ${res?.created ?? '?'})${kind === 'program' ? ', switched off' : ''}`, 'ok');
     if (res?.warning) toast(res.warning, 'bad');
   } catch (e) { toast(e.message, 'bad'); return false; }
@@ -166,7 +170,7 @@ export function historyOf(ctx, c, kind, obj, close) {
       const removedAfter = rows.some(x => /_remove$/.test(x.action) && String(x.at) >= String(s.at));
       if (ctx.may && s.made_again != null) r.append(el('span', 'hint', `made again as ${s.made_again}`));
       else if (ctx.may) {
-        const b = tagCmd(el('button', 'btn btn-sm', removedAfter ? 'Make again…' : 'Restore…'), kind === 'program' ? 'program_restore' : 'formula_restore', s.id); b.type = 'button';
+        const b = tagCmd(el('button', 'btn btn-sm', removedAfter ? 'Make again…' : 'Restore…'), RESTORE[kind], s.id); b.type = 'button';
         b.onclick = async () => { b.disabled = true; if (await restore(ctx, c, kind, s, !removedAfter, () => { close(); ctx.redraw(); })) return; b.disabled = false; };
         r.append(b);
       } else r.append(el('span'));

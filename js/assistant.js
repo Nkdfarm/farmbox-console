@@ -59,7 +59,9 @@ const ALLOWED = new Set(['plan_position', 'plan_succession', 'steady_apply', 'mo
   // FarmNet run control and climate setpoints: Do it runs the registry command as the person (the farmnet function, actor
   // human: it asks for the farm admin or farm manager itself)
   'irrigation_program_start', 'irrigation_pause', 'irrigation_resume', 'irrigation_stop', 'fert_program_start', 'fert_pause',
-  'fert_resume', 'fert_stop', 'climate_set']);
+  'fert_resume', 'fert_stop', 'climate_set',
+  // the recipe and on/off of the mixing program that fills the day tank (19 Dec 2026)
+  'mix_set', 'mix_restore']);
 // "To check" (owner, 19 Nov 2026): the button beside Send; the person sees "To check", the assistant reads the longer ask
 const SPEAKER = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const CHECK = 'To check';

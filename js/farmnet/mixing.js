@@ -9,17 +9,21 @@
 // just open a window after clicking for selecting the recipe or drag and drop a recipe in this tank"): tankOf says which
 // program fills a drawn tank, fillTank dresses the picture, dropBar is the target shown while a recipe card is dragged from
 // further down the page. The lines (mixingRows) stay on Mixing.
+// A tank may have one more: water alone (recipe None), by hand only, for when its EC is too high (owner, 20 Dec 2026: "a water only
+// program for day tank to run manually for few minutes"). addWater makes it (water_add), its ▶ starts it for as many minutes as keep the
+// tank under levelLimits' max (startWater; the function refuses more).
 // mix_param answers the program in full: FMID its recipe, EN its on/off, SMD what starts it, SL / EL its levels, STID its
 // tank (named in TANK), FID its mixer, FORMULA the recipes it may take. A function older than mix_param refuses that read:
 // the row then shows what FarmNet's list says, and nothing can be changed.
 import { el, drawer, toast, busy, confirmDrawer, confirmPop, loading, fmtNum } from '../ui.js';
 import { askNow, bad, keptAtOf, num, colour, NO_SENSOR, short } from './shell.js';
-import { fillKind, fillsOn, levelLimits, levelsWrong, mixingNow, tod } from './irrigation-records.js';
+import { FILL_RATE, WATER_NAME, fillKind, fillsOn, levelLimits, levelsWrong, mixingNow, tod, waterMinutes, waterOnly } from './irrigation-records.js';
 import { kindIcon, pct } from './irrigation-day.js';
 import { startMixing } from './commands.js';
 import { readInf } from './recipes.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { historyOf } from './irrigation-actions.js';
+import { heldByRefill } from './refill.js';
 
 const STARTS = { 0: 'at set times', 1: 'by the level of the tank', 2: 'by an outside signal' };
 const onOf = par => { const v = num(par?.EN?.V); return v === null ? null : v !== 0; };
@@ -45,14 +49,15 @@ export function mixingRows(ctx, c, items, recipes) {
     const open = el('button', 'ir-fill-open'); open.type = 'button';
     const text = el('span', 'ir-fill-text'), title = el('b', null, name), kind = fillKind(par, p.MD);
     if (kind) title.prepend(kindIcon(kind));
-    text.append(title, el('span', 'hint', `fills ${p.ST || 'a tank'}${par && STARTS[par.SMD] ? ', ' + STARTS[par.SMD] : p.MD ? ' · ' + p.MD : ''}`));
-    const rc = el('span', 'ir-fill-recipe'); rc.append(el('span', 'ir-dot'), el('span', null, k < 0 ? p.FNM || 'no recipe' : recipes[k].NM));
+    text.append(title, el('span', 'hint', `fills ${p.ST || 'a tank'}${kind === 'hand' ? ', by hand only' : par && STARTS[par.SMD] ? ', ' + STARTS[par.SMD] : p.MD ? ' · ' + p.MD : ''}`));
+    const water = waterOnly(par);
+    const rc = el('span', 'ir-fill-recipe'); rc.append(el('span', 'ir-dot'), el('span', null, water ? 'water, no recipe' : k < 0 ? p.FNM || 'no recipe' : recipes[k].NM));
     open.append(text, rc);
-    open.title = ctx.may ? 'See it in full and change its recipe' : 'See it in full';
+    open.title = ctx.may && !water ? 'See it in full and change its recipe' : 'See it in full';
     open.onclick = () => openMixing(ctx, c, p, recipes);
     row.append(open);
     if (onOf(par) === false) row.classList.add('is-off');
-    if (ctx.may) {
+    if (ctx.may && !water) {
       tagCmd(row, 'mix_set', p.ID);
       row.append(onOffSwitch(ctx, c, p, par, name));
       takesRecipe(row, ctx, c, { p, par }, recipes);
@@ -79,7 +84,7 @@ const hoursOf = par => (Array.isArray(par?.TM) ? par.TM : []).filter(x => x?.USE
 export function fillRow(ctx, c, { p, par, dev }, recipes, { records, unread, day, past, extra }, decorate) {
   const name = nameOf(p), fid = recipeId(par), tank = p.ST || 'a tank', kind = fillKind(par, p.MD);
   const inColour = n => { const i = (recipes || []).findIndex(r => r.NM === n); return i < 0 ? null : colour(i); };
-  const mine = fid !== null ? (recipes || []).find(r => Number(r.ID) === fid)?.NM : p.FNM, rc = inColour(mine);
+  const mine = fid !== null ? (recipes || []).find(r => Number(r.ID) === fid)?.NM : p.FNM, water = waterOnly(par), rc = water ? 'var(--accent)' : inColour(mine);
   const row = el('div', 'ir-row is-open is-fill');
   row.dataset.pid = `mix-${p.ID}`; row.dataset.kind = kind || '';
   row.style.setProperty('--rc', rc || 'var(--text-faint)'); row.style.setProperty('--rc-done', rc || 'var(--accent)');
@@ -92,13 +97,14 @@ export function fillRow(ctx, c, { p, par, dev }, recipes, { records, unread, day
   const byLevel = kind === 'level' && low !== null && high !== null, status = c.status?.v, on = onOf(par);
   // a kept copy of the status says what ran then, not now
   const filling = !past && !!status && keptAtOf(status) === null
-    && mixingNow(status).some(x => x.fill && x.on && Number(x.mixer) === Number(dev) && String(x.to).trim() === String(p.ST ?? '').trim());
+    && mixingNow(status).some(x => x.fill && x.on && Number(x.mixer) === Number(dev) && String(x.to).trim() === String(p.ST ?? '').trim()
+      && (x.recipe === WATER_NAME) === water);   // of the two fillings of a tank, the one at work
   const title = el('b', null, name); if (kind) title.prepend(kindIcon(kind));
   const lab = el('div', 'ir-label'), vol = bars.reduce((a, x) => a + x.vol, 0);
-  lab.append(title, el('span', 'hint', `fills ${tank}${byLevel && !past ? ` · ${low} → ${high} cm` : ''}`));
+  lab.append(title, el('span', 'hint', water ? `water into ${tank}` : `fills ${tank}${byLevel && !past ? ` · ${low} → ${high} cm` : ''}`));
   if (past) lab.append(el('span', 'hint', bars.length ? `${bars.length} × filled${vol > 0 ? ` · ${fmtNum(vol, 2)} m³` : ''}` : unread ? 'not read' : 'did not fill'),
     el('span', 'hint', bars.length ? `at ${hm(bars[0].a)}${bars.length > 1 ? `, last ${hm(bars[bars.length - 1].a)}` : ''}` : ''));
-  else lab.append(el('span', 'hint', mine ? `recipe ${mine}` : 'no recipe'), el('span', 'hint', filling ? 'filling now' : level !== null ? `now ${level} cm` : ''));
+  else lab.append(el('span', 'hint', water ? (kind === 'hand' ? 'no recipe · by hand only' : 'no recipe') : mine ? `recipe ${mine}` : 'no recipe'), el('span', 'hint', filling ? 'filling now' : level !== null ? `now ${level} cm` : ''));
 
   const tr = el('div', 'ir-track');
   bars.forEach(x => {
@@ -113,26 +119,77 @@ export function fillRow(ctx, c, { p, par, dev }, recipes, { records, unread, day
     const last = (records || []).filter(r => String(r?.NM ?? '').trim() === name && Number.parseFloat(r.VLM) > 0).map(r => String(r.ST)).sort().pop();
     const hours = hoursOf(par).map(([a, z]) => `${hm(a)}–${hm(z)}`).join(', ');
     const say = [unread ? 'its fillings could not be read' : bars.length ? '' : last ? `last filled ${short(last)}` : 'not filled in the last 7 days',
-      on === false ? 'switched off: the tank is not filled' : byLevel ? `fills again at ${low} cm${hours ? `, ${hours} only` : ''}` : kind === 'time' && hours ? `fills ${hours}` : ''].filter(Boolean).join(' · ');
+      on === false ? 'switched off: the tank is not filled' : kind === 'hand' ? 'never starts by itself' : byLevel ? `fills again at ${low} cm${hours ? `, ${hours} only` : ''}` : kind === 'time' && hours ? `fills ${hours}` : ''].filter(Boolean).join(' · ');
     if (bars.length || filling) tr.title = say; else tr.append(el('span', 'ir-fill-note hint', say));
   }
   if (past ? !bars.length : on === false) row.classList.add('is-off');
   if (ctx.may && !past) {
-    tagCmd(row, 'mix_set', p.ID);
+    if (!water) tagCmd(row, 'mix_set', p.ID);
     const ctl = el('div', 'ir-ctl');
     ctl.onclick = e => e.stopPropagation(); ctl.onkeydown = e => e.stopPropagation();   // the row opens the window; these do not
     const mixer = (status?.fertList || []).find(f => Number(f.id) === Number(dev));
-    const no = !mixer ? 'FarmNet did not show its mixer' : filling ? 'It is filling now' : null;
+    const lim = water ? levelLimits(par) : null, most = lim && level !== null ? waterMinutes(level, lim.max) : 0;
+    const no = !mixer ? 'FarmNet did not show its mixer' : filling ? 'It is filling now' : !water ? null : mixer.run !== false ? 'The mixer is running: wait until it has finished'
+      : !lim || level === null ? 'The level of the tank is not known now' : most < 1 ? `The tank is at ${level} cm: too full to add water (up to ${lim.max} cm)` : null;
     const go = tagCmd(el('button', 'btn btn-sm ir-go-now', '▶'), 'fert_program_start', p.ID); go.type = 'button';
-    go.setAttribute('aria-label', `Fill ${tank} now`); go.setAttribute('aria-disabled', String(!!no)); go.classList.toggle('is-disabled', !!no);
-    go.title = no || 'Fill it now, for some minutes; its levels do not change';
-    go.onclick = () => { if (!no) startMixing(ctx, c, mixer, p.ID, level === null ? null : `${tank} is at ${level} cm now${byLevel ? ` (by itself it fills from ${low} to ${high} cm)` : ''}. A start by hand runs for the minutes you give: watch the tank.`); };
-    ctl.append(onOffSwitch(ctx, c, p, par, name), go);
+    go.setAttribute('aria-label', water ? `Add water to ${tank} now` : `Fill ${tank} now`); go.setAttribute('aria-disabled', String(!!no)); go.classList.toggle('is-disabled', !!no);
+    go.title = no || (water ? `Add water now, for ${most} min at most` : 'Fill it now, for some minutes; its levels do not change');
+    go.onclick = () => { if (no) return; if (water) startWater(ctx, c, p, { tank, level, max: lim.max, most }); else startMixing(ctx, c, mixer, p.ID, level === null ? null : `${tank} is at ${level} cm now${byLevel ? ` (by itself it fills from ${low} to ${high} cm)` : ''}. A start by hand runs for the minutes you give: watch the tank.`); };
+    // water alone has no recipe to change and no on/off: it never starts by itself
+    if (!water) ctl.append(onOffSwitch(ctx, c, p, par, name));
+    ctl.append(go);
     lab.append(ctl);
-    takesRecipe(row, ctx, c, { p, par }, recipes);
+    if (!water) takesRecipe(row, ctx, c, { p, par }, recipes);
   }
   row.append(lab, tr);
   return row;
+}
+
+// water alone, now: its minutes. at: the tank, its level, how high it may get, for how many minutes at most
+function startWater(ctx, c, p, at) {
+  if (heldByRefill(ctx, c)) return;
+  const name = nameOf(p), d = drawer(`Add water to ${at.tank}`, `${c.name} · by hand, now`);
+  const mins = el('input', 'input'); mins.type = 'number'; mins.min = '1'; mins.max = String(at.most); mins.step = '1'; mins.value = String(Math.min(2, at.most));
+  const say = el('div', 'hint');
+  const read = () => { const m = Number(mins.value); return Number.isInteger(m) && m >= 1 && m <= at.most ? m : null; };
+  const paint = () => { const m = read(); say.textContent = m === null ? `1 to ${at.most} min: the tank may reach ${at.max} cm, the rest is for the sump.` : `The tank goes from ${at.level} to some ${at.level + m * FILL_RATE} cm; ${at.max} cm at most, the rest is for the sump.`; };
+  mins.oninput = paint; paint();
+  const f = el('div', 'field'); f.append(el('label', null, 'Run time (minutes)'), mins, say);
+  d.body.append(f, el('div', 'note', 'Water without fertiliser or acid: it lowers the EC, the pH hardly moves. Stay at the tank, and look at the EC on the mixer: it should fall to that of the water.'));
+  const go = tagCmd(el('button', 'btn btn-primary', 'Add water…'), 'fert_program_start', p.ID);
+  go.onclick = async () => {
+    if (go.disabled) return;
+    const m = read();
+    if (m === null) { toast(`Run time: 1 to ${at.most} minutes`, 'bad'); return; }
+    go.disabled = true;
+    if (!(await confirmDrawer(`Add water for ${m} min?`, `"${name}" starts at once: water, no fertiliser, into ${at.tank}.`, 'Start it'))) { go.disabled = false; return; }
+    busy(go, true, 'Sending…');
+    try { const r = await runCommand('fert_program_start', { id: c.id, proId: p.ID, runTime: m * 60 }, { ctx }); toast(`Started "${name}" — FarmNet: ${r?.msg || 'OK'}`, 'ok'); }
+    catch (e) { toast(e.message, 'bad'); busy(go, false, 'Add water…'); return; }
+    d.close();
+    setTimeout(ctx.redraw, 1200);
+  };
+  d.footer.append(go);
+}
+
+// what "Add a program" offers for the tanks (programs.js newProgram): the program that fills each, opened; and water alone by hand, for
+// a tank that has none yet. opened(item): as a press on its line
+export function tankChoices(ctx, c, items, opened) {
+  const named = items.filter(x => x.p.ST);
+  const own = named.filter(x => !waterOnly(x.par)).map(x => ({ label: `Fills ${x.p.ST}`, cta: 'Open its settings',
+    say: `"${nameOf(x.p)}" fills ${x.p.ST} already. A tank has one filling program: two would both start when it is low. Open it to set its recipe, its levels and its on/off.`,
+    act: d => { d.close(); opened(x); } }));
+  const dry = named.filter(x => levelLimits(x.par) && !named.some(y => waterOnly(y.par) && num(y.par.STID) === num(x.par.STID)));
+  return [...own, ...dry.map(x => ({ label: `Water into ${x.p.ST}`, cta: 'Add it', cmd: 'water_add',
+    say: `"${WATER_NAME}": water without fertiliser into ${x.p.ST}, when its EC is too high. It never starts by itself: its ▶ starts it for the minutes you give, as long as the tank stays under ${levelLimits(x.par).max} cm.`,
+    act: async (d, btn) => {
+      busy(btn, true, 'Making it…');
+      try { const r = await runCommand('water_add', { id: c.id, devId: x.dev, changes: { tank: num(x.par.STID) } }, { ctx }); toast(`"${WATER_NAME}" made — FarmNet: ${r?.msg || 'OK'}`, 'ok'); }
+      // not a second one from here: FarmNet may have made it all the same
+      catch (e) { d.body.append(el('div', 'note bad', e.message)); busy(btn, false, 'Add it'); btn.disabled = true; ctx.redraw(); return; }
+      d.close();
+      ctx.redraw();
+    } }))];
 }
 
 // the two levels, in the window: a field each and a bar of the tank. want: { start, stop }, changed here
@@ -178,9 +235,9 @@ function takesRecipe(node, ctx, c, { p, par }, recipes) {
 }
 
 // the one mixing program that fills a drawn tank: by the tank's number in the program in full, else by the tank's name in
-// FarmNet's list; null when none or more than one does (then they keep their lines)
+// FarmNet's list (not its water alone); null when none or more than one does (then they keep their lines)
 export function tankOf(items, t) {
-  const fills = items.filter(({ p, par }) => (num(par?.STID) !== null ? num(par.STID) === Number(t.id)
+  const fills = items.filter(({ p, par }) => !waterOnly(par) && (num(par?.STID) !== null ? num(par.STID) === Number(t.id)
     : String(p.ST ?? '').trim() !== '' && String(p.ST).trim() === String(t.name ?? '').trim()));
   return fills.length === 1 ? fills[0] : null;
 }
@@ -291,7 +348,7 @@ export async function openMixing(ctx, c, p, recipes, extra) {
   if (!par || typeof par !== 'object' || Number(par.ID) !== Number(p.ID)) { failed('FarmNet did not send this mixing program.'); return; }
   d.body.textContent = '';
 
-  const now = recipeId(par);
+  const now = recipeId(par), water = waterOnly(par), may = ctx.may && !water;   // water alone: nothing to set here
   // the recipes FarmNet offers this program, else the centre's
   const offered = (Array.isArray(par.FORMULA) && par.FORMULA.length ? par.FORMULA.map(f => ({ ID: Number(f.ID), NM: f.N })) : (recipes || [])).filter(r => Number(r.ID) >= 0);
   const all = [...offered, ...(recipes || [])];
@@ -301,14 +358,14 @@ export async function openMixing(ctx, c, p, recipes, extra) {
   const fill = el('div', 'fc-param ir-mix-on');
   const paintOn = () => {
     const on = onOf(par);
-    fill.replaceChildren(el('span', null, 'Filling'), el('b', null, on === null ? '—' : on ? 'On' : 'Off'),
-      ctx.may ? onOffSwitch(ctx, c, { ...p, FNM: nameIn(all, now) }, par, name, to => { par.EN.V = to ? '100' : '0'; paintOn(); }) : el('span'));
+    fill.replaceChildren(el('span', null, 'Filling'), el('b', null, water ? 'By hand only' : on === null ? '—' : on ? 'On' : 'Off'),
+      may ? onOffSwitch(ctx, c, { ...p, FNM: nameIn(all, now) }, par, name, to => { par.EN.V = to ? '100' : '0'; paintOn(); }) : el('span'));
   };
   paintOn();
   d.body.append(fill);
   // the recipes to choose from, the one it mixes now first
   let pick = now;
-  if (ctx.may && now !== null) {
+  if (may && now !== null) {
     const list = el('div', 'ir-pick'); list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', 'Recipe');
     const shown = [offered.find(r => Number(r.ID) === now) || { ID: now, NM: nameIn(all, now) }, ...offered.filter(r => Number(r.ID) !== now)];
     shown.forEach(r => {
@@ -325,16 +382,16 @@ export async function openMixing(ctx, c, p, recipes, extra) {
   const tank = (Array.isArray(par.TANK) ? par.TANK : []).find(t => Number(t.ID) === Number(par.STID));
   const was = { start: num(par.SL), stop: num(par.EL) }, want = { ...was }, level = levelOf(c, par);
   const lim = Number(par.SMD) === 1 && was.start !== null && was.stop !== null ? levelLimits(par) : null;
-  const setLevels = ctx.may && now !== null && !!lim;
+  const setLevels = may && now !== null && !!lim;
   if (setLevels) d.body.append(el('div', 'cx-kind-label ir-pick-h', 'Levels'), levelFields(lim, want, level));
   fact('Tank', tank?.N || p.ST);
-  fact('Starts', STARTS[par.SMD] ?? '—');
+  fact('Starts', water && fillKind(par) === 'hand' ? 'by hand only, with its ▶' : STARTS[par.SMD] ?? '—');
   if (Number(par.SMD) === 1 && !setLevels) { fact('Starts at level', was.start === null ? null : `${was.start} cm`); fact('Stops at level', was.stop === null ? null : `${was.stop} cm`); }
-  facts.append(el('div', 'hint', `${setLevels ? 'The' : 'The levels, the'} tank and the times are changed on FarmNet only.`));
+  facts.append(el('div', 'hint', water ? 'It is changed or deleted on FarmNet only.' : `${setLevels ? 'The' : 'The levels, the'} tank and the times are changed on FarmNet only.`));
   d.body.append(facts, historyOf(ctx, c, 'mixing', { ID: p.ID, NM: name }, () => { dirty = () => false; d.close(); }));
   if (extra) d.body.append(extra());
   if (!ctx.may) { d.body.append(el('div', 'hint', 'Only the farm admin and farm manager change a mixing program.')); return; }
-  if (now === null) return;
+  if (now === null || water) return;
 
   const newLevels = () => want.start !== was.start || want.stop !== was.stop;
   dirty = () => pick !== now || newLevels();

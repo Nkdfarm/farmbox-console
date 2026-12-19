@@ -18,6 +18,7 @@ const KINDS = {
   cycle: ['cycle', 'Cycle: runs again and again, with a pause between', ['M20 11a8 8 0 0 0-14-4L4 9', 'M4 4v5h5', 'M4 13a8 8 0 0 0 14 4l2-2', 'M20 20v-5h-5']],
   time: ['set times', 'Time: starts at its set times', ['M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18', 'M12 7v5l3 2']],
   level: ['tank level', 'Level: starts when its tank is low, stops when it is full', ['M5 3v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3', 'M5 12q3.5-3 7 0t7 0']],
+  hand: ['by hand', 'By hand: never starts by itself', ['M9 12V5a1.5 1.5 0 0 1 3 0v5.5l5 1a2 2 0 0 1 1.6 2.3L18 18a3 3 0 0 1-3 3h-3a3 3 0 0 1-2.5-1.3L5.5 14.5a1.5 1.5 0 0 1 2.3-2L9 14']],
   uv: ['UV cleaning', 'Cleans the day tank\'s water with its UV lamp, at set times', ['M5 8h14v5H5z', 'M2 10.5h3M19 10.5h3', 'M8 16.5l-1 3.5M12 16.5V20M16 16.5l1 3.5M9 5V3M15 5V3']],
   signal: ['sensor', 'Starts by a sensor or an outside signal', ['M3 12h4l3-8l4 16l3-8h4']],
 };

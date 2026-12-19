@@ -31,7 +31,7 @@ import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
 import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, linked, enNowOf, programOn } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
-import { mixingRows, openMixing, tankOf, fillRow, fillTank, dropBar, clearBar } from './mixing.js';
+import { mixingRows, openMixing, tankChoices, tankOf, fillRow, fillTank, dropBar, clearBar } from './mixing.js';
 import { cleanRow, openCleaning } from './cleaning.js';
 import { valvesSection, rangesSection } from './valves.js';
 import { refillButtons, refillLog, refillPanel } from './refill.js';
@@ -40,7 +40,7 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, kindIcon, kindKey, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, sumpId, sumpLevel, tod, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
+import { WATER_NAME, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, sumpId, sumpLevel, tod, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
 import { DAY_SPANS, NO_SENSOR, ask, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -213,7 +213,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       if (ctx.may && !programs.e) {
         const nb = tagCmd(el('button', 'btn btn-sm', '＋ Add a program'), 'program_add'); nb.type = 'button';
         nb.onclick = () => newProgram(ctx, c, recipes, programs.v || [], ctx.redraw,
-          mixPars.filter(x => x.p.ST).map(x => ({ name: String(x.p.NM ?? '').trim(), tank: x.p.ST, open: () => openMixing(ctx, c, x.p, recipes, markOf(x)) })));
+          tankChoices(ctx, c, mixPars, x => openMixing(ctx, c, x.p, recipes, markOf(x))));
         // the new format (owner, 21 Nov 2026): a program run by the sun, set in one simple panel
         const ns = tagCmd(el('button', 'btn btn-sm btn-primary', '☀ Add a sun-cycle program'), 'program_add'); ns.type = 'button';
         ns.onclick = () => newSunCycle(ctx, c, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw });
@@ -644,7 +644,7 @@ function mixerView(f, colourOf, runs, temp, fresh) {
   if (temp !== null) m.append(measure('Temp', temp, TEMP_LINE));
   m.append(...flowLine(f.dataList));
   if (f.next && f.next !== '----') m.append(el('div', 'hint', `next mixing ${short(f.next)}`));
-  const use = el('div', 'ir-use'); use.append(...runs.map(x => running(colourOf(x.recipe), x.recipe, [x.to && `to ${x.to}`, x.left && `${x.left} left`], fresh)));
+  const use = el('div', 'ir-use'); use.append(...runs.map(x => running(x.recipe === WATER_NAME ? 'var(--accent)' : colourOf(x.recipe), x.recipe, [x.to && `to ${x.to}`, x.left && `${x.left} left`], fresh)));
   m.append(use);
   return m;
 }

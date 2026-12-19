@@ -39,7 +39,8 @@ export function kindOf(par, md) {
   const m = num(par?.SMD);
   return m === null ? wordKind(md) : isSunCycle(par) ? 'sun' : m === 1 ? 'cycle' : m === 0 ? 'time' : 'signal';
 }
-export const fillKind = (par, md) => { const m = num(par?.SMD); return m === null ? wordKind(md) : m === 1 ? 'level' : m === 0 ? 'time' : 'signal'; };
+// of a filling by the clock with no time in use: 'hand', it never starts by itself
+export const fillKind = (par, md) => { const m = num(par?.SMD); return m === null ? wordKind(md) : m === 1 ? 'level' : m !== 0 ? 'signal' : Array.isArray(par.TM) && !par.TM.some(x => x?.USE === true) ? 'hand' : 'time'; };
 
 // The two levels of a tank's filling, in cm: how low it may start, how high it may stop — the function's own rule
 // (supabase/functions/farmnet/fnlink.ts levelLimits, which says why; it refuses whatever this lets through)
@@ -50,6 +51,12 @@ export function levelLimits(par) {
   if (!t || t.LVF !== true || lo === null || hi === null || lo < 0 || hi > 1000 || hi - lo < 20 + 50 + LEVEL_GAP) return null;
   return { min: lo + 20, max: hi - 50, top: hi };
 }
+// Water alone into a tank, by hand (owner, 20 Dec 2026): a mixing program with FarmNet's recipe "None". How many whole minutes it may
+// run from this level, FarmNet looking at none when started by hand; the function's own rule (fnlink.ts waterMinutes: 7 cm a minute up to the max; 13, the sump pumping too, never over the top)
+export const WATER_NAME = 'Water only';
+export const FILL_RATE = 7, FILL_RATE_SUMP = 13;
+export const waterOnly = par => { const n = num(par?.FMID); return n !== null && n < 0; };
+export const waterMinutes = (level, max) => Math.max(0, Math.floor(Math.min((max - level) / FILL_RATE, (max + 50 - level) / FILL_RATE_SUMP)));
 export function levelsWrong(start, stop, lim) {
   if (!Number.isInteger(start) || !Number.isInteger(stop)) return 'Write both levels, in whole cm.';
   if (start < lim.min) return `Start at ${lim.min} cm or more: lower, what drinks from the tank runs dry.`;
@@ -77,8 +84,9 @@ const atRest = s => /^\s*$|^wait(ing)?\s*run$|queue|retry|interval|等待运行|
 const aRecipe = s => !/^(-+|none|)$/i.test(String(s ?? '').trim());
 export function mixingNow(status) {
   const mixers = Array.isArray(status?.fertList) ? status.fertList : [];
-  const fills = mixers.flatMap(f => (f.runList || []).filter(x => aRecipe(x?.FA) && !atRest(x.ST))
-    .map(x => ({ mixer: f.id, recipe: x.FA, to: x.TK || x.N || '', state: x.ST, left: x.TM || '', on: !!f.run, fill: true })));
+  // a filling with no recipe is water alone
+  const fills = mixers.flatMap(f => (f.runList || []).filter(x => (aRecipe(x?.FA) || aRecipe(x?.TK)) && !atRest(x.ST))
+    .map(x => ({ mixer: f.id, recipe: aRecipe(x.FA) ? x.FA : WATER_NAME, to: x.TK || x.N || '', state: x.ST, left: x.TM || '', on: !!f.run, fill: true })));
   const free = mixers.filter(f => f.run && !fills.some(x => x.mixer === f.id));
   const crops = !free.length ? [] : (status?.valve?.runList || []).filter(x => aRecipe(x?.FA) && num(x.VID) !== -1 && !atRest(x.ST))
     .map(x => ({ mixer: free.length === 1 ? free[0].id : null, recipe: x.FA, to: x.VN || x.PN || '', state: x.ST, left: x.TM || '', on: true }));
@@ -154,7 +162,7 @@ export function waterFlows(status, route, sidsOf = () => []) {
   const inlet = days.some(t => (t.dataList || []).some(d => d?.N === 'Inlet' && Number(d.V) === 100));
   const ro = mixers ? some(mixers.map(runs)) : null, clean = disi ? some(disi.map(runs)) : null;
   // a filling that runs, or the day tank's inlet open, while a mixer runs
-  const filling = (mixers || []).some(f => f?.run === true && (f.runList || []).some(x => aRecipe(x?.FA) && !atRest(x.ST)));
+  const filling = (mixers || []).some(f => f?.run === true && (f.runList || []).some(x => (aRecipe(x?.FA) || aRecipe(x?.TK)) && !atRest(x.ST)));
   const by = open => (clean === false || open === false ? false : clean && (open ?? null));
   return { ro, tank: ro && (filling || inlet), bays: valves('bays'), plants: valves('plants'), clean, back: by(route?.direct), cool: by(route?.on) };
 }

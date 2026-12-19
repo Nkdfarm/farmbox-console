@@ -57,7 +57,7 @@ export const COMMAND_GLYPH = {
   irrigation_resume: ['run', 'start', R], irrigation_stop: ['run', 'stop', R],
   fert_program_start: ['tank', 'start', R], fert_pause: ['tank', 'pause', R], fert_resume: ['tank', 'start', R], fert_stop: ['tank', 'stop', R],
   refill_start: ['tank', 'pause', R], refill_end: ['tank', 'start', R],
-  mix_set: ['tank', 'changed', S], mix_restore: ['tank', 'revert', S],
+  water_add: ['tank', 'new', S], mix_set: ['tank', 'changed', S], mix_restore: ['tank', 'revert', S],
   disi_set: ['tank', 'changed', S], disi_restore: ['tank', 'revert', S], chiller_set: ['climate', 'changed', S], chiller_restore: ['climate', 'revert', S],
   climate_set: ['climate', 'changed', S],
   save_valve_zones: ['valve', 'changed', S],

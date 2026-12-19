@@ -1,5 +1,5 @@
 {
-  "version": "0.44.02",
+  "version": "0.45.00",
   "released": "2026-12-20",
-  "note": "The irrigation valves and the day tank have the same size"
+  "note": "Water only into the day tank, by hand"
 }

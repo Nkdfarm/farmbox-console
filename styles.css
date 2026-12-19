@@ -1675,15 +1675,11 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-stage-items > .ir-mixer, .ir-stage-items > .ir-cleaner { min-width: 180px; }
 .ir-mixer, .ir-cleaner { flex: 1; }
 .ir-split { display: flex; flex-direction: column; gap: 2px; flex: 1 1 230px; min-width: 210px; max-width: 400px; }
-.ir-split .ir-stage { flex: 1 1 auto; }
-.ir-split > .ir-stage:has(.ir-tank) { flex: 0 0 auto; }
-.ir-split .ir-tank-svg { width: 44px; height: 58px; }
-.ir-split .ir-tank { height: 94px; padding: 4px 6px; }
+.ir-split .ir-stage { flex: 1 1 0; }     /* the valves and the day tank: the same size (owner, 20 Dec 2026) */
 .ir-split .ir-machine { flex: 1; min-width: 0; max-width: none; }
 .ir-split .ir-tank, .ir-split .ir-tank.is-fill { flex: 1; width: auto; flex-direction: row; justify-content: center; gap: 12px; }
 .ir-arrs { display: flex; flex-direction: column; gap: 8px; flex: none; }
 .ir-arrs .ir-arr { flex: 1 1 0; }
-.ir-arrs .ir-arr.is-tank { flex: 0 0 94px; }   /* as tall as the day tank's block */
 .ir-arr.is-none { visibility: hidden; }
 /* the loop at the right of the day tank (20 Dec 2026): a line over the two blocks to the sump, a line under them back to the tank */
 .ir-loop { display: grid; grid-template-columns: auto minmax(min-content, 1fr) auto auto auto auto; grid-template-rows: 22px 24px minmax(0, 1fr) 26px;
@@ -1693,7 +1689,7 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-loop > .ir-lane { grid-column: 1 / 6; grid-row: 2; }
 .ir-loop > .ir-lane.is-left { grid-row: 4; }
 .ir-loop > .is-sump { grid-column: 6; grid-row: 1 / -1; }
-.ir-two { display: flex; flex-direction: column; align-self: end; justify-content: space-evenly; height: 66px; }
+.ir-two { display: flex; flex-direction: column; align-self: end; justify-content: space-evenly; height: 110px; }
 .ir-lane { display: flex; align-items: center; min-width: 0; color: var(--text-faint); }
 .ir-lane-line { flex: 1; height: 0; border-top: 2px solid currentColor; margin-right: -9px; opacity: .7; }
 .ir-lane.is-left .ir-lane-line { margin: 0 0 0 -9px; }
@@ -2015,7 +2011,6 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
   .ir-split { max-width: none; flex: none; }
   .ir-arrs, .ir-two { flex-direction: row; flex: none; height: auto; align-self: stretch; }
   .ir-arrs .ir-arr.is-none, .ir-stage-items > .ir-arr.is-none { display: none; }
-  .ir-arrs .ir-arr.is-tank { flex: 1 1 0; }
   /* the two long lines say where they go from and to */
   .ir-loop { display: flex; flex-direction: column; gap: 6px; flex: none; max-width: none; }
   .ir-lane-end { display: inline; margin: 0 8px; }

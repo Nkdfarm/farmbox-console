@@ -1,5 +1,5 @@
 {
-  "version": "0.44.01",
+  "version": "0.44.02",
   "released": "2026-12-20",
-  "note": "The irrigation page shows the whole water loop"
+  "note": "The irrigation valves and the day tank have the same size"
 }

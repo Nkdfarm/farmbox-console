@@ -451,7 +451,7 @@ function waterPath(farm, s, colourOf, redraw, live, dress, settings, now) {
   // the valves over the day tank that feeds them (owner, 20 Dec 2026); an arrow beside each
   const halves = [plants, day].filter(Boolean);
   const split = halves.length ? el('div', 'ir-split') : null; split?.append(...(halves.length === 2 ? [plants, arrow(now.plants, 'u'), day] : halves));
-  const beside = of => { const b = el('div', 'ir-arrs'); halves.forEach(h => { const n = of(h); n.classList.toggle('is-tank', h === day); b.append(n); }); return b; };
+  const beside = of => { const b = el('div', 'ir-arrs'); b.append(...halves.map(of)); return b; };
   const join = (a, node, b) => { if (b) { if (a) flow.append(node); flow.append(b); } };
   join(null, null, water);
   join(water, arrow(now.ro), mixing);

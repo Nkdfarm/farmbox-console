@@ -20,6 +20,7 @@ import { renderToday, readCounts } from './today.js';   // Dashboard › Today a
 import { installJump } from './jump.js';        // search and jump, Ctrl+K (D3, 18 Dec 2026)
 import { installShortcuts } from './shortcuts.js';
 import { installNotify } from './notify.js';
+import { refillRows, refillsOf } from './farmnet/refill-state.js';
 import { installUndo } from './undo.js';          // Saved · Undo for 10 s (D5, 18 Dec 2026)
 
 // ── the pages load on their first visit (E4, owner 17 Dec 2026) ───────────────────────────────────────────────────
@@ -873,6 +874,34 @@ async function paintRailNumbers() {
   setRailNum('farmnet', c.alarms, 'FarmNet alarms now');
 }
 
+// Refill mode (19 Dec 2026): while the stock tanks of a unit are being refilled, every page says so, to everyone of the farm.
+// Read when the farm changes, when somebody changed something (live.js), and every two minutes; FarmNet itself only while one is open
+// (farmnet/refill.js is loaded only then)
+let refillSeen = { id: null, at: 0 }, refillTurn = 0, refillShown = new Map();   // the last answer of each unit
+async function paintRefill(now = false) {
+  const bar = $('refillBar'), f = farm;
+  if (!booted || !f) { bar.hidden = true; return; }
+  if (!connection().online || (!now && refillSeen.id === f.id && Date.now() - refillSeen.at < 115000)) return;
+  if (refillSeen.id !== f.id) bar.hidden = true;
+  refillSeen = { id: f.id, at: Date.now() };
+  const turn = ++refillTurn;                       // a slow older look never paints over a newer one
+  const got = await Promise.all(unitsOf(f).map(async u => {
+    try {
+      const open = refillsOf(await refillRows(n => rpc('farmnet_commands', { p_farm: u.id, p_limit: n }, { quiet: true })));
+      return open.length ? await (await import('./farmnet/refill.js')).refillWatch(u, open, now) : [];
+    } catch { return null; }
+  }));
+  if (farm !== f || turn !== refillTurn) return;
+  if (got.some(x => !x)) refillSeen.at = 0;        // a unit not read keeps what was last known of it, and is asked again
+  refillShown = new Map(unitsOf(f).map((u, i) => [u.id, got[i] || refillShown.get(u.id) || []]));
+  const all = [...refillShown.values()].flat();
+  if (all.length) (await import('./farmnet/refill.js')).paintRefillBar(bar, all); else { bar.hidden = true; bar.textContent = ''; }
+}
+addEventListener('fbc:refill', () => paintRefill(true));
+let refillMoved = null;
+addEventListener('fbc:moved', () => { clearTimeout(refillMoved); refillMoved = setTimeout(() => { if (!document.hidden) paintRefill(Date.now() - refillSeen.at > 15000); }, 2000); });
+setInterval(() => { if (!document.hidden) paintRefill(); }, 120000);
+
 async function route() {
   setFarmTz(farm?.timezone);                 // every page's "today" is the farm's (ui.js farmToday)
   // the site's live channel, on every page (review 13 Oct 2026): it used to open only once the Tasks board had been
@@ -881,6 +910,7 @@ async function route() {
   liveOpen(booted && farm ? farm.id : null);
   paintPestDot();
   paintRailNumbers();
+  paintRefill();
   const { sec, tab, arg } = currentRoute();
   routeArg = arg;
   const wanted = `#/${sec}/${tab[0]}${arg ? '/' + arg.split('/').map(encodeURIComponent).join('/') : ''}`;

@@ -16,6 +16,8 @@ import { el, drawer, toast, busy, confirmDrawer, confirmPop, farmLocal, loading,
 import { askNow, bad, num, soft, sourcesOf } from './shell.js';
 import * as W from './windows-plan.js';
 import { runCommand, tagCmd } from '../registry.js';
+import { heldByRefill } from './refill.js';
+import { takesRecipe } from './refill-state.js';
 import { openProgram } from './programs.js';
 import { openRecipe } from './recipes.js';
 
@@ -291,7 +293,7 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
   const what = !m ? '' : (m.SRC || []).map(s => `${s.NM}${s.FNM && s.FNM !== 'None' ? ' (' + s.FNM + ')' : ''}: ` +
     (s.VALVE || []).map(v => `${v.NM} ${minsOf(v.ATM ?? v.STM)}`).join(', ')).join(' · ');
   go.onclick = async () => {
-    if (isOff(go)) return;
+    if (isOff(go) || heldByRefill(ctx, c, !par || takesRecipe(par))) return;
     off(go, true);
     let res = null;
     const ok = await confirmPop(`Water "${name}" now?`, `One run at once on ${c.name}${what ? ' — ' + what : ''}. Its schedule does not change.`, 'Water now', false,

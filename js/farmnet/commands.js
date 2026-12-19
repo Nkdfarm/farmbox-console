@@ -2,6 +2,7 @@
 import { el, drawer, field, selectBox, toast, busy, confirmDrawer, loading, emptyState } from '../ui.js';
 import { ask, bad, num, secs, show } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
+import { heldByRefill } from './refill.js';
 
 // ═══ Commands to FarmNet ════════════════════════════════════════════════════
 // each one a command of the registry (registry.js, console 0.18.00): checked, run, and heard by the operation log (P4)
@@ -35,6 +36,7 @@ export async function startIrrigation(ctx, c) {
   go.onclick = async () => {
     if (go.disabled) return; go.disabled = true;
     const p = list.find(x => String(x.ID) === sel.value);
+    if (heldByRefill(ctx, c, (p.SRC || []).some(s => s.FNM && s.FNM !== 'None' && !/^-+$/.test(s.FNM)))) { go.disabled = false; return; }
     if (!(await confirmDrawer('Start this program now?', `"${p.NM}" starts on ${c.name} at once — ${what(p)}.`, 'Start it'))) { go.disabled = false; return; }
     busy(go, true, 'Sending…');
     if (await run(ctx, 'irrigation_program_start', { id: c.id, proId: p.ID }, null, `Started "${p.NM}"`)) d.close();
@@ -44,6 +46,7 @@ export async function startIrrigation(ctx, c) {
 }
 
 export async function startMixing(ctx, c, f) {
+  if (heldByRefill(ctx, c)) return;
   const d = drawer('Start a mixing program', `${c.name} · ${f.name} · by hand, now`);
   d.body.append(loading('Reading the programs…'));
   let list;
@@ -68,6 +71,7 @@ export async function startMixing(ctx, c, f) {
 }
 
 export function pause(ctx, c, f) {
+  if (f && heldByRefill(ctx, c)) return;     // a shorter pause would end the refill's
   const what = f ? `mixing on ${f.name}` : `irrigation on ${c.name}`;
   const d = drawer('Pause ' + (f ? 'mixing' : 'irrigation'), what, { emergency: true });   // never locked by an AI build (P5)
   const mins = el('input', 'input'); mins.type = 'number'; mins.min = '1'; mins.max = '1440'; mins.step = '1'; mins.value = '30';
@@ -91,6 +95,8 @@ export function pause(ctx, c, f) {
 let confirming = false;
 export async function resume(ctx, c, f) {
   if (confirming) return;
+  // a refill is finished on Irrigation, with its checks at the tanks, not by a plain Resume of the mixer
+  if (f && heldByRefill(ctx, c)) return;
   confirming = true;
   try {
     const what = f ? `mixing on ${f.name}` : `irrigation on ${c.name}`;

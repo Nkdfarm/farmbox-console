@@ -3,6 +3,8 @@ import { el, fmtNum } from '../ui.js';
 import { setpoints } from './commands.js';
 import { mixerButtons } from './overview.js';
 import { mixingRows } from './mixing.js';
+import { refillLog } from './refill.js';
+import { refillsOf } from './refill-state.js';
 import { DAY_SPANS, ask, bad, btn, card, centres, link, nextOf, num, page, range, soft, spanPicker, table, unit } from './shell.js';
 
 // Irrigation is a page of its own since 20 Nov 2026: irrigation.js (the water's way, today's clock, the recipes)
@@ -12,7 +14,8 @@ export async function renderFnMixing(mount, farm, _app, quiet) {
   const go = () => renderFnMixing(mount, farm, null, true);
   await page(mount, farm, 'Mixing: each mixer live, its programs, runs and recipes.', async (ctx, body) => {
     const { at } = spanPicker('fbc_fn_mix_span', DAY_SPANS, go);
-    const cl = await centres(farm);
+    const [cl, cmds] = await Promise.all([centres(farm), soft(refillLog(farm))]);
+    ctx.refills = refillsOf(cmds.v);
     const mixers = cl.flatMap(c => (c.status.v?.fertList || []).map(f => ({ c, f })));
     const [per, recipes] = await Promise.all([
       Promise.all(mixers.map(({ c, f }) => Promise.all([
@@ -28,6 +31,7 @@ export async function renderFnMixing(mount, farm, _app, quiet) {
     mixers.forEach(({ c, f }, i) => {
       const [programs, records] = per[i];
       const k = card(`${f.name} — ${c.name}`);
+      if (ctx.refills.some(r => r.centre === Number(c.id) && r.mixer === Number(f.id))) k.append(el('div', 'note warn', 'Refill mode is on: this mixer is paused. It is finished on FarmNet › Irrigation.'));
       k.append(unit('Now', !!f.run, f.dataList, ctx.may ? mixerButtons(ctx, c, f) : null, nextOf(f)));
       k.append(el('h4', 'fc-sub', 'Mixing programs'));
       if (programs.e) k.append(bad(programs.e));

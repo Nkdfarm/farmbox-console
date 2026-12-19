@@ -1,5 +1,5 @@
 {
-  "version": "0.41.06",
+  "version": "0.42.00",
   "released": "2026-12-19",
-  "note": "A past irrigation day shows what was planned too"
+  "note": "Refill mode: pause the Fismart to refill the tanks"
 }

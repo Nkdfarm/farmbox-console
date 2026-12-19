@@ -258,6 +258,15 @@ const FARMNET = [
     hint: 'Run control, an emergency control (the AI may propose it as a card a person presses, never build it): type 0 stops the current run.',
     preview: () => 'Stop the current mixing run' },
 
+  // refill mode (owner, 19 Dec 2026): the mixer paused while the stock tanks are refilled, the programs left as they are. A
+  // person's, at the tanks: never a card of the AI (ai-coverage.json)
+  { name: 'refill_start', family: 'water', label: 'Start refill mode', pages: ['#/farmnet/irrigation'], revert: 'B', stageable: false, emergency: true,
+    args: { id: centre, devId: mixer }, hint: 'A person only, standing at the tanks: pauses the mixer for the refill of the stock tanks and reads it back. No program is switched.',
+    preview: () => 'Refill mode on: the mixer paused' },
+  { name: 'refill_end', family: 'water', label: 'Finish refill mode', pages: ['#/farmnet/irrigation'], revert: 'B', stageable: false, emergency: true,
+    args: { id: centre, devId: mixer }, hint: 'A person only, after the checks at the tanks: starts the mixer again and reads it back.',
+    preview: () => 'Refill mode finished: the mixer back on automatic' },
+
   // climate setpoints: FarmNet's own parameters, no copy kept before a change (0283 keeps programs and recipes only) —
   // undone by setting the old values again, which the log keeps (B)
   { name: 'climate_set', family: 'climate', label: 'Change climate setpoints', pages: ['#/farmnet/climate'], revert: 'B', stageable: false,

@@ -30,12 +30,14 @@ import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, linked, enN
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { mixingRows, tankOf, fillTank, dropBar, clearBar } from './mixing.js';
 import { valvesSection, rangesSection } from './valves.js';
+import { refillButtons, refillLog, refillPanel } from './refill.js';
+import { refillsOf } from './refill-state.js';
 import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
 import { isCycle, refused, tod, valveIdsOf } from './irrigation-records.js';
-import { DAY_SPANS, ask, bad, card, centres, colour, commandLog, link, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
+import { DAY_SPANS, ask, bad, card, centres, colour, link, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
 const T = { RAW: 4, DAY: 5, DISINFECTED: 6, NOT_DISINFECTED: 7, ACID: 8 };
@@ -52,7 +54,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
   const go = () => renderFnIrrigation(mount, farm, null, true, days);
   await page(mount, farm, null, async (ctx, body) => {
     const { at, seg } = spanPicker('fbc_fn_irr_span', DAY_SPANS, go);
-    const [cl, log] = await Promise.all([centres(farm), soft(commandLog(farm, 10))]);
+    const [cl, cmds] = await Promise.all([centres(farm), soft(refillLog(farm))]);
+    const log = { ...cmds, v: (cmds.v || []).slice(0, 10) };
+    const refills = ctx.refills = refillsOf(cmds.v);      // refill mode (19 Dec 2026): the mixers paused to refill the tanks
     if (!cl.length) { body.append(el('div', 'note', 'FarmNet lists no fertigation centre.')); return; }
     const per = await Promise.all(cl.map(async c => {
       const [programs, manual, formulas, records] = await Promise.all([
@@ -126,7 +130,11 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const running = new Set((s.valve?.runList || []).filter(x => Number(x?.VID) !== -1).map(x => String(x?.PN ?? '').trim()));
 
       // ── the card of the centre ──
-      const k = card(`${c.name} — irrigation`, ...(ctx.may ? centreButtons(ctx, c) : []));
+      const refillInfo = { refills, pars: mixPars.map(x => x.par).filter(Boolean),
+        programs: (programs.v || []).map((p, j) => ({ p, par: params[j]?.v || null, on: programOn(params[j]?.v || null, suns[j]) })) };
+      // not from a list that was not read: it might hide a program or a refill already open
+      const k = card(`${c.name} — irrigation`, ...(ctx.may ? [...(programs.e || cmds.e ? [] : refillButtons(ctx, c, refillInfo)), ...centreButtons(ctx, c)] : []));
+      refills.filter(r => r.centre === Number(c.id)).forEach(r => k.append(refillPanel(ctx, c, r, refillInfo)));
       if (c.status.e) k.append(bad(c.status.e));
       // the tanks a mixing program fills (19 Dec 2026): the picture shows its recipe and changes it
       const fills = [];
@@ -472,7 +480,7 @@ function machine(name, run, rows) {
 
 function mixerView(f, colourOf) {
   const m = el('div', 'ir-machine ir-mixer');
-  const h = el('div', 'fc-unit-head'); h.append(el('b', null, f.name), el('span', 'pill ' + (f.run ? 'ok' : ''), f.run ? 'Mixing' : 'Idle'));
+  const h = el('div', 'fc-unit-head'); h.append(el('b', null, f.name), el('span', 'pill ' + (f.run ? 'ok' : Number(f.status) ? 'warn' : ''), f.run ? 'Mixing' : Number(f.status) === 1 ? 'Paused' : Number(f.status) === 2 ? 'Stopped' : 'Idle'));
   m.append(h);
   const now = (f.runList || [])[0];
   if (now?.FA) {

@@ -166,6 +166,8 @@ export function stopped(n, what, why) {
 export function undoneBy(o) {
   switch (o.command) {
     case 'fert_program_start': return 'Undone by stopping it on FarmNet › Mixing';
+    case 'refill_start': return 'Undone by Finish refill on FarmNet › Irrigation';
+    case 'refill_end': return 'Undone by Refill tanks… on FarmNet › Irrigation';
     case 'mix_set': return 'Undone by its switch on FarmNet › Irrigation';
     case 'climate_set': return 'Undone by setting the old values again on FarmNet › Climate';
     case 'irrigation_program_start': case 'irrigation_pause': case 'fert_pause': return 'Over, or changed since';

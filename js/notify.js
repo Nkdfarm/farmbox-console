@@ -1,5 +1,6 @@
 // Alerts that reach you (D8, improvements 17 Dec 2026): a browser notification, while Naked Heart is open or installed, for
 //   - a new FarmNet alarm            (the function `farmnet`, action alarms_now — what the Alarms tab reads)
+//   - a refill of the stock tanks left open, or not safe (refill mode, 19 Dec 2026: farmnet/refill.js; told again every hour)
 //   - a trap over its limit          (pest_overview counts.traps_over, read only when the menu dot is red)
 //   - a severe scouting case         (cases of severity high or critical)
 //   - a critical issue               (issues, severity critical, not closed)
@@ -22,6 +23,7 @@ const SEEN = 'fbc_notify_seen';
 const EVERY = 120000;
 export const KINDS = [
   ['alarm', 'A new FarmNet alarm'],
+  ['refill', 'A tank refill left open'],
   ['trap', 'A trap over its limit'],
   ['case', 'A severe scouting case'],
   ['issue', 'A critical issue'],
@@ -66,6 +68,15 @@ async function check(unit, kinds, seen, told) {
     (Array.isArray(now) ? now : []).forEach(a => found.push({ key: `alarm:${unit.id}:${a.TP}|${a.DES}|${a.STM}`,
       title: `FarmNet alarm · ${unit.name || ''}`.replace(/ · $/, ''), body: [a.TP, a.DES].filter(Boolean).join(' · ') || 'A new alarm', route: 'farmnet/alarms' }));
   })().catch(() => { /* FarmNet not answering: next time */ }));
+  // `always`: told even on the first pass — a refill forgotten yesterday is what somebody opening the console must hear.
+  // Choices kept before this kind existed have no 'refill': on
+  if (kinds.refill !== false && !BOX) jobs.push((async () => {
+    const { refillRows, refillsOf } = await import('./farmnet/refill-state.js');
+    const open = refillsOf(await refillRows(n => rpc('farmnet_commands', { p_farm: unit.id, p_limit: n }, { quiet: true })));
+    if (!open.length) return;
+    (await (await import('./farmnet/refill.js')).refillWatch(unit, open)).forEach(({ refill: r, look }) => look.warns.filter(w => w.bad).forEach(w => found.push({ always: true,
+      key: `refill:${r.id}:${w.key}`, title: `Refill mode · ${unit.name || ''}`.replace(/ · $/, ''), body: w.text, route: 'farmnet/irrigation' })));
+  })().catch(() => { /* not read: next time */ }));
   if (kinds.issue) jobs.push(rpc('issues', { p_farm: unit.id, p_include_closed: false }).then(d =>
     (d?.issues || []).filter(i => i.severity === 'critical' && i.status !== 'closed').forEach(i => found.push({ key: `issue:${i.id}`,
       title: `Critical issue · ${unit.name || ''}`.replace(/ · $/, ''), body: i.title || 'A critical issue', route: 'dashboard/issues' }))).catch(() => {}));
@@ -86,7 +97,7 @@ async function check(unit, kinds, seen, told) {
   for (const f of found) {
     if (seen.has(f.key)) continue;
     seen.add(f.key);
-    if (!first && told.length < 4) told.push(f);                  // at most four a pass; the rest are in the pages
+    if ((f.always || !first) && told.length < 4) told.push(f);                  // at most four a pass; the rest are in the pages
   }
 }
 

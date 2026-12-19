@@ -151,9 +151,10 @@ function fnRead(body) {
     throw e;
   });
 }
-export const ask = (farm, action, args = {}) => {
+// now: a slow read that is wanted as it is this minute
+export const ask = (farm, action, args = {}, now = false) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
-  if (autoRead && !replaying && SLOW.has(action)) {
+  if (autoRead && !replaying && SLOW.has(action) && !now) {
     const c = keepGet(k);
     if (c && Date.now() - c.at < SLOW_MAX) return Promise.resolve(c.v);
   }

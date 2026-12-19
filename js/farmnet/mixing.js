@@ -185,15 +185,11 @@ export function tankOf(items, t) {
   return fills.length === 1 ? fills[0] : null;
 }
 
-// the tank's picture: the recipe it is filled with, Off when its filling is switched off, the window on a press, a recipe
+// the tank's picture: Off when its filling is switched off, the window on a press, a recipe
 // dropped on it. extra: what the tank's picture opened before (its full mark), now a line at the foot of the window
 export function fillTank(ctx, c, node, txt, item, recipes, extra) {
-  const { p, par } = item, fid = recipeId(par);
-  const k = (recipes || []).findIndex(r => (fid !== null ? Number(r.ID) === fid : r.NM === p.FNM));
-  const rc = el('span', 'ir-tank-recipe'); rc.style.setProperty('--rc', k < 0 ? 'var(--text-faint)' : colour(k));
-  rc.append(el('span', 'ir-dot'), el('span', null, k < 0 ? p.FNM || 'no recipe' : recipes[k].NM));
-  if (ctx.may) { const pen = el('span', 'hint', '✎'); pen.setAttribute('aria-hidden', 'true'); rc.append(pen); }
-  txt.append(rc);
+  // its recipe is told by its line under Programs, not here too (owner, 20 Dec 2026)
+  const { p, par } = item;
   if (onOf(par) === false) txt.append(el('span', 'pill warn', 'Filling off'));
   node.classList.add('is-fill');
   node.title = ctx.may ? 'Press to set the recipe and the levels of this tank, or drop a recipe on it' : 'Press to see how this tank is filled';

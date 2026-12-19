@@ -17,6 +17,25 @@ export function daysText(d) {
   return t;
 }
 
+// does it clean on that day ('YYYY-MM-DD')? null: every few days with no first day to count from
+export function cleansOnDay(d, day) {
+  if (!d) return null;
+  if ((d.from && day < d.from) || (d.to && day > d.to)) return false;
+  const t = new Date(`${day}T12:00:00Z`);
+  if (d.mode === 1 && d.every > 1) return d.from ? Math.round((t - new Date(`${d.from}T12:00:00Z`)) / 86400000) % d.every === 0 : null;
+  if (d.mode === 2) return ((d.weekdays >> ((t.getUTCDay() + 6) % 7)) & 1) === 1;
+  if (d.mode === 3 || d.mode === 4) return t.getUTCDate() % 2 === (d.mode === 3 ? 1 : 0);
+  return true;
+}
+// when the run going on began, in minutes after midnight: FarmNet lists a run only once it has ended. Its time of the day, or
+// the end of the run before it inside that time; null: started by hand
+export function runSince(slots, now, bars) {
+  const s = usedOf(slots).find(x => x.st !== null && x.et !== null && x.st / 60 <= now && now < x.et / 60);
+  return s ? bars.reduce((a, b) => (b.b <= now && b.b > a ? b.b : a), s.st / 60) : null;
+}
+// an end that was neither its time nor a person's: "Disinf. Lamp Error"
+export const cutShort = why => !!why && !/^(normal|manual)\s*stop$|^disable$|^(正常|手动)/i.test(why);
+
 // the program in full (disi_param) → what the window shows. timed: it starts by the clock; on: null when FarmNet holds none
 export function readCleaning(par) {
   const v = n(par?.EN?.V), dt = par?.DT;

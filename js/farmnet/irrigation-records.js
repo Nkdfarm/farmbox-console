@@ -57,14 +57,14 @@ export function levelsWrong(start, stop, lim) {
   if (stop - start < LEVEL_GAP) return `Leave at least ${LEVEL_GAP} cm between the two.`;
   return null;
 }
-// the fillings of one mixing program on a day, from FarmNet's mixing records → [{ a, b: minutes after midnight, vol, recipe,
-// manual }]; a start ended at once with no water is none (19 Dec 2026 14:19:17)
+// the fillings of one mixing program on a day, from FarmNet's mixing records, or the runs of one cleaning program from the
+// disinfector's (the same fields, no recipe) → [{ a, b: minutes after midnight, vol, recipe, why it ended, manual }]; a start ended at once with no water is none (19 Dec 2026 14:19:17)
 export function fillsOn(records, name, day) {
   const on = t => String(t || '').startsWith(day);
-  return (records || []).filter(r => String(r?.NM ?? '').trim() === name && (on(r.ST) || on(r.ET)) && !(r.ST === r.ET && !(Number.parseFloat(r.VLM) > 0)))
+  return (records || []).filter(r => (name === null || String(r?.NM ?? '').trim() === name) && (on(r.ST) || on(r.ET)) && !(r.ST === r.ET && !(Number.parseFloat(r.VLM) > 0)))
     .map(r => {
       const a = on(r.ST) ? tod(r.ST) : 0, end = on(r.ET) ? tod(r.ET) : String(r.ET || '') > day ? 1440 : null;
-      return { a, b: end !== null && end > a ? end : a + 1, vol: Number.parseFloat(r.VLM) || 0, recipe: r.FNM, manual: /manual|手动/i.test(r.MD || '') };
+      return { a, b: end !== null && end > a ? end : a + 1, vol: Number.parseFloat(r.VLM) || 0, recipe: r.FNM, why: String(r.SC ?? '').trim(), manual: /manual|手动/i.test(r.MD || '') };
     }).sort((x, y) => x.a - y.a);
 }
 
@@ -107,12 +107,13 @@ export function routeIds(sources) {
   const a = of('A'), b = of('B');
   return a.length === 1 && b.length === 1 ? { A: a[0].id, B: b[0].id } : null;
 }
-// what their live values say: { on: true through the chiller, false not, null not known; text }
+// what their live values say: { on: true through the chiller, false not, null not known; direct: the same of Route A; text }
 export function chillerNow(ids, real) {
   const read = id => { const n = num((real || []).find(r => r?.id === id)?.value); return n === null || n < 0 || n > 100 ? null : n > 0; };
   const a = read(ids?.A), b = read(ids?.B);
-  if (b === null) return { on: null, text: 'no reading' };
-  return { on: b, text: a === null ? (b ? 'Route B' : 'Route B closed') : a && b ? 'Routes A and B both open: check on FarmNet' : b ? 'Route B' : a ? 'Route A' : 'Routes A and B closed' };
+  // direct: Route A, straight back to the day tank
+  if (b === null) return { on: null, direct: a, text: 'no reading' };
+  return { on: b, direct: a, text: a === null ? (b ? 'Route B' : 'Route B closed') : a && b ? 'Routes A and B both open: check on FarmNet' : b ? 'Route B' : a ? 'Route A' : 'Routes A and B closed' };
 }
 
 // the order the source water takes (owner, 19 Dec 2026): borehole → filtered → RO and rain; FarmNet lists them in its own order
@@ -122,14 +123,15 @@ export const waterOrder = tanks => (tanks || []).map((t, i) => { const k = STEP.
 
 // Where water runs now, one answer for each arrow of the water path (owner, 19 Dec 2026): true it runs, false it does not,
 // null FarmNet does not say (never drawn as running) → { ro: RO tank → mixer, tank: mixer → day tank, bays: mixer → valves,
-// plants: day tank → valves, clean: day tank → disinfector, cool: disinfector → chiller → sump }.
+// plants: day tank → valves, and their drain water → sump, clean: day tank → disinfector, back: disinfector → day tank (Route A),
+// cool: disinfector → chiller → sump (Route B) }. The sump's way back is pumpNow's.
 // Whose water an open valve takes is FarmNet's own word (the row's PI, "Day Tank" or the mixer's name), else the water source
 // of its program (sidsOf(program's name) → its sources' numbers): no list of valve names to keep. A cycle program between two
 // shots stays in the list with no valve (VID -1). route: chillerNow's answer. The chiller has no signal of its own: its water
 // runs while the disinfector does and Route B is open
 const some = list => (list.includes(true) ? true : list.includes(null) ? null : false);
 const runs = x => (typeof x?.run === 'boolean' ? x.run : null);
-const openValve = x => num(x?.VID) !== -1 && !atRest(x?.ST) && !/paus|stop|暂停|停止/i.test(String(x?.ST ?? ''));
+export const openValve = x => num(x?.VID) !== -1 && !atRest(x?.ST) && !/paus|stop|暂停|停止/i.test(String(x?.ST ?? ''));
 export function waterFlows(status, route, sidsOf = () => []) {
   const list = k => (Array.isArray(status?.[k]) ? status[k] : null);
   const mixers = list('fertList'), tanks = list('tankList') || [], disi = list('disiList');
@@ -153,8 +155,24 @@ export function waterFlows(status, route, sidsOf = () => []) {
   const ro = mixers ? some(mixers.map(runs)) : null, clean = disi ? some(disi.map(runs)) : null;
   // a filling that runs, or the day tank's inlet open, while a mixer runs
   const filling = (mixers || []).some(f => f?.run === true && (f.runList || []).some(x => aRecipe(x?.FA) && !atRest(x.ST)));
-  return { ro, tank: ro && (filling || inlet), bays: valves('bays'), plants: valves('plants'), clean,
-    cool: clean === false || route?.on === false ? false : clean && (route?.on ?? null) };
+  const by = open => (clean === false || open === false ? false : clean && (open ?? null));
+  return { ro, tank: ro && (filling || inlet), bays: valves('bays'), plants: valves('plants'), clean, back: by(route?.direct), cool: by(route?.on) };
+}
+
+// Does the sump pump into the day tank now (owner, 20 Dec 2026)? FarmNet has no signal of that pump: it is seen in the tank's
+// level, which FarmNet keeps minute by minute. On FB1 (19 and 20 Dec 2026, 22 returns) the level gains 5 to 7 cm a minute for four
+// to six minutes, all else moves it by 2 at most in two minutes. rows: source_history's [['2026-12-20 00:13', '239'], …]; now:
+// 'YYYY-MM-DD HH:MM'; filling: the mixer fills the tank, or did a moment ago, so a rise says nothing → true, false, or null not known
+export const PUMP_RISE = 4;
+export function pumpNow(rows, now, filling) {
+  if (filling !== false) return null;
+  const at = t => { const d = Date.parse(String(t ?? '').slice(0, 16).replace(' ', 'T') + ':00Z'); return Number.isNaN(d) ? null : d / 60000; };
+  const end = at(now);
+  const list = (Array.isArray(rows) ? rows : []).map(r => [at(r?.[0]), num(r?.[1])]).filter(([t, v]) => t !== null && v !== null && v >= 0 && v < 2000 && t <= end + 1).sort((x, y) => x[0] - y[0]);
+  const last = list[list.length - 1];
+  if (end === null || !last || end - last[0] > 4) return null;
+  const before = list.filter(([t]) => last[0] - t >= 2 && last[0] - t <= 3).pop();
+  return before ? last[1] - before[1] >= PUMP_RISE : null;
 }
 
 // The sump (owner, 19 Dec 2026): FarmNet has no tank of that name and no reading of its level yet. Its sensor is taken from the

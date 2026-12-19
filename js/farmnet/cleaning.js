@@ -7,10 +7,12 @@
 // and the temperatures that pause a run are shown and changed on FarmNet only. Read fresh (askNow), kept before each change
 // (0312), read again after. The program and the chiller are two changes on FarmNet: one question, sent one after the other.
 import { el, drawer, toast, busy, confirmDrawer, confirmPop, loading, field, fmtNum } from '../ui.js';
-import { askNow, bad, num } from './shell.js';
+import { askNow, bad, nowLocal, num, short } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { historyOf } from './irrigation-actions.js';
-import { CHILLER, DAYS_MODE, WEEK, chillerDiff, chillerWrong, cleaningDiff, daysText, daysWrong, deviceOf, hhmm, hours, perDay, readChiller, readCleaning, secsOf, timesText, timesWrong } from './cleaning-plan.js';
+import { kindIcon, pct as at } from './irrigation-day.js';
+import { fillsOn, tod } from './irrigation-records.js';
+import { CHILLER, DAYS_MODE, WEEK, chillerDiff, chillerWrong, cleaningDiff, cleansOnDay, cutShort, daysText, daysWrong, deviceOf, hhmm, hours, perDay, readChiller, readCleaning, runSince, secsOf, timesText, timesWrong } from './cleaning-plan.js';
 
 const DAY = 86400;
 const pct = s => `${(Math.max(0, Math.min(DAY, s)) / DAY) * 100}%`;
@@ -48,7 +50,7 @@ export async function openCleaning(ctx, c, d, routes) {
     const { v: par, e } = pars[i], name = String(p.NM ?? '').trim() || `Program ${p.ID}`;
     const box = el('div', 'ir-section ir-clean'); box.append(el('div', 'cx-kind-label', name)); w.body.append(box);
     if (e || !par || Number(par.ID) !== Number(p.ID)) { box.append(bad(e || 'FarmNet did not send this program.')); return; }
-    const part = programPart(ctx, c, p, par, name, box, close);
+    const part = programPart(ctx, c, p, par, name, box);
     if (part) parts.push(part);
     w.body.append(historyOf(ctx, c, 'disinfection', { ID: p.ID, NM: name }, close));
   });
@@ -97,11 +99,63 @@ export async function openCleaning(ctx, c, d, routes) {
   w.footer.append(save);
 }
 
+// ── its line on the 24-hour clock, under all the programs (owner, 20 Dec 2026): the times it is set to, pale, and the runs FarmNet
+// lists, solid; the run going on is not listed until it ends, so it is drawn from the machine's status. A press opens the window.
+// x: { p: its program or null (not read), par: in full or null, all: every program's name }; records: the machine's (unread: FarmNet
+// did not give them); past: the day on show is not today (then what was planned is not known); stale: a kept copy of the status
+export function cleanRow(ctx, c, d, x, { records, unread, day, past, stale, open }, decorate) {
+  const { p, par } = x, name = String(p?.NM ?? '').trim(), was = par ? readCleaning(par) : null;
+  const row = el('div', 'ir-row is-open is-clean'), several = x.all.length > 1;
+  row.dataset.clean = `${d.id}-${p?.ID ?? 0}`; row.dataset.kind = 'uv';
+  row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-label', `${d.name}${several ? `, ${name}` : ''}: its times and its settings`);
+  row.onclick = open;
+  row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+
+  // a run whose program has another name now belongs to the first line
+  const mine = (records || []).filter(r => { const n = String(r?.NM ?? '').trim(); return !several || n === name || (p?.ID === x.first && !x.all.includes(n)); });
+  const bars = fillsOn(mine, null, day), vol = bars.reduce((a, b) => a + b.vol, 0), broke = bars.filter(b => cutShort(b.why));
+  const now = past ? null : tod(nowLocal());
+  const run = past || stale || !d.run ? null : (d.disiList || []).find(y => !several || (String(y?.N ?? '').trim() === name && /^(running|正在运行|运行中)$/i.test(String(y?.ST ?? '').trim()))) || (several ? null : {});
+  const since = run && was ? runSince(was.slots, now, bars) : null;
+  const left = /^\d+:\d{2}/.exec(String(run?.TM ?? ''))?.[0];
+
+  const title = el('b', null, several ? `${d.name} · ${name}` : d.name); title.prepend(kindIcon('uv'));
+  const lab = el('div', 'ir-label');
+  lab.append(title);
+  if (past) lab.append(el('span', 'hint', bars.length ? `${bars.length} × cleaned${vol > 0 ? ` · ${fmtNum(vol, 2)} m³` : ''}` : unread ? 'not read' : 'did not clean'),
+    el('span', 'hint', bars.map(b => `${hhmm(b.a * 60)}–${hhmm(b.b * 60)}`).join(', ')), el('span', 'hint', broke.length ? `cut short: ${broke[broke.length - 1].why}` : ''));
+  else lab.append(el('span', 'hint', was?.days ? `${name || 'Cleaning'} · ${daysText({ ...was.days, from: '', to: '' })}` : name || 'its program could not be read'),
+    el('span', 'hint', was?.timed ? timesText(was.slots) : was ? 'not started by the clock' : ''),
+    el('span', 'hint', run ? `cleaning now${left ? ` · ${left} left` : ''}` : was?.on === false ? 'switched off' : broke.length && broke[broke.length - 1] === bars[bars.length - 1] ? `cut short: ${broke[broke.length - 1].why}`
+      : d.dNext && d.dNext !== '----' && !stale ? `next ${short(d.dNext)}` : ''));
+
+  const tr = el('div', 'ir-track');
+  const piece = (cls, a, b, say) => { const n = el('div', cls); n.style.left = at(a); n.style.width = `max(5px, calc(${at(b)} - ${at(a)}))`; n.title = say; tr.append(n); };
+  if (!past && was?.timed && was.on !== false && cleansOnDay(was.days, day) !== false) {
+    was.slots.filter(s => s.use && s.st !== null && s.et !== null && s.et > s.st).forEach(s => piece('ir-plan', s.st / 60, s.et / 60, `planned ${hhmm(s.st)}–${hhmm(s.et)} · ${hours(s.et - s.st)}`));
+  }
+  bars.forEach(b => piece(`ir-done${cutShort(b.why) ? ' is-cut' : ''}`, b.a, b.b, `cleaned ${hhmm(b.a * 60)}–${hhmm(b.b * 60)} · ${hours((b.b - b.a) * 60)}${b.vol > 0 ? ` · ${fmtNum(b.vol, 2)} m³` : ''}`
+    + `${b.manual ? ' · started by hand' : ''}${b.why ? ` · ended: ${b.why}` : ''}`));
+  if (run && now !== null) piece('ir-done is-now', since ?? now, now, `cleaning now${since === null ? '' : ` since ${hhmm(since * 60)}`}${left ? ` · ${left} left` : ''}. FarmNet lists a run once it has ended`);
+  decorate(tr);
+  if (unread) { const n = el('span', 'ir-fill-note hint', 'its runs could not be read'); if (tr.querySelector('.ir-plan, .ir-done')) tr.title = n.textContent; else tr.append(n); }
+  if (past ? !bars.length : was?.on === false) row.classList.add('is-off');
+  if (ctx.may && !past && was) {
+    tagCmd(row, 'disi_set', p.ID);
+    const ctl = el('div', 'ir-ctl');
+    ctl.onclick = e => e.stopPropagation(); ctl.onkeydown = e => e.stopPropagation();
+    ctl.append(onOff(ctx, c, p, was, name || d.name));
+    lab.append(ctl);
+  }
+  row.append(lab, tr);
+  return row;
+}
+
 // ── one cleaning program: on/off, days, times ──
-function programPart(ctx, c, p, par, name, box, close) {
+function programPart(ctx, c, p, par, name, box) {
   const was = readCleaning(par), st = structuredClone(was);
   const on = el('div', 'fc-param ir-mix-on');
-  on.append(el('span', null, 'Program'), val(was.on === null ? '—' : was.on ? 'On' : 'Off'), ctx.may ? onOff(ctx, c, p, was, name, close) : el('span'));
+  on.append(el('span', null, 'Program'), val(was.on === null ? '—' : was.on ? 'On' : 'Off'), ctx.may ? onOff(ctx, c, p, was, name) : el('span'));
   box.append(on);
 
   if (st.days) {
@@ -154,7 +208,7 @@ function programPart(ctx, c, p, par, name, box, close) {
 }
 
 // its on/off: at once, as a mixing program's (the function changes it alone, so that its copy stays one of days and times)
-function onOff(ctx, c, p, was, name, close) {
+function onOff(ctx, c, p, was, name) {
   const sw = tagCmd(el('button', 'switch'), 'disi_set', p.ID); sw.type = 'button';
   sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(!!was.on)); sw.setAttribute('aria-label', `${name}: ${was.on ? 'on' : 'off'}`);
   const grey = yes => { sw.setAttribute('aria-disabled', String(!!yes)); sw.classList.toggle('is-disabled', !!yes); };
@@ -173,7 +227,7 @@ function onOff(ctx, c, p, was, name, close) {
     if (!ok) { grey(was.fixed); return; }
     was.on = !was.on;
     sw.setAttribute('aria-checked', String(was.on)); sw.setAttribute('aria-label', `${name}: ${was.on ? 'on' : 'off'}`);
-    sw.previousElementSibling.textContent = was.on ? 'On' : 'Off';
+    if (sw.previousElementSibling) sw.previousElementSibling.textContent = was.on ? 'On' : 'Off';
     grey(was.fixed);
     toast(`"${name}" switched ${was.on ? 'on' : 'off'} on FarmNet`, 'ok');
     if (res?.warning) toast(res.warning, 'bad');

@@ -18,6 +18,7 @@ const KINDS = {
   cycle: ['cycle', 'Cycle: runs again and again, with a pause between', ['M20 11a8 8 0 0 0-14-4L4 9', 'M4 4v5h5', 'M4 13a8 8 0 0 0 14 4l2-2', 'M20 20v-5h-5']],
   time: ['set times', 'Time: starts at its set times', ['M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18', 'M12 7v5l3 2']],
   level: ['tank level', 'Level: starts when its tank is low, stops when it is full', ['M5 3v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3', 'M5 12q3.5-3 7 0t7 0']],
+  uv: ['UV cleaning', 'Cleans the day tank\'s water with its UV lamp, at set times', ['M5 8h14v5H5z', 'M2 10.5h3M19 10.5h3', 'M8 16.5l-1 3.5M12 16.5V20M16 16.5l1 3.5M9 5V3M15 5V3']],
   signal: ['sensor', 'Starts by a sensor or an outside signal', ['M3 12h4l3-8l4 16l3-8h4']],
 };
 const SVG = 'http://www.w3.org/2000/svg';
@@ -139,8 +140,8 @@ export function sunHours(ax, sun, when) {
   });
 }
 
-// now: { programs, params, suns, mixers: their ids } as FarmNet gives them at this moment → { records, valveRecs,
-// fillRecs: the tanks' fillings by mixer, missed: the names of what
+// now: { programs, params, suns, mixers, cleaners: their ids } as FarmNet gives them at this moment → { records, valveRecs,
+// fillRecs: the tanks' fillings by mixer, cleanRecs: the disinfectors' runs, missed: the names of what
 // FarmNet did not give, programs: those of that day (irrigation-schedule.js), sun, plan: 'known' | 'before' (no copy that
 // old; since: the day of the first) | 'unread' }; throws when the runs themselves were not given.
 // Asked of FarmNet every time (the page remembers the days it read): a past day is not kept on this computer.
@@ -166,12 +167,18 @@ export async function readDay(farm, centre, now, day) {
     try { fillRecs[d] = (await askPast(farm, 'fert_records', { id: centre, devId: d, start: shift(day, -1), stop: day }))?.record || []; }
     catch { missed.push(`mixer ${d}`); }
   }
-  return { records, valveRecs, fillRecs, missed, programs, sun, plan, since: kept?.since || null };
+  const cleanRecs = {};
+  for (const d of now.cleaners || []) {
+    try { cleanRecs[d] = (await askPast(farm, 'disi_records', { id: centre, devId: d, start: shift(day, -1), stop: day }))?.record || []; }
+    catch { missed.push(`disinfector ${d}`); }
+  }
+  return { records, valveRecs, fillRecs, cleanRecs, missed, programs, sun, plan, since: kept?.since || null };
 }
 
 // data: readDay's. current: FarmNet's programs now; colourFor(a program in full) its recipe's colour; open(program) opens it
-// fills: the lines of the tanks' fillings (mixing.js fillRow), each a function given what every line's track carries
-export function dayClock({ current, data, day, colourFor, open, fills = [] }) {
+// fills: the lines of the tanks' fillings (mixing.js fillRow), each a function given what every line's track carries; cleans: the
+// disinfector's, under all the others (cleaning.js cleanRow)
+export function dayClock({ current, data, day, colourFor, open, fills = [], cleans = [] }) {
   const box = el('div', 'ir-clock is-day');
   const { axis, ax } = hoursRow();
   sunHours(ax, data.sun, 'that day');
@@ -234,9 +241,10 @@ export function dayClock({ current, data, day, colourFor, open, fills = [] }) {
     row.append(lab, tr);
     box.append(row);
   });
+  cleans.forEach(draw => { const r = draw(tr => sunLines(tr, data.sun)); kinds.add(r.dataset.kind); box.append(r); });
   const say = t => box.append(el('div', 'hint', t));
   if (!rows.some(x => x.bars.length)) say(`FarmNet lists no irrigation on ${dayName(day)}.`);
-  if (data.missed.length) say('FarmNet did not give every record of this day: some shots or fillings may be missing.');
+  if (data.missed.length) say('FarmNet did not give every record of this day: some shots, fillings or cleanings may be missing.');
   if (data.plan === 'unread') say('What was planned that day could not be read: only what ran is shown.');
   if (data.plan === 'before') say(data.since ? `What was planned is known from ${dayName(data.since)} on, when Naked Heart began to keep it.` : 'Naked Heart has kept no copy of these programs yet: what was planned that day is not known.');
   const key = el('div', 'ir-key hint'), sw = (cls, t) => { const s = el('span'); s.append(el('i', cls), t); return s; };

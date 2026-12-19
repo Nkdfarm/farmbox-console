@@ -20,6 +20,17 @@ export const isCycle = par => !!par && (isSunCycle(par) || Number(par.SMD) === 1
 export const valveIdsOf = par => [...new Set((Array.isArray(par?.SRC) ? par.SRC : []).flatMap(s => (Array.isArray(s?.VAL) ? s.VAL : []).map(v => num(v?.ID)))
   .filter(n => n !== null && n >= 0))];
 
+// The rule (owner, 19 Dec 2026): a program that takes its water from the Day Tank mixes nothing, its feed is in the tank
+// already, so it is told "Day Tank", never "no recipe". Every page that names a program's recipe asks here. The tank is
+// known by its number among the centre's tanks (FarmNet's tank type 5), so also after it is renamed, or by its name when the
+// tanks are not at hand. srcs: the program's water sources, in full (SNM) or from the list to start by hand (NM)
+const DAY_TANK = 5;
+export const fromDayTank = (srcs, tanks) => {
+  const days = (Array.isArray(tanks) ? tanks : []).filter(t => Number(t?.type) === DAY_TANK).map(t => num(t.id)).filter(n => n !== null);
+  return (Array.isArray(srcs) ? srcs : []).some(x => days.includes(num(x?.SID)) || /day\s*tank/i.test(x?.SNM ?? x?.NM ?? ''));
+};
+export const recipeWord = (recipe, fromDay) => recipe || (fromDay ? 'Day Tank' : 'no recipe');
+
 const nameOf = r => String(r?.NM ?? '').trim();
 export const cycleRecord = r => ['Cycle', '循环'].includes(String(r?.MD ?? '').trim());
 const manualRecord = r => ['Manual', '手动'].includes(String(r?.MD ?? '').trim());

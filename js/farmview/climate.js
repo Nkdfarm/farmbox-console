@@ -6,6 +6,7 @@
 import { el, pref, fmtNum } from '../ui.js';
 import { weatherTile } from '../weather.js';
 import { BAY_W } from '../site/fb1.js';
+import { recipeWord } from '../farmnet/irrigation-records.js';
 import { hit, openDevice, openWind } from './device.js';   // the device and wind windows (read only; 12 Dec 2026)
 import { hasWind } from './wind.js';
 
@@ -236,15 +237,15 @@ function irrigationCell(g, state, v) {
   const one = n => n == null ? '—' : fmtNum(n, Math.max(1, (String(n).split('.')[1] || '').length));   // 6 → 6.0
   const sets = r && (r.ec != null || r.ph != null) ? `EC ${one(r.ec)} mS/cm · pH ${one(r.ph)}` : rec ? 'EC · pH not set' : '';
   const info = el('div', 'fvc-irr-info');
-  info.append(el('span', 'fvc-irr-prog', prog || (state.programs.length || state.runs.length ? 'no program' : '—')), el('span', 'fvc-irr-rec', rec || ''),
+  info.append(el('span', 'fvc-irr-prog', prog || (state.programs.length || state.runs.length ? 'no program' : '—')), el('span', 'fvc-irr-rec', rec || ((mine[0] || queued[0] || progs[0])?.fromDay ? recipeWord(null, true) : '')),
     el('span', 'fvc-irr-set', sets));
   c.append(icon.drop(), el('span', 'fvc-badge', allNone ? '—' : on ? 'ON' : 'OFF'), info);
   c.title = [`${bayLabel(g.bays)} · valves: ${names.join(', ') || 'none in FarmNet'}`,
     ...(r ? [`set points: EC ${r.ec ?? '—'} mS/cm · pH ${r.ph ?? '—'}`] : []),
-    ...progs.map(p => `${p.name || p.id} (${(p.valves || []).join(', ')}): ${p.recipe || 'no recipe'}${p.fromDay ? ', water from the Day Tank' : ''}${p.next ? ', next ' + p.next : ''}`),
+    ...progs.map(p => `${p.name || p.id} (${(p.valves || []).join(', ')}): ${recipeWord(p.recipe, p.fromDay)}${p.recipe && p.fromDay ? ', water from the Day Tank' : ''}${p.next ? ', next ' + p.next : ''}`),
     ...idle.map(p => `${p.name || p.id}: not active`),
-    ...mine.map(r => `running: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`),
-    ...queued.map(r => `waiting: ${r.program || '?'} on ${r.valve} (${r.recipe || 'no recipe'})`)].join('\n');
+    ...mine.map(r => `running: ${r.program || '?'} on ${r.valve} (${recipeWord(r.recipe, r.fromDay)})`),
+    ...queued.map(r => `waiting: ${r.program || '?'} on ${r.valve} (${recipeWord(r.recipe, r.fromDay)})`)].join('\n');
   return c;
 }
 

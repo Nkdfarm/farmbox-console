@@ -36,7 +36,7 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { isCycle, refused, tod, valveIdsOf } from './irrigation-records.js';
+import { fromDayTank, isCycle, recipeWord, refused, tod, valveIdsOf } from './irrigation-records.js';
 import { DAY_SPANS, ask, bad, card, centres, colour, link, nowLocal, num, page, range, short, show, soft, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -112,6 +112,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
         const f = src.map(x => x.FNM).find(n => n && n !== 'None');
         return f || null;
       };
+      // its water is the Day Tank's: by the program in full or, when FarmNet did not give it, the list to start by hand
+      const fromDay = id => [params[(programs.v || []).findIndex(p => Number(p.ID) === Number(id))]?.v, (manual.v || []).find(p => Number(p.ID) === Number(id))]
+        .some(x => fromDayTank(x?.SRC, s.tankList));
       const valvesOf = id => ((manual.v || []).find(p => Number(p.ID) === Number(id))?.SRC || [])
         .flatMap(x => (x.VALVE || []).map(v => `${v.NM} ${mins(v.STM ?? v.ATM)}`));
       const mixing = new Set((s.fertList || []).flatMap(f => (f.runList || []).map(x => x.FA)).filter(Boolean));
@@ -159,7 +162,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       }
       k.append(th);
       const todayBox = () => {
-        const box = clock(programs.v || [], params, suns, valveRecs, (records.v?.record || []), colourOf, recipeOfProgram, valvesOf,
+        const box = clock(programs.v || [], params, suns, valveRecs, (records.v?.record || []), colourOf, recipeOfProgram, fromDay, valvesOf,
           (p, at) => (isSunCycle(parOf(p.ID))
             ? openSunCycle(ctx, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
             : openProgram(ctx, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })),
@@ -604,7 +607,7 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
 }
 
 // live: the centre's running list and when FarmNet gave it ({ runList, at: ms }), for the sun cycles' countdowns
-function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfProgram, valvesOf, open, live = null) {
+function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfProgram, fromDay, valvesOf, open, live = null) {
   const today = nowLocal().slice(0, 10), now = tod(nowLocal());
   const box = el('div', 'ir-clock');
   const { axis, ax } = hoursRow();
@@ -641,7 +644,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     const valves = valvesOf(p.ID);
     lab.append(el('b', null, p.NM),
       el('span', 'hint', [say(p.DT), say(p.MD), tod(p.TM) ? `${Math.round(tod(p.TM))} min in all` : ''].filter(Boolean).join(' · ')),
-      el('span', 'hint', [rec ? `recipe ${rec}` : 'no recipe', valves.slice(0, 3).join(', ') + (valves.length > 3 ? '…' : '')].filter(Boolean).join(' · ')),
+      el('span', 'hint', [recipeWord(rec && `recipe ${rec}`, fromDay(p.ID)), valves.slice(0, 3).join(', ') + (valves.length > 3 ? '…' : '')].filter(Boolean).join(' · ')),
       el('span', 'hint', p.NX && p.NX !== '----' ? `next start ${short(p.NX)}` : 'no next start'));
     const tr = el('div', 'ir-track');
     // a sun-cycle program is on when any of its periods is on, as its switch says (programControls): FarmNet's EN is

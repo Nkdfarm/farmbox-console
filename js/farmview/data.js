@@ -6,6 +6,7 @@ import { PLANS, planOf, realOf, valueOf } from '../farmnet/overview.js';
 import { tankReading, uvOf } from '../farmnet/irrigation.js';
 import { readInf } from '../farmnet/recipes.js';
 import { isSunCycle, srsOf, diyOf, programOn } from '../farmnet/windows-plan.js';
+import { fromDayTank } from '../farmnet/irrigation-records.js';
 
 const pick = (dev, n) => { const d = (dev.dataList || []).find(x => x.N === n); return d ? { v: num(d.V), u: d.U || '' } : null; };
 
@@ -13,7 +14,7 @@ const pick = (dev, n) => { const d = (dev.dataList || []).find(x => x.N === n); 
 //   programs: every irrigation program of every centre with its valves and recipe (FarmNet's "programs to start by
 //             hand" list: one call a centre) — { id, name, recipe, valves[name], centre }
 //   recipes: each recipe's EC and pH set points (FarmNet's recipe list, its INF text) — { name, ec, ph, centre }
-//   runs: what the valve unit runs or has waiting now — { program, valve, recipe, state, time, centre }
+//   runs: what the valve unit runs or has waiting now — { program, valve, recipe, fromDay, state, time, centre }
 //   plan: planOf(PLANS[code]) — { bays[{ n, kind, zone, vents[{name,s}], sensors[{name,kind,t,rh,…}], valves[{name,s}] }],
 //         zones[{ fn, bays, vents, shade, shadeS, liftS, devs[{name,s}] }], weather[[label, s, dp]] }
 //   v(s): the live number of a source, null when FarmNet has none
@@ -73,8 +74,7 @@ export async function fnRead(unit) {
   // only the Day Tank has in FarmNet's valve tree ("NFT Group", "EBB 1B Group"): its water is the day tank's recipe
   const programs = list.flatMap((c, i) => (Array.isArray(man[i].v) ? man[i].v : []).map(p => {
     const src = p.SRC || [];
-    const fromDay = src.some(x => /day\s*tank/i.test(clean(x.SNM) || '')
-      || (!clean(x.FNM) && (x.VALVE || x.VAL || []).some(v => /group\s*$/i.test(clean(v.NM) || ''))));
+    const fromDay = fromDayTank(src, detail(c).tankList) || src.some(x => !clean(x.FNM) && (x.VALVE || x.VAL || []).some(v => /group\s*$/i.test(clean(v.NM) || '')));
     const row = Array.isArray(pl[i].v) ? pl[i].v.find(x => x.ID === p.ID) : null;
     const next = nextOf(row);
     // active: a next start, else on by its own settings (null: not known — the box then counts it as active)
@@ -85,7 +85,7 @@ export async function fnRead(unit) {
   }));
   const runs = list.flatMap(c => (detail(c).valve?.runList || []).map(x => {
     const p = programs.find(q => q.name === clean(x.PN));
-    return { program: clean(x.PN), valve: clean(x.VN), recipe: clean(x.FA) || p?.recipe || null, state: x.ST, time: x.TM || null, centre: c.name };
+    return { program: clean(x.PN), valve: clean(x.VN), recipe: clean(String(x.FA ?? '').replace(/^-+$/, '')) || p?.recipe || null, fromDay: !!p?.fromDay, state: x.ST, time: x.TM || null, centre: c.name };
   }));
   const mixers = list.flatMap(c => (detail(c).fertList || []).map(f => ({
     id: f.id, name: f.name, centre: c.name, run: !!f.run, ec: pick(f, 'EC'), ecT: pick(f, 'EC Target'), ph: pick(f, 'pH'), phT: pick(f, 'pH Target'), flow: pick(f, 'Flow') })));

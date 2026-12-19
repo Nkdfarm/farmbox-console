@@ -3,11 +3,16 @@
 // farm's Admin and Farm manager change the recipe (in the drawer, or a recipe card dropped on the row) and the on/off,
 // through mix_set. Its start and stop levels are shown and changed on FarmNet only: a wrong one overflows the tank or runs
 // it dry. The function reads the program fresh, keeps a copy (0310) and reads it again after.
+// On Irrigation the day tank's own picture carries all this since 19 Dec 2026 (owner: "on top we are already the day tank, so
+// just open a window after clicking for selecting the recipe or drag and drop a recipe in this tank"): tankOf says which
+// program fills a drawn tank, fillTank dresses the picture, dropBar is the target shown while a recipe card is dragged from
+// further down the page. The lines (mixingRows) stay on Mixing, and here for a program whose tank is not drawn.
 // mix_param answers the program in full: FMID its recipe, EN its on/off, SMD what starts it, SL / EL its levels, STID its
 // tank (named in TANK), FID its mixer, FORMULA the recipes it may take. A function older than mix_param refuses that read:
 // the row then shows what FarmNet's list says, and nothing can be changed.
-import { el, drawer, field, toast, busy, confirmDrawer, confirmPop, loading } from '../ui.js';
+import { el, drawer, toast, busy, confirmDrawer, confirmPop, loading, fmtNum } from '../ui.js';
 import { askNow, bad, num, colour } from './shell.js';
+import { readInf } from './recipes.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { historyOf } from './irrigation-actions.js';
 
@@ -28,7 +33,7 @@ export function mixingRows(ctx, c, items, recipes) {
   const box = el('div', 'ir-fills');
   if (!items.length) { box.append(el('div', 'hint', 'FarmNet lists no mixing program.')); return box; }
   items.forEach(({ p, par }) => {
-    const name = String(p.NM ?? '').trim() || `Mixing program ${p.ID}`;
+    const name = nameOf(p);
     const fid = recipeId(par), k = (recipes || []).findIndex(r => (fid !== null ? Number(r.ID) === fid : r.NM === p.FNM));
     const row = el('div', 'ir-fill'); row.dataset.mid = String(p.ID);
     row.style.setProperty('--rc', k < 0 ? 'var(--text-faint)' : colour(k));
@@ -44,22 +49,80 @@ export function mixingRows(ctx, c, items, recipes) {
     if (ctx.may) {
       tagCmd(row, 'mix_set', p.ID);
       row.append(onOffSwitch(ctx, c, p, par, name));
-      row.ondragover = e => { if (e.dataTransfer?.types?.includes('text/x-fn-recipe')) { e.preventDefault(); row.classList.add('is-drop'); } };
-      row.ondragleave = () => row.classList.remove('is-drop');
-      row.ondrop = e => {
-        row.classList.remove('is-drop');
-        const r = (recipes || []).find(y => String(y.ID) === e.dataTransfer?.getData('text/x-fn-recipe'));
-        if (!r) return;
-        e.preventDefault();
-        dropRecipe(ctx, c, p, par, name, r, recipes);
-      };
+      takesRecipe(row, ctx, c, { p, par }, recipes);
     } else if (onOf(par) === false) row.append(el('span', 'pill', 'Off'));
     box.append(row);
   });
   return box;
 }
 
-function onOffSwitch(ctx, c, p, par, name) {
+// a recipe card dropped on node makes the mixing program mix it
+const nameOf = p => String(p.NM ?? '').trim() || `Mixing program ${p.ID}`;
+function takesRecipe(node, ctx, c, { p, par }, recipes) {
+  node.ondragover = e => { if (e.dataTransfer?.types?.includes('text/x-fn-recipe')) { e.preventDefault(); node.classList.add('is-drop'); } };
+  node.ondragleave = e => { if (!node.contains(e.relatedTarget)) node.classList.remove('is-drop'); };
+  node.ondrop = e => {
+    node.classList.remove('is-drop');
+    const r = (recipes || []).find(y => String(y.ID) === e.dataTransfer?.getData('text/x-fn-recipe'));
+    if (!r) return;
+    e.preventDefault();
+    dropRecipe(ctx, c, p, par, nameOf(p), r, recipes);
+  };
+}
+
+// the one mixing program that fills a drawn tank: by the tank's number in the program in full, else by the tank's name in
+// FarmNet's list; null when none or more than one does (then they keep their lines)
+export function tankOf(items, t) {
+  const fills = items.filter(({ p, par }) => (num(par?.STID) !== null ? num(par.STID) === Number(t.id)
+    : String(p.ST ?? '').trim() !== '' && String(p.ST).trim() === String(t.name ?? '').trim()));
+  return fills.length === 1 ? fills[0] : null;
+}
+
+// the tank's picture: the recipe it is filled with, Off when its filling is switched off, the window on a press, a recipe
+// dropped on it. extra: what the tank's picture opened before (its full mark), now a line at the foot of the window
+export function fillTank(ctx, c, node, txt, item, recipes, extra) {
+  const { p, par } = item, fid = recipeId(par);
+  const k = (recipes || []).findIndex(r => (fid !== null ? Number(r.ID) === fid : r.NM === p.FNM));
+  const rc = el('span', 'ir-tank-recipe'); rc.style.setProperty('--rc', k < 0 ? 'var(--text-faint)' : colour(k));
+  rc.append(el('span', 'ir-dot'), el('span', null, k < 0 ? p.FNM || 'no recipe' : recipes[k].NM));
+  if (ctx.may) { const pen = el('span', 'hint', '✎'); pen.setAttribute('aria-hidden', 'true'); rc.append(pen); }
+  txt.append(rc);
+  if (onOf(par) === false) txt.append(el('span', 'pill warn', 'Filling off'));
+  node.classList.add('is-fill');
+  node.title = ctx.may ? 'Press to choose the recipe of this tank, or drop a recipe on it' : 'Press to see how this tank is filled';
+  node.onclick = () => openMixing(ctx, c, p, recipes, extra);
+  if (!ctx.may) return;
+  tagCmd(node, 'mix_set', p.ID);
+  takesRecipe(node, ctx, c, item, recipes);
+}
+
+// while a recipe card is dragged: the tanks it may be dropped on are outlined, and when one is out of sight the same target
+// is shown at the top of the screen. Gone when the drag ends — a card the page redrew meanwhile never says so, hence the
+// pointer moving again (it does not move during a drag)
+export function dropBar(ctx, c, targets, recipes) {
+  clearBar();
+  const seen = n => { const r = n.getBoundingClientRect(); return r.top >= 60 && r.bottom <= innerHeight; };
+  const away = targets.filter(t => !seen(t.node));
+  targets.forEach(t => t.node.classList.add('is-target'));
+  const bar = away.length ? el('div', 'ir-dropbar') : null;
+  away.forEach(t => {
+    const b = el('div', 'ir-dropbar-t'); b.append(el('span', null, 'Drop here to fill'), el('b', null, t.name));
+    takesRecipe(b, ctx, c, t.item, recipes);
+    b.addEventListener('drop', clearBar);
+    bar.append(b);
+  });
+  if (bar) document.body.append(bar);
+  clearBar.now = () => { bar?.remove(); targets.forEach(t => t.node.classList.remove('is-target')); };
+  document.addEventListener('pointermove', dragOver);
+}
+const dragOver = e => { if (!e.buttons) clearBar(); };   // the button let go: no drag any more
+export function clearBar() {
+  document.removeEventListener('pointermove', dragOver);
+  clearBar.now?.(); clearBar.now = null;
+}
+
+// after(on): the window stays open after its switch; without it the page is only drawn again
+function onOffSwitch(ctx, c, p, par, name, after) {
   const on = onOf(par), no = why(par);
   const sw = tagCmd(el('button', 'switch'), 'mix_set', p.ID); sw.type = 'button';
   sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', String(!!on));
@@ -81,6 +144,7 @@ function onOffSwitch(ctx, c, p, par, name) {
     if (!ok) { grey(false); return; }
     sw.setAttribute('aria-checked', String(!on));
     said(name, res);
+    after?.(!on);
     setTimeout(ctx.redraw, 1200);
   };
   return sw;
@@ -102,18 +166,24 @@ async function dropOne(ctx, c, p, par, name, r, recipes) {
 }
 
 // the drawer: the mixing program in full, read from FarmNet now; its recipe to change
-export async function openMixing(ctx, c, p, recipes) {
-  const name = String(p.NM ?? '').trim() || `Mixing program ${p.ID}`;
+// extra: a node for the foot of it
+let windowOpen = false;   // one window at a time (a double press)
+export async function openMixing(ctx, c, p, recipes, extra) {
+  if (windowOpen) return;
+  windowOpen = true;
+  const name = nameOf(p);
   let dirty = () => false;
-  const d = drawer(name, `${c.name} · mixing program, as FarmNet holds it`, {
+  const d = drawer(name, `${c.name} · what fills ${p.ST || 'its tank'}, as FarmNet holds it`, {
     guard: () => (dirty() ? confirmDrawer('Leave without saving?', 'The recipe you chose is not sent to FarmNet.', 'Leave') : true),
+    onClose: () => { windowOpen = false; },
   });
   d.body.append(loading('Reading the mixing program…'));
   let par;
+  const failed = why => { d.body.replaceChildren(bad(why)); if (extra) d.body.append(extra()); };
   try { par = await askNow(ctx.farm, 'mix_param', { id: c.id, proId: p.ID }); }
-  catch (e) { d.body.replaceChildren(bad(e.message)); return; }
+  catch (e) { failed(e.message); return; }
+  if (!par || typeof par !== 'object' || Number(par.ID) !== Number(p.ID)) { failed('FarmNet did not send this mixing program.'); return; }
   d.body.textContent = '';
-  if (!par || typeof par !== 'object' || Number(par.ID) !== Number(p.ID)) { d.body.append(bad('FarmNet did not send this mixing program.')); return; }
 
   const now = recipeId(par);
   // the recipes FarmNet offers this program, else the centre's
@@ -121,31 +191,47 @@ export async function openMixing(ctx, c, p, recipes) {
   const all = [...offered, ...(recipes || [])];
   const facts = el('div', 'ir-section');
   const fact = (k, v) => { const r = el('div', 'fc-param'); r.append(el('span', null, k), el('b', null, v ?? '—'), el('span')); facts.append(r); };
-  let sel = null;
+  // its on/off: the switch here too, drawn again after it was used
+  const fill = el('div', 'fc-param ir-mix-on');
+  const paintOn = () => {
+    const on = onOf(par);
+    fill.replaceChildren(el('span', null, 'Filling'), el('b', null, on === null ? '—' : on ? 'On' : 'Off'),
+      ctx.may ? onOffSwitch(ctx, c, { ...p, FNM: nameIn(all, now) }, par, name, to => { par.EN.V = to ? '100' : '0'; paintOn(); }) : el('span'));
+  };
+  paintOn();
+  d.body.append(fill);
+  // the recipes to choose from, the one it mixes now first
+  let pick = now;
   if (ctx.may && now !== null) {
-    sel = el('select', 'input');
-    if (!offered.some(r => Number(r.ID) === now)) { const o = el('option', null, nameIn(all, now)); o.value = String(now); sel.append(o); }
-    offered.forEach(r => { const o = el('option', null, r.NM || `#${r.ID}`); o.value = String(r.ID); sel.append(o); });
-    sel.value = String(now);
-    d.body.append(field('Recipe', sel, TANK_NOTE));
+    const list = el('div', 'ir-pick'); list.setAttribute('role', 'radiogroup'); list.setAttribute('aria-label', 'Recipe');
+    const shown = [offered.find(r => Number(r.ID) === now) || { ID: now, NM: nameIn(all, now) }, ...offered.filter(r => Number(r.ID) !== now)];
+    shown.forEach(r => {
+      const id = Number(r.ID), k = (recipes || []).findIndex(x => Number(x.ID) === id), inf = k < 0 ? null : readInf(recipes[k].INF);
+      const l = el('label', 'ir-pick-r'); l.style.setProperty('--rc', k < 0 ? 'var(--text-faint)' : colour(k));
+      const i = el('input'); i.type = 'radio'; i.name = `mix-recipe-${p.ID}`; i.value = String(id); i.checked = id === now;
+      i.onchange = () => { if (i.checked) pick = id; };
+      l.append(i, el('span', 'ir-dot'), el('span', 'ir-pick-n', r.NM || `#${id}`),
+        el('span', 'hint', [id === now ? 'now' : '', inf && inf.ec !== null ? `EC ${fmtNum(inf.ec, 2)}` : '', inf && inf.ph !== null ? `pH ${fmtNum(inf.ph, 2)}` : ''].filter(Boolean).join(' · ')));
+      list.append(l);
+    });
+    d.body.append(el('div', 'cx-kind-label ir-pick-h', 'Recipe'), list, el('div', 'hint', TANK_NOTE));
   } else fact('Recipe', nameIn(all, now));
   const tank = (Array.isArray(par.TANK) ? par.TANK : []).find(t => Number(t.ID) === Number(par.STID));
-  const on = onOf(par);
-  fact('Filling', on === null ? '—' : on ? 'On' : 'Off');
   fact('Tank', tank?.N || p.ST);
   fact('Starts', STARTS[par.SMD] ?? '—');
   if (Number(par.SMD) === 1) { fact('Starts at level', num(par.SL)); fact('Stops at level', num(par.EL)); }
   facts.append(el('div', 'hint', 'The levels, the tank and the times are changed on FarmNet only.'));
   d.body.append(facts, historyOf(ctx, c, 'mixing', { ID: p.ID, NM: name }, () => { dirty = () => false; d.close(); }));
+  if (extra) d.body.append(extra());
   if (!ctx.may) { d.body.append(el('div', 'hint', 'Only the farm admin and farm manager change a mixing program.')); return; }
-  if (!sel) return;
+  if (now === null) return;
 
-  dirty = () => Number(sel.value) !== now;
+  dirty = () => pick !== now;
   const save = tagCmd(el('button', 'btn btn-primary', 'Save…'), 'mix_set', p.ID);
   save.onclick = async () => {
     if (save.disabled) return;
-    const to = Number(sel.value);
-    if (to === now) { toast('Nothing changed'); return; }
+    const to = pick;
+    if (to === now) { toast('Choose another recipe first'); return; }
     save.disabled = true;
     if (!(await confirmDrawer(`Change "${name}" on FarmNet?`, `Recipe: ${nameIn(all, now)} → ${nameIn(all, to)}. ${TANK_NOTE}`, 'Change it'))) { save.disabled = false; return; }
     busy(save, true, 'Sending…');

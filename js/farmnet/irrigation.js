@@ -6,7 +6,8 @@
 //              a press on a program's row opens it in full (programs.js), where the Admin and Farm manager change
 //              its on/off, start times or cycling windows, valve run times and recipe (the time pressed is offered
 //              for a new start)
-//   Tank filling   each mixing program (the day tank's): its recipe and on/off, changed as a program's (mixing.js, 19 Dec 2026)
+//              the day tank carries what fills it: its recipe and on/off, changed in the window it opens or by a recipe
+//              card dropped on it (mixing.js, 19 Dec 2026); a mixing program whose tank is not drawn keeps a line under Today
 //   Recipes    one card each, EC and pH on a scale, its channels; a press opens it in full (recipes.js), where
 //              the Admin and Farm manager change its EC, pH and channel ratios
 //              In use (by an irrigation program, a mixing program, or in a mixer now) and Library; a recipe card
@@ -26,7 +27,7 @@ import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
 import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, dayOf, linked, enNowOf, programOn } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
-import { mixingRows } from './mixing.js';
+import { mixingRows, tankOf, fillTank, dropBar, clearBar } from './mixing.js';
 import { valvesSection, rangesSection } from './valves.js';
 import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
@@ -121,7 +122,14 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
       // ── the card of the centre ──
       const k = card(`${c.name} — irrigation`, ...(ctx.may ? centreButtons(ctx, c) : []));
       if (c.status.e) k.append(bad(c.status.e));
-      else k.append(waterPath(farm, s, colourOf, go));
+      // the tanks a mixing program fills (19 Dec 2026): the picture shows its recipe and changes it
+      const fills = [];
+      if (!c.status.e) k.append(waterPath(farm, s, colourOf, go, (t, node, txt, fullMark) => {
+        const item = tankOf(mixPars, t);
+        if (!item) return;
+        fillTank(ctx, c, node, txt, item, recipes, fullMark);
+        fills.push({ item, node, name: t.name });
+      }));
 
       const th = el('div', 'fc-head fc-subhead');
       th.append(el('h4', 'fc-sub', 'Today'), el('div', 'spacer'),
@@ -184,13 +192,14 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
         k.append(box);
       }
 
-      // what fills the day tank: the irrigation programs that drink from it have no recipe of their own (19 Dec 2026)
-      if (mixPars.length || mixUnknown) {
+      // a mixing program whose tank is not drawn above, or a list FarmNet did not give: never out of sight (19 Dec 2026)
+      const loose = mixPars.filter(x => !fills.some(f => f.item === x));
+      if (loose.length || mixUnknown) {
         const mh = el('div', 'fc-head fc-subhead');
         mh.append(el('h4', 'fc-sub', 'Tank filling'), el('div', 'spacer'), el('span', 'hint', 'The recipe of the programs that drink from this tank.'));
         k.append(mh);
         mixProgs.filter(m => m.e).forEach(m => k.append(bad(m.e)));
-        if (mixPars.length) k.append(mixingRows(ctx, c, mixPars, recipes));
+        if (loose.length) k.append(mixingRows(ctx, c, loose, recipes));
       }
 
       // the layout of before 18 Dec 2026 (owner, 18 Dec 2026): the water's way on top, the recipes open; the B8 strip
@@ -218,9 +227,10 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
           if (ctx.may) {
             tagCmd(cardEl, 'formula_set', r.ID);
             cardEl.draggable = true;
-            cardEl.title = `Drag onto a program on the clock to make it mix "${r.NM}"`;
-            cardEl.ondragstart = e => { e.dataTransfer.setData('text/x-fn-recipe', String(r.ID)); e.dataTransfer.effectAllowed = 'link'; wrap.classList.add('is-dragging'); };
-            cardEl.ondragend = () => wrap.classList.remove('is-dragging');
+            cardEl.title = `Drag onto ${fills.length ? 'the day tank or ' : ''}a program on the clock to make it mix "${r.NM}"`;
+            cardEl.ondragstart = e => { e.dataTransfer.setData('text/x-fn-recipe', String(r.ID)); e.dataTransfer.effectAllowed = 'link'; wrap.classList.add('is-dragging');
+              if (fills.length) setTimeout(() => { if (wrap.classList.contains('is-dragging')) dropBar(ctx, c, fills, recipes); }, 0); };   // after it: Chrome ends a drag whose page changes at its start
+            cardEl.ondragend = () => { wrap.classList.remove('is-dragging'); clearBar(); };
             const x = tagCmd(el('button', 'ir-x', '✕'), 'formula_remove', r.ID); x.type = 'button'; x.title = `Delete "${r.NM}"`; x.setAttribute('aria-label', `Delete ${r.NM}`);
             x.onclick = e => {
               e.stopPropagation();
@@ -251,7 +261,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet) {
             lib.ontoggle = () => pref.set('fbc_fn_irr_library', lib.open ? '1' : '0');
             rb.append(lib);
           }
-          if (ctx.may) rb.append(el('div', 'hint ir-drag-hint', 'Drag a recipe onto a program on the clock, or onto a tank filling, to make it mix that recipe.'));
+          if (ctx.may) rb.append(el('div', 'hint ir-drag-hint', `Drag a recipe onto ${fills.length ? 'the day tank, or onto ' : ''}a program on the clock, to make it mix that recipe.`));
         }
       }
 
@@ -296,7 +306,8 @@ const FULL_DEFAULT = 300;
 const fullKey = (farm, t) => `fbc_fn_full_${farm.id}_${t.id}`;
 const fullOf = (farm, t) => { const n = num(pref.get(fullKey(farm, t))); return n && n > 0 ? n : FULL_DEFAULT; };
 
-function waterPath(farm, s, colourOf, redraw) {
+// dress(tank, its node, its text, its full mark line): what the page adds to a tank a mixing program fills
+function waterPath(farm, s, colourOf, redraw, dress) {
   const tanks = s.tankList || [];
   const flow = el('div', 'ir-flow');
   const stage = (title, ...items) => {
@@ -315,15 +326,15 @@ function waterPath(farm, s, colourOf, redraw) {
   // the disinfected and non-disinfected tanks are not drawn (owner, 15 Dec 2026: "remove the disef and not disfect tanks
   // from this page" — FarmNet gives them no level reading); they stay out of "Other tanks" too
   stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf)));
-  stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t, redraw)));
-  stage('Other tanks', tanks.filter(t => ![T.RAW, T.DAY, T.ACID, T.DISINFECTED, T.NOT_DISINFECTED].includes(t.type)).map(t => tankView(farm, t, redraw)));
+  stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t, redraw, dress)));
+  stage('Other tanks', tanks.filter(t => ![T.RAW, T.DAY, T.ACID, T.DISINFECTED, T.NOT_DISINFECTED].includes(t.type)).map(t => tankView(farm, t, redraw, dress)));
   if (s.valve) stage('To the plants', valveView(s.valve, colourOf));
   return flow;
 }
 
 const uvOf = list => { const u = (list || []).find(d => Number(d.T) === 33028 || Number(d.T) === 33029 || /UV/i.test(d.N)); return !u ? '—' : Number(u.V) === -100 ? 'off' : 'on'; };
 
-function tankView(farm, t0, redraw) {
+function tankView(farm, t0, redraw, dress) {
   const t = { ...t0, name: chanLabel(t0.name) };   // the acid tank holds the pH Up solution (17 Dec 2026)
   const lv = valT(t.dataList, 52) || val(t.dataList, 'Level'), vol = valT(t.dataList, 33030) || val(t.dataList, 'Water Vol.');
   const tap = (t.dataList || []).find(d => Number(d.T) === -1);
@@ -341,8 +352,7 @@ function tankView(farm, t0, redraw) {
   // whatever else FarmNet says of the tank (EC, temperature…), in small
   (t.dataList || []).filter(d => d !== lv && d !== vol && d !== tap).forEach(d => txt.append(el('span', 'hint', `${d.N} ${show(d.V, d.U)}`)));
   b.append(txt);
-  b.onclick = () => {
-    if (level === null) return;
+  const fullMark = done => {
     const d = drawer('Full mark', `${t.name} · on this computer only`);
     const i = el('input', 'input'); i.type = 'number'; i.min = '1'; i.max = '2000'; i.step = '1'; i.value = String(full);
     d.body.append(el('p', 'hint', 'FarmNet sends the level but not the height of the tank. The level at which this tank is full draws it to scale here; nothing is sent to FarmNet.'),
@@ -352,10 +362,20 @@ function tankView(farm, t0, redraw) {
       const n = Math.round(Number(i.value));
       if (!(n >= 1 && n <= 2000)) { toast('1 to 2000 cm', 'bad'); return; }
       pref.set(fullKey(farm, t), n === FULL_DEFAULT ? null : String(n));
-      d.close(); redraw();
+      d.close(); redraw(); done?.(n);
     };
     d.footer.append(ok);
   };
+  b.onclick = () => { if (level !== null) fullMark(); };
+  // a tank a mixing program fills opens that instead; its full mark is a line at the foot of the window
+  dress?.(t0, b, txt, () => {
+    const r = el('div', 'hint ir-mix-full'), say2 = n => `Drawn full at ${n} cm on this computer.`;
+    if (level === null) { r.textContent = 'FarmNet sends no level for this tank.'; return r; }
+    const w = el('span', null, say2(full)), x = el('button', 'btn btn-sm', 'Change…'); x.type = 'button';
+    x.onclick = () => fullMark(n => { w.textContent = say2(n); });
+    r.append(w, x);
+    return r;
+  });
   return b;
 }
 

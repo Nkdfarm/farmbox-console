@@ -1,5 +1,5 @@
 {
-  "version": "0.41.04",
+  "version": "0.41.05",
   "released": "2026-12-19",
-  "note": "Irrigation shows past days"
+  "note": "Past irrigation days load faster when FarmNet is slow"
 }

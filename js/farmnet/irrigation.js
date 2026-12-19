@@ -198,7 +198,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       };
       if (programs.e) k.append(bad(programs.e));
       else {
-        if (!days.has(c.id)) days.set(c.id, { day: null, month: null, read: new Map() });
+        if (!days.has(c.id)) days.set(c.id, { day: null, month: null, read: new Map(), reading: new Map() });
         const st = days.get(c.id), slot = el('div', 'ir-slot');
         const say2 = t => { hint.textContent = t; hint.title = t; };
         const showDay = async () => {
@@ -217,10 +217,15 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
               if (!slot.firstChild) slot.append(el('div', 'hint', `Reading ${dayName(day)}…`));
               slot.classList.add('is-reading');
             }
+            // the page drawn again while this day is being read (every 30 s; FarmNet may need longer) waits for that read
+            // instead of starting it over (19 Dec 2026)
+            if (!st.reading.has(day)) {
+              await new Promise(ok => setTimeout(ok, 300));      // ‹ pressed several times: only the last day is asked
+              if (st.day !== day) return;
+            }
+            if (!st.reading.has(day)) st.reading.set(day, readDay(farm, c.id, programs.v || [], params.map(x => x.v || null), day).finally(() => st.reading.delete(day)));
             let data;
-            await new Promise(ok => setTimeout(ok, 300));        // ‹ pressed several times: only the last day is asked
-            if (st.day !== day) return;
-            try { data = await readDay(farm, c.id, programs.v || [], params.map(x => x.v || null), day); }
+            try { data = await st.reading.get(day); }
             catch (e) { if (st.day === day && !kept) { say2(''); done(bad(`${dayName(day)} could not be read: ${e.message}`)); } return; }
             st.read.set(day, { data, whole: !data.missed.length && data.records.every(r => r.ET) });   // a run still open: shown, and asked again
             if (st.day === day) drawDay(day, data);

@@ -314,6 +314,13 @@ const FARMNET = [
       calm: { type: 'number', min: 2, max: 20, unit: 'm/s', label: 'it closes above this otherwise' } } } },
     hint: 'A person only: the two wind speeds above which one roof window closes. Its wind signal, release delay and closed position are changed on FarmNet.',
     preview: a => `Storm limits of a window: ${[a.changes?.wind !== undefined ? `${a.changes.wind} m/s with the wind on its side` : '', a.changes?.calm !== undefined ? `${a.changes.calm} m/s otherwise` : ''].filter(Boolean).join(', ') || 'nothing'}` },
+  // from which angle the wind counts as on a side: the wind signal of that window's storm rule, shared by all the windows of its side
+  { name: 'vent_side_set', family: 'climate', label: 'Change from which angle the wind counts as on a side', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
+    args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
+            devId: { type: 'int', required: true, min: 0, label: 'A window of that side' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
+      angle: { type: 'int', min: 90, max: 135, unit: '°', label: 'the wind counts as on its side up to this, either way from straight on' } } } },
+    hint: 'A person only: it moves the wind signal of every window on the same side as the one named.',
+    preview: a => `Wind counts as on that side up to ${a.changes?.angle ?? '…'}° from straight on, for all its windows` },
 ].map(d => ({ kind: 'farmnet', ...d, sends: d.sends || d.name, run: fnSend(d.sends || d.name, d.fixed) }));
 
 // ── the assistant's changes (ACTIONS in supabase/functions/assistant/index.ts, ALLOWED in assistant.js, ai_card_action):

@@ -9,7 +9,7 @@ import { el, drawer, fmtNum, fmtTime, loading } from '../ui.js';
 import { askNow as ask, soft, bad, mayChange } from '../farmnet/shell.js';
 import { deviceOf, typeByName, typeOfDevice, val, optName, isDiy, hms } from './params.js';
 import { readWind, windSection, hasWind } from './wind.js';
-import { stormRule, isTrial } from './windmath.js';
+import { stormRule, isTrial, NORTH_FACE } from './windmath.js';
 import { openVentEdit } from './ventedit.js';
 
 const EVERY = 30000;
@@ -203,7 +203,7 @@ function stormRuleSection(rule, err, m) {
   const out = section('Storm limit, what moves it', row('With no signal on', ms(rule.base)), ...rule.moves.map(v => row(`While "${v.name}" is on`, ms(v.limit))));
   if (rule.moves.some(v => isTrial(v.name))) {
     const cap = m?.vent?.n('Max Position') ?? null;
-    out.append(el('div', 'note', `On trial: this vent follows the corrected wind reading${cap !== null ? `, its opening is capped at ${num2(cap)} %` : ''}. The other vents follow FarmNet's old reading.`));
+    out.append(el('div', 'note', `This vent follows the corrected wind reading (still named "Trial" on FarmNet)${cap !== null ? `, its opening is capped at ${num2(cap)} %` : ''}.`));
   }
   return out;
 }
@@ -337,10 +337,11 @@ export function openDevice(fv, spec, getState) {
     const b = el('button', 'btn btn-primary', 'Change its settings…'); b.type = 'button';
     const fresh = async () => {
       const m = await readDevice(unit, {}, spec, cur().name), rule = await soft(readStormRule(unit, m));
-      return { m, rule: rule.v || null, ruleErr: rule.e || null };
+      const id = rule.v?.moves?.length === 1 ? rule.v.moves[0].id : null, sig = id ? await soft(ask(unit, 'custom_measure', { id })) : {};
+      return { m, rule: rule.v || null, ruleErr: rule.e || null, signal: sig.v || null, signalErr: sig.e || null, face: fv.site?.ridge?.northFace ?? NORTH_FACE };
     };
     b.onclick = () => openVentEdit(unit, { name: cur().name, label: cur().label || cur().name, zone: spec.zone }, fresh,
-      { storm: !!v.actions.vent_storm_set, after: () => { if (!win.closed()) win.again(); } });
+      { storm: !!v.actions.vent_storm_set, side: !!v.actions.vent_side_set, after: () => { if (!win.closed()) win.again(); } });
     win.footer.append(b);
   });
 }

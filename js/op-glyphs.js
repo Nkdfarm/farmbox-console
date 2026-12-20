@@ -59,7 +59,7 @@ export const COMMAND_GLYPH = {
   refill_start: ['tank', 'pause', R], refill_end: ['tank', 'start', R],
   water_add: ['tank', 'new', S], mix_set: ['tank', 'changed', S], mix_restore: ['tank', 'revert', S],
   disi_set: ['tank', 'changed', S], disi_restore: ['tank', 'revert', S], chiller_set: ['climate', 'changed', S], chiller_restore: ['climate', 'revert', S],
-  climate_set: ['climate', 'changed', S], vent_storm_set: ['climate', 'changed', S],
+  climate_set: ['climate', 'changed', S], vent_storm_set: ['climate', 'changed', S], vent_side_set: ['climate', 'changed', S],
   save_valve_zones: ['valve', 'changed', S],
   save_crop_range: ['settings', 'changed', S],
   plan_position: ['plan', 'new', S], plan_succession: ['plan', 'new', S], steady_apply: ['plan', 'new', S],

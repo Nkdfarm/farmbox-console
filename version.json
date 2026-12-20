@@ -1,5 +1,5 @@
 {
-  "version": "0.46.00",
+  "version": "0.46.01",
   "released": "2026-12-20",
-  "note": "Change a roof window's settings"
+  "note": "The wind angle of a roof side, from a window's settings"
 }

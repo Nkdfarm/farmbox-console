@@ -46,7 +46,8 @@ export function stormRule(read) {
   if (base === null) return null;
   const moves = (Array.isArray(d.influe) ? d.influe : []).filter(f => f?.en?.[k] === true).map(f => {
     const by = n(f.iS?.[k]);
-    return { name: String(f.pN ?? '').replace(/^.*custom measure\s*-\s*/i, '').trim(), by, limit: by === null ? null : Math.round((base + by) * 100) / 100 };
+    return { name: String(f.pN ?? '').replace(/^.*custom measure\s*-\s*/i, '').trim(), by, limit: by === null ? null : Math.round((base + by) * 100) / 100,
+      id: Number(/^2\/10000000\/(\d+)$/.exec(String(f.pId ?? ''))?.[1]) || undefined };   // the farm measure it follows, by its number
   });
   return { base, moves };
 }

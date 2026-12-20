@@ -99,14 +99,14 @@ export async function openVentEdit(unit, v, read, { storm = true, side = true, a
     const say = `${one.length ? `${v.label} (${v.name}), this window only. ${one.map(line).join('. ')}.` : ''}${turn ? `${one.length ? ' ' : ''}All the ${sideName} windows. ${line(turn)}.` : ''}${warn.length ? ' ' + warn.join(' ') : ''}`;
     if (!(await confirmDrawer(turn ? `Change all the ${sideName} windows on FarmNet?` : 'Change this window on FarmNet?', say, 'Change it', diff.some(c => (c.key in STORM && c.to > c.from) || (c.key === 'angle' && c.to < c.from))))) { save.disabled = false; return; }
     busy(save, true, 'Sending…');
-    let sent = 0;
+    let sent = 0, warned = false;
     for (const s of ventSteps(diff)) {
       const args = s.command === 'climate_set'
         ? { ghId: m.ghId, typeId: m.typeId, changes: s.changes.map(c => ({ funId: Number(m.vent.fun.id), devId: Number(m.vent.dev.id), ...c })) }
         : { ghId: m.ghId, typeId: m.typeId, devId: Number(m.storm.dev.id), changes: s.changes };
       try {
         const r = await runCommand(s.command, args, { ctx: { farm: unit } });
-        if (r?.warning) toast(r.warning, 'bad');
+        if (r?.warning) { warned = true; toast(r.warning, 'bad'); }
         sent++;
         s.keys.forEach(k => { was[k] = st[k]; });      // on FarmNet already: a second press sends only the rest
       } catch (e) {
@@ -118,7 +118,7 @@ export async function openVentEdit(unit, v, read, { storm = true, side = true, a
         return;
       }
     }
-    toast(`${v.label} changed on FarmNet`, 'ok');
+    if (!warned) toast(`${v.label} changed on FarmNet`, 'ok');
     dirty = () => false;
     w.close();
     after?.();

@@ -9,7 +9,7 @@ import { heldByRefill } from './refill.js';
 async function run(ctx, action, args, changes, okText) {
   try {
     const r = await runCommand(action, changes == null ? args : { ...args, changes }, { actor: 'human', ctx });
-    toast(`${okText} — FarmNet: ${r?.msg || 'OK'}`, 'ok');
+    if (r?.warning) toast(r.warning, 'bad'); else toast(`${okText} — FarmNet: ${r?.msg || 'OK'}`, 'ok');   // an OK is not enough: the function read it again (20 Dec 2026)
   } catch (e) {
     toast(e.message, 'bad');
     return false;   // the caller keeps its drawer and what was typed

@@ -1,5 +1,5 @@
 {
-  "version": "0.46.02",
+  "version": "0.46.03",
   "released": "2026-12-20",
-  "note": "Day tank oxygen on the irrigation page"
+  "note": "Window and climate settings are checked after a change"
 }

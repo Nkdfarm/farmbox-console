@@ -3,14 +3,15 @@
 // its mode, the condition that holds it, its position, the override, the storm / rain / frost protections, the automatic
 // control and the priorities. Read from FarmNet when it opens and every 30 s while it is open. NOTHING here writes: the only
 // FarmNet actions asked are zones, climate_status, climate_params, sources, source_real and source_history (the last three
-// through wind.js); the mode chips are a status display, not buttons.
+// through wind.js), climate_diy_get (a vent's storm rule); the mode chips are a status display, not buttons.
 import { el, drawer, fmtNum, fmtTime, loading } from '../ui.js';
 import { askNow as ask, soft, bad } from '../farmnet/shell.js';
 import { deviceOf, typeByName, typeOfDevice, val, optName, isDiy, hms } from './params.js';
 import { readWind, windSection, hasWind } from './wind.js';
+import { stormRule, isTrial } from './windmath.js';
 
 const EVERY = 30000;
-const DIY_TEXT = 'DIY: FarmNet varies it by periods or influences; not readable from here yet';
+const DIY_TEXT = 'DIY: FarmNet varies it by periods or influences';
 const PROTECTION = /storm|rain|frost/i;
 
 // ── making an element open a window (and not the page it sits on) ───────────
@@ -63,6 +64,13 @@ async function readVents(unit, cache) {
     } catch (e) { errors.push(`${z.name}: ${e.message}`); }
   }));
   return { map: out, errors };
+}
+
+// what moves a vent's storm limit: the DIY of its Storm Wind Speed (climate_diy_get only reads), null when it is a fixed value
+async function readStormRule(unit, m) {
+  const p = m?.storm?.get('Storm Wind Speed');
+  if (!p || !isDiy(p)) return null;
+  return stormRule(await ask(unit, 'climate_diy_get', { deviceId: m.storm.dev.id, funId: Number(m.storm.fun.id), SR: Number(p.SR) }));
 }
 
 // ── showing ──────────────────────────────────────────────────────────────────
@@ -185,6 +193,19 @@ function protections(m) {
   return out;
 }
 
+// 5b — a vent's storm rule in words, and whether the vent is the one on trial
+function stormRuleSection(rule, err, m) {
+  if (err) return section('Storm limit, what moves it', hint('Not read: ' + err));
+  if (!rule) return null;
+  const ms = x => (x === null ? '—' : num2(x, { D: 1 }) + ' m/s');
+  const out = section('Storm limit, what moves it', row('With no signal on', ms(rule.base)), ...rule.moves.map(v => row(`While "${v.name}" is on`, ms(v.limit))));
+  if (rule.moves.some(v => isTrial(v.name))) {
+    const cap = m?.vent?.n('Max Position') ?? null;
+    out.append(el('div', 'note', `On trial: this vent follows the corrected wind reading${cap !== null ? `, its opening is capped at ${num2(cap)} %` : ''}. The other vents follow FarmNet's old reading.`));
+  }
+  return out;
+}
+
 // 6 — the automatic control that is enabled, with a few of its values
 const CONTROLS = [['vent', 'Vent. Ctrl.'], ['shade', 'Shading Ctrl'], ['humid', 'Humid. Ctrl.'], ['cool', 'Cooling Ctrl'], ['custom', 'Custom Strategy']];
 function automatic(m) {
@@ -282,7 +303,8 @@ export function openDevice(fv, spec, getState) {
     const c = cur(), state = getState?.();
     if (isVent) {
       const [vs, w] = await Promise.all([soft(readVents(unit, cache)), soft(readWind(unit, state, fv.site, wcache, c.name))]);
-      return { m: vs.v?.map.get(c.name) || null, models: vs.v?.map, e: vs.e || (vs.v && !vs.v.map.get(c.name) ? `FarmNet's vent list has no ${c.name}.` : null), vErrs: vs.v?.errors || [], w: w.v || null, we: w.e || null, state };
+      const vm = vs.v?.map.get(c.name) || null, rule = await soft(readStormRule(unit, vm));
+      return { m: vm, rule: rule.v || null, ruleErr: rule.e || null, models: vs.v?.map, e: vs.e || (vs.v && !vs.v.map.get(c.name) ? `FarmNet's vent list has no ${c.name}.` : null), vErrs: vs.v?.errors || [], w: w.v || null, we: w.e || null, state };
     }
     const r = await soft(readDevice(unit, cache, spec, c.name));
     return { m: r.v || null, e: r.e || null, state };
@@ -298,6 +320,7 @@ export function openDevice(fv, spec, getState) {
     if (got.e) nodes.push(bad('FarmNet: ' + got.e));
     got.vErrs?.forEach(e => nodes.push(bad('FarmNet: ' + e)));
     if (got.m) nodes.push(...deviceBody(got.m));
+    if (isVent && got.m) { const r = stormRuleSection(got.rule, got.ruleErr, got.m); if (r) nodes.push(r); }
     if (isVent) {
       if (got.we) nodes.push(bad('Wind: ' + got.we));
       else nodes.push(windSection(fv.site, got.state?.plan, got.w, got.models, cur().name));

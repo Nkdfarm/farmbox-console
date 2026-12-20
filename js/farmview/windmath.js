@@ -35,6 +35,36 @@ export function fnSide(n, s) {
 export const mismatch = (fn, computed) =>
   (fn === 'N' && computed === 'S') || (fn === 'S' && computed === 'N');
 
+// the storm limit of one vent, from the DIY of its Storm Wind Speed (FarmNet's climate/diy/get answer): the value of the period
+// running now and what moves it. → { base, moves: [{ name, by, limit }] } or null when it is not a DIY that can be read so.
+// `by` is added to the base while the signal is on ("Wind from south Over 4m/s" −11: 16 → 5 m/s)
+export function stormRule(read) {
+  const d = read?.diy, n = x => { const v = x === null || x === undefined || x === '' ? NaN : Number(x); return Number.isFinite(v) ? v : null; };
+  if (!d || typeof d !== 'object' || !Array.isArray(d.time)) return null;
+  const k = Number.isInteger(d.tmIndex) && d.time[d.tmIndex]?.en === true ? d.tmIndex : d.time.findIndex(t => t?.en === true);
+  const base = k < 0 ? null : n(d.time[k].bv);
+  if (base === null) return null;
+  const moves = (Array.isArray(d.influe) ? d.influe : []).filter(f => f?.en?.[k] === true).map(f => {
+    const by = n(f.iS?.[k]);
+    return { name: String(f.pN ?? '').replace(/^.*custom measure\s*-\s*/i, '').trim(), by, limit: by === null ? null : Math.round((base + by) * 100) / 100 };
+  });
+  return { base, moves };
+}
+
+// the one-window trial of the corrected wind logic (owner, 20 Dec 2026): its FarmNet measures carry the word "Trial"
+export const isTrial = name => /\btrial\b/i.test(String(name ?? ''));
+
+// which vents hold the wrong limit for the side the wind blows on, one by one (a side may hold two limits during a trial).
+// holds: [{ label, side: 'N'|'S', x }]; side: 'N' | 'S' | 'both' → { low, high, exposed[], early[] } or null with one limit only
+export function limitFaults(holds, side) {
+  const xs = holds.map(h => h.x);
+  if (!side || !xs.length) return null;
+  const low = Math.min(...xs), high = Math.max(...xs);
+  if (low === high) return null;
+  const faces = h => side === 'both' || h.side === side;
+  return { low, high, exposed: holds.filter(h => faces(h) && h.x > low), early: holds.filter(h => !faces(h) && h.x < high) };
+}
+
 // "NW" for a bearing
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const pointOf = b => POINTS[Math.round((((b % 360) + 360) % 360) / 45) % 8];

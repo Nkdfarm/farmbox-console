@@ -5,7 +5,7 @@
 // relative to ridges"; a minute where they disagree is marked red. Times are the farm's own, as FarmNet returns them.
 import { el, fmtNum, emptyState } from '../ui.js';
 import { askNow as ask, sourcesOf, nowLocal, fnTime, soft, num, NO_SENSOR } from '../farmnet/shell.js';
-import { NORTH_FACE, angDist, sideOfDist, pointOf, minutes, fnSide } from './windmath.js';
+import { NORTH_FACE, angDist, sideOfDist, pointOf, minutes, fnSide, isTrial, limitFaults } from './windmath.js';
 import { val } from './params.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -37,6 +37,8 @@ export async function windSources(unit, plan, ventName) {
   const s = {
     speed: speedRow?.[1] || null, dir: plan?.windDir || null,
     avgDir: named(src, /average wind direction/i) || null, avgSpeed: named(src, /average wind speed/i) || null,
+    // FarmNet's own corrected reading (20 Dec 2026): the angle off the north face, averaged over 2 minutes; and the trial's signal
+    angle: named(src, /wind angle average/i) || null, trial: src.find(s => s.group === 'general' && [s.label, lastOf(s)].some(t => isTrial(t) && /over 4/i.test(t))) || null,
     north: named(src, /north wind relative/i) || null, south: named(src, /south wind relative/i) || null,
     act: ventName ? src.find(x => x.group === 'climate' && x.path[1] === ventName && x.path[2] === 'Status' && x.label === 'Activation Condition') || null : null,
   };
@@ -53,7 +55,7 @@ export async function readWind(unit, state, site, cache, ventName) {
   // askNow, not ask/realOf: never a kept copy shown as a fresh reading (the ids of one call are short)
   const real = await soft(ask(unit, 'source_real', { srcId: ids.join(',') }));
   const v = k => { if (!src[k] || !Array.isArray(real.v)) return null; const n = num(real.v.find(x => x.id === src[k].id)?.value); return n === null || NO_SENSOR(n) ? null : n; };
-  const live = { speed: toMs(v('speed'), src.speed?.unit), avgSpeed: toMs(v('avgSpeed'), src.avgSpeed?.unit), dir: v('dir'), avgDir: v('avgDir'), n: v('north'), s: v('south') };
+  const live = { speed: toMs(v('speed'), src.speed?.unit), avgSpeed: toMs(v('avgSpeed'), src.avgSpeed?.unit), dir: v('dir'), avgDir: v('avgDir'), n: v('north'), s: v('south'), angle: v('angle'), trial: v('trial') };
   let histErr = null;
   if (!cache.hist || Date.now() - cache.hist.at >= HISTORY_EVERY) {
     const keys = Object.entries(src).filter(([, s]) => s);
@@ -64,7 +66,7 @@ export async function readWind(unit, state, site, cache, ventName) {
       const col = k => { const c = src[k] ? order.indexOf(src[k].id) : -1; return rows.map(r => (c < 0 ? null : val(r[c + 1]))); };
       const hist = { at: Date.now(), t: rows.map(r => fnTime(r[0])), lab: rows.map(r => String(r[0] || '').slice(11, 16)),
         speed: col('speed').map(x => toMs(x, src.speed?.unit)), avgSpeed: col('avgSpeed').map(x => toMs(x, src.avgSpeed?.unit)),
-        dir: col('dir'), avgDir: col('avgDir'), n: col('north'), s: col('south'), act: src.act ? col('act') : null };
+        dir: col('dir'), avgDir: col('avgDir'), n: col('north'), s: col('south'), angle: col('angle'), act: src.act ? col('act') : null };
       hist.mins = minutes(hist, north);
       cache.hist = hist;
     }
@@ -77,22 +79,25 @@ export function sideCounts(plan, models) {
   // lims: the storm limits a side's vents hold now. FarmBox1's is a DIY value FarmNet moves with the wind (owner, 12 Dec 2026):
   // the low one on the side the wind blows on, the high one on the side behind
   const out = { N: { n: 0, held: 0, over: 0, storm: 0, lims: [] }, S: { n: 0, held: 0, over: 0, storm: 0, lims: [] } };
-  const limits = [];
+  const limits = [], holds = [], capped = [];   // holds: the limit of each vent; capped: the vents whose Max Position is under 100 %
   (plan?.bays || []).forEach(b => (b.vents || []).forEach(vt => {
     const side = out[vt.side];
     if (!side) return;
     side.n++;
     const m = models?.get(vt.name);
     if (!m) return;
+    const cap = m.vent?.n('Max Position') ?? null;
+    if (cap !== null && cap < 100) capped.push({ label: vt.label || vt.name, cap });
     if (/storm/i.test(m.status?.opt('Activation Condition') || '')) side.held++;
     if ((m.override?.n('Active') ?? 0) > 0) side.over++;
     if ((m.storm?.n('Active') ?? 0) > 0) side.storm++;
     const p = m.storm?.get('Storm Wind Speed'), x = m.storm ? m.storm.n('Storm Wind Speed') : null;
     // vents: which hold this limit, by the board's own label (FarmNet can hold a different limit on each vent)
     if (x !== null && !side.lims.includes(x)) side.lims.push(x);
+    if (x !== null) holds.push({ label: vt.label || vt.name, side: vt.side, x });
     if (x !== null) { const who = vt.label || vt.name; const e = limits.find(l => l.x === x); if (e) { e.diy ||= p.DEN === true; e.vents.push(who); } else limits.push({ x, diy: p.DEN === true, vents: [who] }); }
   }));
-  return { ...out, limits: limits.sort((a, b) => a.x - b.x), read: !!models?.size };
+  return { ...out, limits: limits.sort((a, b) => a.x - b.x), holds, capped, read: !!models?.size };
 }
 
 // ── drawing ──────────────────────────────────────────────────────────────────
@@ -202,6 +207,7 @@ function historyChart(h, limits) {
   if (h.n.some(x => x != null)) runs(stat(h.n), 'FarmNet N', s => 'fvw-st fvw-st-' + (s === 'on' ? 'n' : 'off'), onoff);
   if (h.s.some(x => x != null)) runs(stat(h.s), 'FarmNet S', s => 'fvw-st fvw-st-' + (s === 'on' ? 's' : 'off'), onoff);
   runs(h.mins.map(x => x.comp), 'Computed side', sideCls, sideName);
+  if (h.angle?.some(x => x != null)) runs(h.angle.map(x => (x == null ? null : sideOfDist(x))), 'FarmNet new', sideCls, sideName);
   runs(h.mins.map(x => (x.fn == null ? null : x.miss ? 'miss' : 'ok')), 'Mismatch', s => 'fvw-st ' + (s === 'miss' ? 'fvw-st-miss' : 'fvw-st-okay'), k => (k === 'miss' ? 'FarmNet and computed side disagree' : 'agree'));
   if (h.act) {
     const ACT = { 4: 'Storm Limit', 5: 'Frost Limit', 6: 'Rain Limit', 1: 'Override Ctrl' };
@@ -245,6 +251,8 @@ export function windSection(site, plan, data, models, ventName) {
   fact('1-min average direction', src.avgDir ? deg(live.avgDir) : 'not in FarmNet');
   fact('FarmNet north status', src.north ? (live.n == null ? '—' : live.n > 0 ? 'on' : 'off') : 'not in FarmNet');
   fact('FarmNet south status', src.south ? (live.s == null ? '—' : live.s > 0 ? 'on' : 'off') : 'not in FarmNet');
+  if (src.angle) fact('FarmNet new angle (2 min)', live.angle == null ? '—' : `${Math.round(live.angle)}° off the north face: ${{ N: 'north side', S: 'south side', both: 'along the ridge' }[sideOfDist(live.angle)]}`);
+  if (src.trial) fact('Trial signal', live.trial == null ? '—' : live.trial > 0 ? 'on' : 'off');
   fact('North face', `${Math.round(nf)}° (ridge ${Math.round((nf + 90) % 360)}°–${Math.round((nf + 270) % 360)}°)`);
   top.append(facts);
   box.append(top);
@@ -253,11 +261,13 @@ export function windSection(site, plan, data, models, ventName) {
   const sideLine = (name, c) => el('div', 'fvw-side', `${name}-side vents: ${counts.read ? `${c.held} of ${c.n} held by Storm Limit · ${c.over} under override${c.lims.length ? ` · storm limit ${c.lims.sort((a, b) => a - b).map(f1).join(' and ')} m/s` : ''}` :`${c.n} (FarmNet's vent state not read)`}`);
   box.append(sideLine('North', counts.N), sideLine('South', counts.S));
 
+  if (counts.capped.length) box.append(el('div', 'fvw-side', `Opening capped: ${counts.capped.map(c => `${c.label.replace(/^Vent\s+/i, '')} at ${fmtNum(c.cap, 0)} %`).join(', ')}`));
+
   // the bar
   const sp = live.avgSpeed ?? live.speed;
   const bar = el('div', 'fvw-barwrap');
   bar.append(limitBar(sp, counts.limits),
-    el('div', 'hint', `${src.avgSpeed ? '2-minute average' : 'Wind speed'} ${ms(sp)} · storm limit ${counts.limits.length ? counts.limits.map(l => d1(l.x) + ' m/s' + (l.diy ? ' (DIY)' : '')).join(', ') : 'not read'}${counts.limits.some(l => l.diy) ? ' · DIY: FarmNet varies it by periods or influences; not readable from here yet' : ''}`));
+    el('div', 'hint', `${src.avgSpeed ? '2-minute average' : 'Wind speed'} ${ms(sp)} · storm limit ${counts.limits.length ? counts.limits.map(l => d1(l.x) + ' m/s' + (l.diy ? ' (DIY)' : '')).join(', ') : 'not read'}${counts.limits.some(l => l.diy) ? ' · DIY: FarmNet moves it with the wind; a vent\'s own window says with which signal' : ''}`));
   // a side whose vents do not all hold the same limit: say which hold which ("Vent 3N" → "3N")
   if (counts.limits.length > 1 && (counts.N.lims.length > 1 || counts.S.lims.length > 1)) {
     const total = counts.N.n + counts.S.n;
@@ -285,18 +295,18 @@ export function windSection(site, plan, data, models, ventName) {
 
   // the moving limit against the wind computed here: the side the wind blows on should hold the low limit. A windward side
   // on the high one is the fault to see (it stays open in a storm); a side behind on the low one only closes early.
-  if (counts.limits.length > 1 && side && counts.N.lims.length === 1 && counts.S.lims.length === 1) {
-    const low = counts.limits[0].x, high = counts.limits[counts.limits.length - 1].x;
-    const facing = side === 'both' ? ['N', 'S'] : [side];
-    const name = { N: 'north', S: 'south' };
-    const exposed = facing.filter(k => counts[k].lims[0] > low), early = ['N', 'S'].filter(k => !facing.includes(k) && counts[k].lims[0] < high);
+  // Vent by vent since 20 Dec 2026: during the one-window trial a side holds two limits, and the check must not fall silent.
+  const faults = limitFaults(counts.holds, side);
+  if (faults) {
+    const { low, high, exposed, early } = faults;
+    const list = l => l.map(h => h.label.replace(/^Vent\s+/i, '')).join(', ');
     // wind along the ridge (85–95° off the north face): FarmNet's two ranges do not overlap, so one side is on the high limit
     // by design there; said, not raised as a fault
-    if (exposed.length && side === 'both') box.append(el('div', 'hint', `Wind along the ridge: the ${exposed.map(k => name[k]).join(' and ')} side holds the high limit (${d1(high)} m/s). FarmNet's two ranges meet at the ridge line with no overlap.`));
+    if (exposed.length && side === 'both') box.append(el('div', 'hint', `Wind along the ridge: ${list(exposed)} hold the high limit (${d1(high)} m/s). FarmNet's two ranges meet at the ridge line with no overlap.`));
     else if (exposed.length) {
-      const f = el('div', 'note bad fvw-miss', `Storm limit on the wrong side now: the wind computed here blows on the ${exposed.map(k => name[k]).join(' and ')} side, whose vents hold the high limit (${d1(counts[exposed[0]].lims[0])} m/s) instead of ${d1(low)} m/s. FarmNet's statuses release after 2 minutes; if this stays, it is the average-direction fault.`);
+      const f = el('div', 'note bad fvw-miss', `Storm limit too high now: the wind computed here blows on the ${side === 'N' ? 'north' : 'south'} side, and ${list(exposed)} there hold ${d1(high)} m/s instead of ${d1(low)} m/s. FarmNet's statuses release after 2 minutes; if this stays, it is the average-direction fault.`);
       f.setAttribute('role', 'alert'); box.append(f);
-    } else if (early.length) box.append(el('div', 'hint', `The ${early.map(k => name[k]).join(' and ')} side is behind the wind computed here and holds the low limit (${d1(low)} m/s): it closes earlier than needed, nothing is exposed.`));
+    } else if (early.length) box.append(el('div', 'hint', `${list(early)}: behind the wind computed here, on the low limit (${d1(low)} m/s). They close earlier than needed, nothing is exposed.`));
     else box.append(el('div', 'hint', `Storm limits follow the wind computed here: ${d1(low)} m/s on the side the wind blows on, ${d1(high)} m/s behind.`));
   }
 

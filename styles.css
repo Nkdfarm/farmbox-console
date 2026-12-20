@@ -1757,6 +1757,8 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .ir-drop { animation: none; } }
 .ir-tank-txt { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: var(--text-xs); line-height: 1.3; }
 .ir-tank-txt b { font-size: var(--text-xs); overflow-wrap: anywhere; }
+.ir-tank-o2 { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; white-space: nowrap; }
+.ir-tank-o2 .ir-off { color: var(--warning); }
 .ir-tank-vol { font-size: var(--text-lg); font-weight: 750; }
 .ir-machine { display: flex; flex-direction: column; gap: 6px; min-width: 200px; max-width: 280px; padding: 10px; border-radius: var(--radius-md);
   border: 1px solid var(--divider); background: var(--surface-2); font-size: var(--text-sm); }

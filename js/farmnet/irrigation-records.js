@@ -193,6 +193,23 @@ export function sumpId(sources) {
 // its level in cm, or null (no reading: below 0, or FarmNet's 65535)
 export const sumpLevel = (id, real) => { const n = id ? num((real || []).find(r => r?.id === id)?.value) : null; return n !== null && n >= 0 && n < 2000 ? n : null; };
 
+// The day tank's oxygen probe (owner, 20 Dec 2026). FarmNet lists its two probes among the signal sources as "[RS485] DO Sensor-10" and
+// "DO Sensor-11" and does not say where they hang. The owner: one is in the day tank, the other at the NFT outlet. Which is which was read
+// in 24 hours of both: 10 stays at the tank's 24–26 °C, 11 follows the greenhouse's air. A probe named after the day tank comes first,
+// else the one known here for that farm; of two, none → { o2, temp: the sources' ids } or null
+const DAY_TANK_PROBE = { FB1: /\bDO Sensor-10$/i };
+export function tankProbeIds(sources, farmCode) {
+  const of = (label, word) => (sources || []).filter(s => label.test(s.label) && word && (s.path || []).some(p => word.test(p)));
+  const word = of(/^dissolved o2$/i, /day tank/i).length ? /day tank/i : DAY_TANK_PROBE[farmCode];
+  const o2 = of(/^dissolved o2$/i, word), temp = of(/^water temp$/i, word);
+  return o2.length === 1 ? { o2: o2[0].id, temp: temp.length === 1 ? temp[0].id : null } : null;
+}
+// what they read now: { o2: mg/L, temp: ℃ }, each null without a reading a water can have (no sensor: -100, 65535)
+export function tankProbe(ids, real) {
+  const n = num((real || []).find(r => r?.id === ids?.o2)?.value);
+  return { o2: n !== null && n >= 0 && n <= 25 ? n : null, temp: ids?.temp ? waterTemp([ids.temp], real) : null };
+}
+
 const nameOf = r => String(r?.NM ?? '').trim();
 export const cycleRecord = r => ['Cycle', '循环'].includes(String(r?.MD ?? '').trim());
 const manualRecord = r => ['Manual', '手动'].includes(String(r?.MD ?? '').trim());

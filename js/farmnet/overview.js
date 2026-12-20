@@ -32,7 +32,8 @@ export async function realOf(farm, ids) {
 // Owner, 9 Dec 2026 (FarmNet's Vent. Ctrl. pages): NFT E&F has eight vents S2_Win1–8, Vine crops six S1_Win1–6,
 // Strawberries two S3_Win1–2 — two a bay everywhere. Each is named by its bay and its side, "Vent 1S", "Vent 1N": north
 // is the bay's right side on the plan, south its left (owner); the bay's first window is taken as S, the second as N
-// (ASSUMED, FarmNet's order left to right across the house).
+// (FarmNet's order left to right across the house). Owner, 20 Dec 2026: Win1 is checked on site, it is the south one; the
+// others follow the same order and have not been looked at one by one.
 export const PLANS = {
   FB1: {
     bays: [[1, 'Ebb & flow'], [2, 'NFT'], [3, 'NFT'], [4, 'NFT'], [5, 'Vines'], [6, 'Vines'], [7, 'Vines'], [8, 'Strawberries']],

@@ -220,6 +220,8 @@ const helloOf = farm => kept(farm, 'hello', 5 * 60000, () => fn(FN, { farm: farm
     memo.delete(farm.id + '|hello');
     return c.v;
   }));
+// who may change FarmNet here, and what the function knows: { may, actions } (a window's settings, farmview/device.js)
+export const mayChange = farm => helloOf(farm).then(h => ({ may: !!h?.connected && !!h.may_control, actions: h?.actions || {} }));
 
 // every signal source FarmNet has, flat: { id, label, unit, dec, group, path }
 export const GROUPS = { general: 'General', climate: 'Climate', irrigate: 'Irrigation', energy: 'Energy' };

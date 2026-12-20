@@ -306,6 +306,14 @@ const FARMNET = [
             changes: CLIMATE_CHANGES },
     hint: 'Read farmnet_read climate_params (ghId, typeId) first; each change names its funId, devId and parameter N as FarmNet answers them, its value within L … H. The AI may propose it as a card a person presses, never build it.',
     preview: a => `Change ${a.changes?.length || 0} climate setpoint${a.changes?.length === 1 ? '' : 's'}` },
+  // the two storm limits of one roof window (owner, 20 Dec 2026), from its panel on the Farm view. A person's: the AI never proposes it
+  { name: 'vent_storm_set', family: 'climate', label: 'Change the storm limits of a roof window', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
+    args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
+            devId: { type: 'int', required: true, min: 0, label: 'The window' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
+      wind: { type: 'number', min: 2, max: 10, unit: 'm/s', label: 'it closes above this, the wind on its side' },
+      calm: { type: 'number', min: 2, max: 20, unit: 'm/s', label: 'it closes above this otherwise' } } } },
+    hint: 'A person only: the two wind speeds above which one roof window closes. Its wind signal, release delay and closed position are changed on FarmNet.',
+    preview: a => `Storm limits of a window: ${[a.changes?.wind !== undefined ? `${a.changes.wind} m/s with the wind on its side` : '', a.changes?.calm !== undefined ? `${a.changes.calm} m/s otherwise` : ''].filter(Boolean).join(', ') || 'nothing'}` },
 ].map(d => ({ kind: 'farmnet', ...d, sends: d.sends || d.name, run: fnSend(d.sends || d.name, d.fixed) }));
 
 // ── the assistant's changes (ACTIONS in supabase/functions/assistant/index.ts, ALLOWED in assistant.js, ai_card_action):

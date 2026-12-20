@@ -3887,6 +3887,7 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underl
 .fvd-prot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .fvd-prot .fc-param { border-bottom: 0; padding: 2px 0; }
 .fvd-prot-note, .fvd-prot.note { margin-top: 6px; }
+.fvd-form { display: flex; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-4); }
 .fvd-prio { margin: 4px 0 0; padding-left: 22px; font-size: var(--text-sm); color: var(--text-muted); }
 .fvd-prio b { color: var(--text); margin-right: 2px; }
 .fvd-pick { display: flex; flex-wrap: wrap; gap: 6px; }

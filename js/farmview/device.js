@@ -1,14 +1,16 @@
-// Farm view › device window (12 Dec 2026; READ ONLY). A click on a vent flap, the shade line, a misting / fan / lift cell or an odd
+// Farm view › device window (12 Dec 2026; it only reads). A click on a vent flap, the shade line, a misting / fan / lift cell or an odd
 // device chip of the climate strip opens this side window, the console's own drawer: how a device stands in FarmNet and why —
 // its mode, the condition that holds it, its position, the override, the storm / rain / frost protections, the automatic
-// control and the priorities. Read from FarmNet when it opens and every 30 s while it is open. NOTHING here writes: the only
+// control and the priorities. Read from FarmNet when it opens and every 30 s while it is open. Nothing in THIS file writes: the only
 // FarmNet actions asked are zones, climate_status, climate_params, sources, source_real and source_history (the last three
-// through wind.js), climate_diy_get (a vent's storm rule); the mode chips are a status display, not buttons.
+// through wind.js), climate_diy_get (a vent's storm rule); the mode chips are a status display, not buttons. A roof window's settings are changed
+// in an editor of their own, ventedit.js, offered to the farm's Admin and Farm manager (owner, 20 Dec 2026).
 import { el, drawer, fmtNum, fmtTime, loading } from '../ui.js';
-import { askNow as ask, soft, bad } from '../farmnet/shell.js';
+import { askNow as ask, soft, bad, mayChange } from '../farmnet/shell.js';
 import { deviceOf, typeByName, typeOfDevice, val, optName, isDiy, hms } from './params.js';
 import { readWind, windSection, hasWind } from './wind.js';
 import { stormRule, isTrial } from './windmath.js';
+import { openVentEdit } from './ventedit.js';
 
 const EVERY = 30000;
 const DIY_TEXT = 'DIY: FarmNet varies it by periods or influences';
@@ -48,7 +50,7 @@ async function readDevice(unit, cache, spec, name) {
   const got = await paramsOf(unit, z, t);
   const m = deviceOf(got?.funList, name);
   if (!m.status && !m.override) throw new Error(`FarmNet sent no parameters for ${name}.`);
-  m.typeName = t.typeName; m.zoneName = z.name;
+  m.typeName = t.typeName; m.zoneName = z.name; m.ghId = z.id; m.typeId = t.typeId;
   return m;
 }
 // every vent of every zone (the wind section counts them by side): Map name → deviceOf(...), and what could not be read
@@ -256,7 +258,7 @@ function open(title, subtitle, read, paint, opts = {}) {
   current = { my, close: d.close };
   d.box.classList.add('fvd-drawer');
   const stamp = el('span', 'hint', 'Reading FarmNet…');
-  d.footer.append(stamp, el('div', 'spacer'), el('span', 'hint', 'Read only · refreshed every 30 s while open'));
+  d.footer.append(stamp, el('div', 'spacer'), el('span', 'hint', opts.foot || 'Read only · refreshed every 30 s while open'));
   d.body.append(loading('Reading FarmNet…'));
   const draw = () => {
     if (closed || my !== seq || !last) return;
@@ -287,7 +289,7 @@ function open(title, subtitle, read, paint, opts = {}) {
   };
   run(true);
   timer = setInterval(() => { if (!document.hidden) run(false); }, EVERY);
-  return { redo };
+  return { redo, footer: d.footer, again: () => run(true), closed: () => closed };
 }
 
 // the device window. spec: { dev, label, zone, devs?: [{ name, label }] (a cell that holds several), vent?: bool }; ctx: { fv, state() }
@@ -327,7 +329,20 @@ export function openDevice(fv, spec, getState) {
     }
     return nodes;
   };
-  open(title, sub, read, paint);
+  const win = open(title, sub, read, paint, isVent ? { foot: 'Refreshed every 30 s while open' } : {});
+  if (!isVent) return;
+  // its settings, for those who may change them. Read again in the editor: never the numbers of a panel left open
+  soft(mayChange(unit)).then(({ v }) => {
+    if (!v?.may || win.closed()) return;
+    const b = el('button', 'btn btn-primary', 'Change its settings…'); b.type = 'button';
+    const fresh = async () => {
+      const m = await readDevice(unit, {}, spec, cur().name), rule = await soft(readStormRule(unit, m));
+      return { m, rule: rule.v || null, ruleErr: rule.e || null };
+    };
+    b.onclick = () => openVentEdit(unit, { name: cur().name, label: cur().label || cur().name, zone: spec.zone }, fresh,
+      { storm: !!v.actions.vent_storm_set, after: () => { if (!win.closed()) win.again(); } });
+    win.footer.append(b);
+  });
 }
 
 // the wind protection window alone (the wind rose of the weather card)

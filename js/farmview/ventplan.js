@@ -68,6 +68,7 @@ export function ventWrong(diff, was, st, f, min) {
   if (diff.some(c => c.key === 'wind' || c.key === 'calm') && now('wind') > now('calm')) return 'The storm limit with the wind on its side cannot be above the other one';
   if (diff.some(c => c.key === 'cap') && min !== null && min !== undefined && now('cap') < min) return `The largest opening cannot be under the smallest one FarmNet holds (${min} %)`;
   if (diff.some(c => c.key === 'angle' && !Number.isInteger(c.to))) return 'The wind angle is a whole number of degrees';
+  if (diff.some(c => (c.key === 'wind' || c.key === 'calm') && !Number.isInteger(c.to))) return 'The storm limits are whole m/s (FarmNet shows a half rounded)';
   return null;
 }
 

@@ -7,7 +7,7 @@ import { el, pref, fmtNum } from '../ui.js';
 import { weatherTile } from '../weather.js';
 import { BAY_W } from '../site/fb1.js';
 import { AIR_PUMP, recipeWord, routeOf } from '../farmnet/irrigation-records.js';
-import { hit, openDevice, openWind, openSetpoints } from './device.js';   // the device and wind windows (read only; 12 Dec 2026)
+import { hit, openDevice, openSetpoints } from './device.js';   // the device windows (read only; 12 Dec 2026)
 import { hasWind } from './wind.js';
 
 // ASSUMED bands (no console page reads the metric_limit table for a zone yet; Devices & API › Limits holds the farm's own,
@@ -318,8 +318,8 @@ export function drawClimate(slot, fv) {
     });
     const wind = el('div', 'fvc-wxwind');
     wind.append(cap, force, sw);
-    // the rose opens the wind protection window (vents against the wind); the rest of the card keeps its way to Sensors
-    if (hasWind(fv.site)) hit(rose, () => openWind(fv, () => last), 'Wind protection: the vents against the wind');
+    // the rose opens Roof windows · Wind (21 Dec 2026: zones, limits, override, settings; roofwind.js); the rest of the card keeps its way to Sensors
+    if (hasWind(fv.site)) hit(rose, () => import('./roofwind.js').then(m => m.openRoofWind(fv, () => last)), 'Roof windows: the wind, the storm limits and their settings');
     wx.top.replaceChildren(rose, wind);
 
     // outside: T · RH · VPD in one line, light small

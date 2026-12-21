@@ -311,9 +311,10 @@ const FARMNET = [
     args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
             devId: { type: 'int', required: true, min: 0, label: 'The window' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
       wind: { type: 'number', min: 2, max: 10, unit: 'm/s', label: 'it closes above this, the wind on its side' },
-      calm: { type: 'number', min: 2, max: 20, unit: 'm/s', label: 'it closes above this otherwise' } } } },
-    hint: 'A person only: the two wind speeds above which one roof window closes. Its wind signal, release delay and closed position are changed on FarmNet.',
-    preview: a => `Storm limits of a window: ${[a.changes?.wind !== undefined ? `${a.changes.wind} m/s with the wind on its side` : '', a.changes?.calm !== undefined ? `${a.changes.calm} m/s otherwise` : ''].filter(Boolean).join(', ') || 'nothing'}` },
+      calm: { type: 'number', min: 2, max: 20, unit: 'm/s', label: 'it closes above this otherwise' },
+      ridge: { type: 'number', min: 2, max: 20, unit: 'm/s', label: 'it closes above this with the wind along the ridge (the three-part rule only)' } } } },
+    hint: 'A person only: the wind speeds above which one roof window closes. On the three-part rule (bay 1 trial: on its side, along the ridge, otherwise) all three are sent together, wind ≤ ridge ≤ calm. Its wind signal, release delay and closed position are changed elsewhere.',
+    preview: a => `Storm limits of a window: ${[a.changes?.wind !== undefined ? `${a.changes.wind} m/s with the wind on its side` : '', a.changes?.ridge !== undefined ? `${a.changes.ridge} m/s along the ridge` : '', a.changes?.calm !== undefined ? `${a.changes.calm} m/s otherwise` : ''].filter(Boolean).join(', ') || 'nothing'}` },
   // from which angle the wind counts as on a side: the wind signal of that window's storm rule, shared by all the windows of its side
   { name: 'vent_side_set', family: 'climate', label: 'Change from which angle the wind counts as on a side', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
     args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
@@ -321,6 +322,30 @@ const FARMNET = [
       angle: { type: 'int', min: 90, max: 135, unit: '°', label: 'the wind counts as on its side up to this, either way from straight on' } } } },
     hint: 'A person only: it moves the wind signal of every window on the same side as the one named.',
     preview: a => `Wind counts as on that side up to ${a.changes?.angle ?? '…'}° from straight on, for all its windows` },
+  // the wind zones of the new roof-window logic (owner, 21 Dec 2026, Farm view › Roof windows): one symmetric ridge-band angle, the
+  // minimum wind, the side hold and the cap steps, on the "Trial" measures the page read. A person's: the AI never proposes it
+  { name: 'wind_zone_set', family: 'climate', label: 'Change the wind zones of the roof windows', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
+    args: { ids: { type: 'object', required: true, label: 'The measures, as the page read them', fields: {
+              ridge: { type: 'int', min: 1, label: 'wind along the ridge' }, south: { type: 'int', min: 1, label: 'wind from the south' }, north: { type: 'int', min: 1, label: 'wind from the north' },
+              stepsExp: { type: 'int', min: 1, label: 'cap steps, on its side' }, stepsRidge: { type: 'int', min: 1, label: 'cap steps, along the ridge' }, stepsShel: { type: 'int', min: 1, label: 'cap steps, sheltered' } } },
+            changes: { type: 'object', required: true, label: 'What changes', fields: {
+      w: { type: 'number', min: 10, max: 45, unit: '°', label: 'half-width of the ridge band, either side of the ridge line (steps of 0.5)' },
+      minWind: { type: 'number', min: 2, max: 8, unit: 'm/s', label: 'the wind under which no zone is on' },
+      hold: { type: 'int', min: 0, max: 1800, unit: 's', label: 'how long the south or north zone stays on after the wind leaves it' },
+      steps: { type: 'object', label: 'cap steps (100 → 75 → 50 %), two wind speeds per zone', fields: {
+        exp: { type: 'array', min: 2, max: 2, unit: 'm/s', label: 'on its side', items: { type: 'number', min: 0.5, max: 20 } }, ridge: { type: 'array', min: 2, max: 2, unit: 'm/s', label: 'along the ridge', items: { type: 'number', min: 0.5, max: 20 } }, shel: { type: 'array', min: 2, max: 2, unit: 'm/s', label: 'sheltered', items: { type: 'number', min: 0.5, max: 20 } } } } } } },
+    hint: 'A person only: it moves every window on the new logic at once. Each measure is read, checked, sent alone and read back; the first difference stops it.',
+    preview: a => `Wind zones: ${[a.changes?.w !== undefined ? `ridge band ±${a.changes.w}°` : '', a.changes?.minWind !== undefined ? `minimum wind ${a.changes.minWind} m/s` : '', a.changes?.hold !== undefined ? `hold ${a.changes.hold} s` : '', a.changes?.steps ? 'cap steps' : ''].filter(Boolean).join(', ') || 'nothing'}` },
+  // a timed override of one roof window (owner, 21 Dec 2026): close, hold at a position, or end it; at priority 1, so the storm
+  // protection still wins; FarmNet ends it itself at its time. A person's: the AI never proposes it
+  { name: 'vent_override_set', family: 'climate', label: 'Override a roof window for a time', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
+    args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
+            devId: { type: 'int', required: true, min: 0, label: 'The window' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
+      mode: { type: 'string', required: true, enum: ['close', 'hold', 'off'], label: 'close it, hold it at a position, or end the override' },
+      value: { type: 'number', min: 0, max: 100, unit: '%', label: 'the position held (hold only)' },
+      minutes: { type: 'int', min: 10, max: 240, unit: 'min', label: 'how long (close and hold)' } } } },
+    hint: 'A person only: a timed override of one roof window at priority 1 — storm, rain and frost protection still win; Auto is never switched off.',
+    preview: a => a.changes?.mode === 'off' ? 'End the override of a window' : `Override a window: ${a.changes?.mode === 'hold' ? `hold at ${a.changes?.value ?? '…'} %` : 'closed'} for ${a.changes?.minutes ?? '…'} min` },
 ].map(d => ({ kind: 'farmnet', ...d, sends: d.sends || d.name, run: fnSend(d.sends || d.name, d.fixed) }));
 
 // ── the assistant's changes (ACTIONS in supabase/functions/assistant/index.ts, ALLOWED in assistant.js, ai_card_action):

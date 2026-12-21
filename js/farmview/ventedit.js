@@ -57,7 +57,7 @@ export async function openVentEdit(unit, v, read, { storm = true, side = true, a
   else if (!lim) box.append(el('div', 'hint', 'FarmNet does not hold the rule known here (one limit, lowered while a wind signal is on): it is changed on FarmNet.'));
   else {
     const two = el('div', 'ir-targets');
-    LIMITS.forEach(([k, label, unit]) => two.append(input(k, label, unit, STORM[k][0], STORM[k][1], 1)));
+    LIMITS.forEach(([k, label, unit]) => two.append(input(k, label, unit, STORM[k][0], STORM[k][1], 0)));   // whole m/s only (owner, 21 Dec 2026)
     tagCmd(two, 'vent_storm_set', m.storm.dev.id);
     box.append(two, el('div', 'hint', `The first counts while "${lim.signal}" is on, the second otherwise. Between ${STORM.wind[0]} and ${STORM.wind[1]} m/s on its side, up to ${STORM.calm[1]} otherwise: Naked Heart's bounds, not FarmNet's.`));
     if (isTrial(lim.signal)) box.append(el('div', 'note', 'It follows the corrected wind reading of 20 Dec 2026, still named "Trial" on FarmNet.'));

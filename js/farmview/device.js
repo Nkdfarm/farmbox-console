@@ -338,6 +338,10 @@ export function openDevice(fv, spec, getState) {
   sp.onclick = () => openSetpoints(fv, spec.zone, cur().name);
   win.footer.append(sp);
   if (!isVent) return;
+  // every roof window together, the zones and their settings (21 Dec 2026)
+  const rw = el('button', 'btn', 'Roof windows page'); rw.type = 'button';
+  rw.onclick = () => import('./roofwind.js').then(m => m.openRoofWind(fv, getState));
+  win.footer.append(rw);
   // its settings, for those who may change them. Read again in the editor: never the numbers of a panel left open
   soft(mayChange(unit)).then(({ v }) => {
     if (!v?.may || win.closed()) return;

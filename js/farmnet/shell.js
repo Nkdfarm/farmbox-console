@@ -240,8 +240,11 @@ export const ask = (farm, action, args = {}, now = false) => {
     const f = failedAt.get(k);
     if (autoRead && !replaying && f && Date.now() - f.at < MID_MAX) return Promise.reject(f.e);
   }
+  // the kept copy being drawn: FarmNet is not asked, so a miss is no failure of FarmNet's (22 Dec 2026: it was noted as one, and
+  // the live draw that follows showed "not kept" for up to 30 s instead of asking) and a hit does not end one
+  if (replaying) return cached(k, load);
   const p = cached(k, load).then(v => { failedAt.delete(k); return v; }, e => { failedAt.set(k, { at: Date.now(), e }); throw e; });
-  if (live && !replaying) {
+  if (live) {
     const rec = { p, done: 0 };
     liveFlying.set(k, rec);
     // an answer that fell back on the kept copy is not one to share

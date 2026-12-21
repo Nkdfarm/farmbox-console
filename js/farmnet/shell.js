@@ -94,7 +94,7 @@ const SLOW_MAX = 5 * 60000;
 const LIVE = new Set(['irrigation_detail', 'irrigation_status', 'source_real', 'climate_status', 'alarms_now']);
 const MID_MAX = 30000;
 const failedAt = new Map();   // key → { at, e }: a non-live read that failed, not asked again by a re-read before MID_MAX
-let autoRead = false;
+let autoRead = false;          // false, 'beat' (the re-read every 5 s) or 'open' (the first reading of a page just opened)
 // Fail fast (owner, 17 Dec 2026). When FarmNet's server goes quiet, every read waits ~20 s (10 s, asked once more by the
 // function) before the page falls back on its kept copy; on 17 Dec it was quiet for hours and every page hung. After
 // PAUSE_AFTER reads in a row that FarmNet did not answer, this tab stops asking it for PAUSE_MS: a read fails at once (the
@@ -175,20 +175,79 @@ function fnRead(body) {
     throw e;
   });
 }
-// now: a slow read that is wanted as it is this minute
+// Faster than every 5 s alone (owner, 21 Dec 2026: "looks slow compared to FarmNet soft"). Measured on the local copy: a beat
+// asked the centre's status, then (once it had come) the signals — two round trips, ~2.5 s — and every 30 s the lists whose
+// copy had grown old were asked again in their rounds, one after the other (~15 s on 21 Dec), during which no live value
+// came. Now:
+//   * a beat starts by sending every live read the page asked last time, together (one request): the page's own asks find
+//     them on their way (liveFlying) — one round trip a beat, as FarmNet's web;
+//   * a non-live read is drawn from its kept answer, and when that is older than its MID_MAX / SLOW_MAX it is asked again
+//     behind the page (stale while revalidate): those found in one draw go together as one batch, for the next beat to draw;
+//   * the page's first reading after it opened does the same with answers kept less than OPEN_MAX ago: it is live in
+//     about a second instead of ~25 s; an older copy, a Refresh by hand and the reading after a command ask everything.
+const OPEN_MAX = 10 * 60000, LIVE_REUSE_MS = 4000;
+const liveFlying = new Map();   // key → { p, done }: a live read on its way, or answered less than LIVE_REUSE_MS ago
+let liveSeen = null;            // the live reads of the draw under way: { farm, action, args }
+const bgQueue = [], bgKeys = new Set();
+let bgBusy = false;
+async function bgPump() {
+  if (bgBusy) return;
+  bgBusy = true;
+  // a task later: the beat's live reads have left by then in a batch of their own (a slow list never holds them up), and
+  // the lists found stale in this draw leave together in the next one
+  try { await new Promise(r => setTimeout(r, 0)); while (bgQueue.length) await Promise.allSettled(bgQueue.splice(0).map(j => j())); } finally { bgBusy = false; }
+}
+// ask again behind the page, once a key, one at a time; a read that failed lately waits for MID_MAX
+function refreshBehind(k, load) {
+  const f = failedAt.get(k);
+  if (bgKeys.has(k) || (f && Date.now() - f.at < MID_MAX) || misses >= PAUSE_AFTER) return;
+  bgKeys.add(k);
+  bgQueue.push(() => load().then(v => { keepPut(k, v); failedAt.delete(k); }, e => { failedAt.set(k, { at: Date.now(), e }); })
+    .finally(() => bgKeys.delete(k)));
+  bgPump();
+}
+// the kept answer to draw now, or null (then the network is asked): during a beat any age; at the opening a SLOW list under
+// OPEN_MAX, any other read under its own max (runs, a program's on/off: they change within minutes). One whose refresh behind
+// the page failed lately counts as fallen back on (the badge says its age).
+function keptForNow(k, max, load, slow = false) {
+  if (!autoRead || replaying) return null;
+  const c = keepGet(k);
+  if (!c || (autoRead === 'open' && Date.now() - c.at >= (slow ? OPEN_MAX : max))) return null;
+  if (Date.now() - c.at >= max) {
+    refreshBehind(k, load);
+    if (failedAt.has(k)) fellBack = Math.min(fellBack, c.at);
+  }
+  return c;
+}
+// a live read found on its way: if it fell back on its kept copy, the draw that takes it says so too
+const sameLive = p => p.then(v => { const a = keptAtOf(v); if (a !== null) fellBack = Math.min(fellBack, a); return v; });
+// now: a slow read that is wanted as it is this minute (its kept answer is used for MID_MAX, not SLOW_MAX)
 export const ask = (farm, action, args = {}, now = false) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
   const live = LIVE.has(action);
-  if (autoRead && !replaying && !live) {
-    // `now` (a slow read wanted as it is this minute) is asked at the MID_MAX beat, not every 5 s
-    const c = keepGet(k);
-    if (c && Date.now() - c.at < (SLOW.has(action) && !now ? SLOW_MAX : MID_MAX)) return Promise.resolve(c.v);
-    // a read that failed lately (and so has no fresh kept copy) is not asked again before MID_MAX either
+  const load = () => fnRead({ farm: farm.id, action, args, ...(live ? { live: true } : {}) }).then(r => r?.data);
+  if (live) {
+    if (liveSeen && !replaying) liveSeen.push({ farm, action, args });
+    const f = liveFlying.get(k);
+    // only a beat or an opening takes a read already on its way (the reading after a command asks FarmNet anew)
+    if (f && !replaying && autoRead && (!f.done || Date.now() - f.done < LIVE_REUSE_MS)) return sameLive(f.p);
+  } else {
+    const slow = SLOW.has(action) && !now;
+    const c = keptForNow(k, slow ? SLOW_MAX : MID_MAX, load, slow);
+    if (c) return Promise.resolve(c.v);
+    // a read that failed lately (and so has no kept answer) is not asked again by a beat before MID_MAX either
     const f = failedAt.get(k);
-    if (f && Date.now() - f.at < MID_MAX) return Promise.reject(f.e);
+    if (autoRead && !replaying && f && Date.now() - f.at < MID_MAX) return Promise.reject(f.e);
   }
-  return cached(k, () => fnRead({ farm: farm.id, action, args, ...(live ? { live: true } : {}) }).then(r => r?.data))
-    .then(v => { failedAt.delete(k); return v; }, e => { failedAt.set(k, { at: Date.now(), e }); throw e; });
+  const p = cached(k, load).then(v => { failedAt.delete(k); return v; }, e => { failedAt.set(k, { at: Date.now(), e }); throw e; });
+  if (live && !replaying) {
+    const rec = { p, done: 0 };
+    liveFlying.set(k, rec);
+    // an answer that fell back on the kept copy is not one to share
+    p.then(v => { if (keptAtOf(v) !== null) { if (liveFlying.get(k) === rec) liveFlying.delete(k); } else rec.done = Date.now(); },
+      () => { if (liveFlying.get(k) === rec) liveFlying.delete(k); });
+  }
+  return p;
 };
 // FarmNet now, never the kept copy: what an editor builds a change on (the answer is still kept for the pages)
 export const askNow = (farm, action, args = {}) => {
@@ -212,8 +271,10 @@ export const takeFellBack = () => { const f = fellBack; fellBack = Infinity; ret
 // this page draws it again with everything asked)
 export const commandLog = (farm, limit) => {
   const k = `${KEEP}${farm.id}|log|${limit}`;
-  if (autoRead && !replaying) { const c = keepGet(k); if (c && Date.now() - c.at < MID_MAX) return Promise.resolve(c.v); }
-  return cached(k, () => rpc('farmnet_commands', { p_farm: farm.id, p_limit: limit }, { quiet: true }));
+  const load = () => rpc('farmnet_commands', { p_farm: farm.id, p_limit: limit }, { quiet: true });
+  const c = keptForNow(k, MID_MAX, load);
+  if (c) return Promise.resolve(c.v);
+  return cached(k, load);
 };
 // op: the registry's side of the command (who, actor, group, page, summary, revert_of), for the operation log (0286)
 export const send = (farm, action, args, changes, op) => fn(FN, { farm: farm.id, action, args, changes, ...(op ? { op } : {}) });
@@ -369,9 +430,17 @@ function ageBox(mount, refresh) {
   return box;
 }
 
+// the live reads each page asked at its last draw ([{ action, args }]), sent again together as its next draw starts; kept on
+// this computer, so that a page opened after a reload asks them at once too
+const liveKey = (farm, blurb) => `${KEEP}${farm.id}|livereads|${String(blurb ?? "irrigation").slice(0, 60)}`;
 export async function page(mount, farm, blurb, draw, opts = {}) {
   const my = ++token;
   const every = opts.every ?? EVERY;
+  const started = Date.now();   // the next beat is every 5 s from this one's start, as FarmNet's web (not 5 s after its answer)
+  // the first reading of a page just opened, or a beat: what kept answers may stand for (keptForNow); a Refresh by hand and the
+  // reading after a command ask everything
+  const mode = opts.auto ? 'beat' : !opts.quiet && !opts.noStale && !opts.byHand ? 'open' : false;
+  if (mode) (keepGet(liveKey(farm, blurb))?.v || []).forEach(r => ask(farm, r.action, r.args).catch(() => {}));   // one request, at once
   const again = (q, auto = false) => page(mount, farm, blurb, draw, { ...opts, quiet: q, auto });
   const hello = helloOf(farm);              // FarmNet is asked at once, while the kept copy is drawn
   hello.catch(() => {});
@@ -448,7 +517,11 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
     later(RETRY);
   };
   let h;
-  try { h = await hello; } catch (e) {
+  // a page opened with the farm's hello kept less than OPEN_MAX ago draws at once with it (the fresh one is on its way, for
+  // the next beat): the opening is one trip to FarmNet, not hello first and the page after
+  const kh1 = mode === 'open' ? keepGet(helloKey(farm)) : null;
+  if (kh1?.v?.connected && Date.now() - kh1.at < OPEN_MAX) h = kh1.v;
+  else try { h = await hello; } catch (e) {
     if (my !== token) return;
     if (onScreen) { failedAsk(e); return; }
     nothing(e); return;
@@ -469,8 +542,16 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
   const body = el('div', 'fn-page');
   let failed = null;
   fellBack = Infinity;                        // the reads below that FarmNet did not answer, drawn from what was kept
-  autoRead = !!opts.auto;                     // an automatic re-read takes the slow lists from their kept answer (SLOW)
-  try { await draw(ctx, body); } catch (e) { failed = e; } finally { autoRead = false; }
+  autoRead = mode;                            // kept answers stand for the non-live reads (keptForNow)
+  const mine = liveSeen = [];                  // this draw's own list: an older draw that ends meanwhile leaves it alone
+  try { await draw(ctx, body); } catch (e) { failed = e; } finally {
+    if (liveSeen === mine) { autoRead = false; liveSeen = null; }
+    if (my === token && !failed) {
+      const seen = new Map(mine.filter(r => r.farm.id === farm.id).map(r => [`${r.action}|${stable(keyArgs(r.args))}`, { action: r.action, args: r.args }]));
+      const list = [...seen.values()], was = keepGet(liveKey(farm, blurb));
+      if (!was || JSON.stringify(was.v) !== JSON.stringify(list)) keepPut(liveKey(farm, blurb), list);
+    }
+  }
   // an older page that ended meanwhile returns first: it must not take or wipe what the newer one's reads recorded
   if (!ctx.live()) return;
   const fb = fellBack; fellBack = Infinity;
@@ -484,12 +565,12 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
   mount.dataset.fnAt = String(offline ? fb : Date.now());
   mount.dataset.fnKept = offline ? '1' : '0';
   mount.dataset.fnDown = offline ? '1' : '0';
-  const refresh = refreshButton(() => again(false), offline
+  const refresh = refreshButton(() => page(mount, farm, blurb, draw, { ...opts, quiet: false, auto: false, byHand: true }), offline
     ? `Refresh · FarmNet did not answer: last update ${when(fb)} · asked again by itself`
     : `Refresh · read ${farmLocal(new Date().toISOString()).slice(11)}${every ? ' · live values again every 5 s' : ''}`);
   mount.replaceChildren(headOf(opts.commands && !ctx.may ? READ_ONLY : null, ageBox(mount, refresh)), body);
   paintAge(mount);
-  later(offline ? Math.max(every, RETRY) : every);
+  later(offline ? Math.max(every, RETRY) : every && Math.max(1000, every - (Date.now() - started)));
 }
 
 // ── small pieces ────────────────────────────────────────────────────────────

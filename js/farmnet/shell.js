@@ -84,6 +84,16 @@ export function cached(k, load) {
 const SLOW = new Set(['zones', 'centres', 'sources', 'irrigation_programs', 'fert_programs', 'formulas', 'formula_param',
   'valve_groups', 'source_history', 'alarms_past', 'diy_get', 'climate_params', 'climate_devices', 'climate_functions']);
 const SLOW_MAX = 5 * 60000;
+// Live every 5 s (owner, 21 Dec 2026: "faster response and almost live data as in the FarmNet web soft"). FarmNet's own
+// web asks two things side by side every ~5 s (a zone's status, and every signal of the screen in one source/real); our
+// pages asked ~25 things in 8–10 rounds, one after the other, every 30 s. Now the automatic re-read comes every 5 s and
+// asks FarmNet only the LIVE reads below (said `live` to the function: another viewer's answer of the last 4 s at most);
+// every other read is taken from its kept answer while it is younger than MID_MAX (the SLOW lists: SLOW_MAX, as before),
+// so the rounds that do not hold a live read are drawn from this computer at once. A read by hand, the first one and the
+// one after a command still ask everything.
+const LIVE = new Set(['irrigation_detail', 'irrigation_status', 'source_real', 'climate_status', 'alarms_now']);
+const MID_MAX = 30000;
+const failedAt = new Map();   // key → { at, e }: a non-live read that failed, not asked again by a re-read before MID_MAX
 let autoRead = false;
 // Fail fast (owner, 17 Dec 2026). When FarmNet's server goes quiet, every read waits ~20 s (10 s, asked once more by the
 // function) before the page falls back on its kept copy; on 17 Dec it was quiet for hours and every page hung. After
@@ -133,7 +143,7 @@ function sendWaiting() {
   for (const [farm, ws] of byFarm) for (let i = 0; i < ws.length; i += BATCH) {
     const part = ws.slice(i, i + BATCH);
     if (part.length === 1 || batchOff) { part.forEach(w => oneByOne(w.body).then(w.resolve, w.reject)); continue; }
-    fn(FN, { farm, action: 'batch', reads: part.map(w => ({ action: w.body.action, args: w.body.args, ...(w.body.fresh ? { fresh: true } : {}) })) }, { quiet: true }).then(r => {
+    fn(FN, { farm, action: 'batch', reads: part.map(w => ({ action: w.body.action, args: w.body.args, ...(w.body.fresh ? { fresh: true } : {}), ...(w.body.live ? { live: true } : {}) })) }, { quiet: true }).then(r => {
       sawCloud(r);
       const res = Array.isArray(r?.results) ? r.results : [];
       part.forEach((w, j) => {
@@ -168,11 +178,17 @@ function fnRead(body) {
 // now: a slow read that is wanted as it is this minute
 export const ask = (farm, action, args = {}, now = false) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
-  if (autoRead && !replaying && SLOW.has(action) && !now) {
+  const live = LIVE.has(action);
+  if (autoRead && !replaying && !live) {
+    // `now` (a slow read wanted as it is this minute) is asked at the MID_MAX beat, not every 5 s
     const c = keepGet(k);
-    if (c && Date.now() - c.at < SLOW_MAX) return Promise.resolve(c.v);
+    if (c && Date.now() - c.at < (SLOW.has(action) && !now ? SLOW_MAX : MID_MAX)) return Promise.resolve(c.v);
+    // a read that failed lately (and so has no fresh kept copy) is not asked again before MID_MAX either
+    const f = failedAt.get(k);
+    if (f && Date.now() - f.at < MID_MAX) return Promise.reject(f.e);
   }
-  return cached(k, () => fnRead({ farm: farm.id, action, args }).then(r => r?.data));
+  return cached(k, () => fnRead({ farm: farm.id, action, args, ...(live ? { live: true } : {}) }).then(r => r?.data))
+    .then(v => { failedAt.delete(k); return v; }, e => { failedAt.set(k, { at: Date.now(), e }); throw e; });
 };
 // FarmNet now, never the kept copy: what an editor builds a change on (the answer is still kept for the pages)
 export const askNow = (farm, action, args = {}) => {
@@ -192,8 +208,13 @@ export async function replay(run) {
   finally { replaying = false; }
 }
 export const takeFellBack = () => { const f = fellBack; fellBack = Infinity; return Number.isFinite(f) ? f : null; };
-export const commandLog = (farm, limit) =>
-  cached(`${KEEP}${farm.id}|log|${limit}`, () => rpc('farmnet_commands', { p_farm: farm.id, p_limit: limit }, { quiet: true }));
+// the platform's own log of commands: on a re-read every 5 s, the kept one while younger than MID_MAX (a command sent from
+// this page draws it again with everything asked)
+export const commandLog = (farm, limit) => {
+  const k = `${KEEP}${farm.id}|log|${limit}`;
+  if (autoRead && !replaying) { const c = keepGet(k); if (c && Date.now() - c.at < MID_MAX) return Promise.resolve(c.v); }
+  return cached(k, () => rpc('farmnet_commands', { p_farm: farm.id, p_limit: limit }, { quiet: true }));
+};
 // op: the registry's side of the command (who, actor, group, page, summary, revert_of), for the operation log (0286)
 export const send = (farm, action, args, changes, op) => fn(FN, { farm: farm.id, action, args, changes, ...(op ? { op } : {}) });
 export const soft = p => Promise.resolve(p).then(v => ({ v }), e => ({ e: e?.message || String(e) }));   // one section failing does not blank the page
@@ -265,6 +286,13 @@ export function pinsOf(farm, sources) {
 }
 export const setPins = (farm, list) => pref.set(PIN_KEY(farm), JSON.stringify(list.map(s => s.id)));
 
+// a mouse button or a finger down anywhere: the 5-s re-read waits for it to be let go (a drag, a press on a button)
+let pressedAt = 0;   // when; a release never seen (let go outside the window) counts for 20 s at most
+try {
+  document.addEventListener('pointerdown', () => { pressedAt = Date.now(); }, true);
+  ['pointerup', 'pointercancel', 'dragend', 'drop'].forEach(t => document.addEventListener(t, () => { pressedAt = 0; }, true));
+} catch { /* no document */ }
+
 // ── the frame every tab shares ──────────────────────────────────────────────
 let token = 0;   // a newer page or refresh wins: an older one draws nothing
 const READ_ONLY = 'Read only: the farm admin and the farm manager may send commands.';
@@ -284,8 +312,9 @@ const refreshButton = (onclick, tip) => {
 // minute, the others only when FarmNet had not answered), one read at a time — the next is planned when the last one has
 // ended, answered or not — and says in the tool bar how old what it shows is: "FarmNet 20:32", and past 45 s a yellow chip
 // ("not updated · 2 min old", "kept copy · 13 h old"), red while FarmNet does not answer.
-const EVERY = 30000, AGE_WARN = 45000;
-const RETRY = EVERY;
+// 21 Dec 2026: every 5 s (LIVE above: only the live reads go to FarmNet then); 30 s after FarmNet did not answer.
+const EVERY = 5000, AGE_WARN = 45000;
+const RETRY = 30000;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = at => { const s = farmLocal(new Date(at).toISOString()); return `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(11, 16)}`; };
 function offlineBadge(at) {
@@ -322,7 +351,7 @@ function paintAge(mount) {
   chip.classList.toggle('is-down', down);
   chip.textContent = `${down ? 'FarmNet not answering' : keptCopy ? 'kept copy' : 'not updated'} · ${ageText(age)} old`;
   chip.title = `What is on screen was read from FarmNet on ${when(at)}${keptCopy ? ' (the copy kept on this computer)' : ''}. ` +
-    (down ? (farmnetPaused() ? 'FarmNet has not answered several times in a row: it is tried again once a minute; Refresh tries now.' : 'FarmNet does not answer: it is asked again every 30 seconds.') : 'It is read again every 30 seconds while the page is open.');
+    (down ? (farmnetPaused() ? 'FarmNet has not answered several times in a row: it is tried again once a minute; Refresh tries now.' : 'FarmNet does not answer: it is asked again every 30 seconds.') : 'Its live values are read again every 5 seconds while the page is open, the rest every 30 seconds.');
 }
 function ageBox(mount, refresh) {
   const box = el('span', 'tb-refresh fn-tb');
@@ -373,12 +402,21 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
 
   // 2. FarmNet itself
   const onScreen = shownStale || (opts.quiet && mount.querySelector('.fn-page'));
-  // read again later, while the page is on screen (not while the window is hidden, not while a drawer is open)
+  // read again later, while the page is on screen (not while the window is hidden, not while a drawer is open, and — with a
+  // re-read every 5 s, 21 Dec 2026 — not while somebody types in a field of the page or has text of it selected: the page is
+  // drawn again whole, which would take the field or the selection away)
+  const busy = () => {
+    if (Date.now() - pressedAt < 20000 || mount.querySelector('.is-dragging')) return true;   // a drag or a press under way (a program row, a recipe)
+    const a = document.activeElement;
+    if (a && mount.contains(a) && a.matches('input:not([type=checkbox]):not([type=radio]), select, textarea, [contenteditable]')) return true;
+    const s = document.getSelection?.();
+    return !!(s && !s.isCollapsed && s.anchorNode && mount.contains(s.anchorNode));
+  };
   const later = ms => {
     if (!ms) return;
     const tick = () => {
       if (!mount.isConnected || my !== token) return;
-      if (document.visibilityState !== 'visible' || document.querySelector('aside.drawer, dialog.pop[open]')) { setTimeout(tick, 15000); return; }
+      if (document.visibilityState !== 'visible' || document.querySelector('aside.drawer, dialog.pop[open]') || busy()) { setTimeout(tick, EVERY); return; }
       again(true, true);
     };
     setTimeout(tick, ms * farmnetSlow());   // fewer re-reads while FarmNet's cloud is not answering
@@ -392,14 +430,14 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
       if (pg && !pg.querySelector(':scope > .fn-offline')) pg.prepend(offlineBadge(at));
       if (staleBtn) staleBtn.title = `Refresh · FarmNet did not answer: last update ${when(at)}`;
       mount.dataset.fnDown = '1'; paintAge(mount);
-      later(every || RETRY);
+      later(Math.max(every, RETRY));
       return;
     }
     // an automatic re-read that went wrong otherwise says nothing (the chip turns yellow); one asked for says it
     if (!opts.auto) toast(`FarmNet: ${e.message}`, 'bad');
     if (shownStale && staleBtn) staleBtn.title = 'Refresh · FarmNet did not answer: this is the last reading';
     paintAge(mount);
-    later(every);
+    later(Math.max(every, RETRY));   // an error that is not "no answer" is not asked again every 5 s (21 Dec 2026)
   };
   // nothing on screen and nothing kept: say so, and when FarmNet is only out of reach, try again by itself
   const nothing = e => {
@@ -448,10 +486,10 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
   mount.dataset.fnDown = offline ? '1' : '0';
   const refresh = refreshButton(() => again(false), offline
     ? `Refresh · FarmNet did not answer: last update ${when(fb)} · asked again by itself`
-    : `Refresh · read ${farmLocal(new Date().toISOString()).slice(11)}${every ? ' · again every 30 s' : ''}`);
+    : `Refresh · read ${farmLocal(new Date().toISOString()).slice(11)}${every ? ' · live values again every 5 s' : ''}`);
   mount.replaceChildren(headOf(opts.commands && !ctx.may ? READ_ONLY : null, ageBox(mount, refresh)), body);
   paintAge(mount);
-  later(every || (offline ? RETRY : 0));
+  later(offline ? Math.max(every, RETRY) : every);
 }
 
 // ── small pieces ────────────────────────────────────────────────────────────

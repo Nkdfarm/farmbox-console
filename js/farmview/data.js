@@ -19,7 +19,7 @@ const pick = (dev, n) => { const d = (dev.dataList || []).find(x => x.N === n); 
 //         zones[{ fn, bays, vents, shade, shadeS, liftS, devs[{name,s}] }], weather[[label, s, dp]] }
 //   v(s): the live number of a source, null when FarmNet has none
 // Between two whole reads: only the live numbers of the plan's sources (vents, sensors, wind, valves), one small call, so that
-// what the board shows is never much older than 20 s; programs, recipes and tanks stay those of the last whole read.
+// what the board shows is never much older than 5 s (20 s until 21 Dec 2026); programs, recipes and tanks stay those of the last whole read.
 // → the state with the new numbers, or null when FarmNet gave none (the board keeps what it has, and its age shows)
 export async function fnLive(unit, state) {
   if (!state?.plan) return null;

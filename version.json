@@ -1,5 +1,5 @@
 {
-  "version": "0.46.05",
+  "version": "0.46.06",
   "released": "2026-12-21",
-  "note": "FarmNet asked less when its cloud is down"
+  "note": "FarmNet live every 5 s"
 }

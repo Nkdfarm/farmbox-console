@@ -340,7 +340,7 @@ export async function renderFarmView(view, farm) {
   // Update, as on the FarmNet pages: reads FarmNet now instead of waiting for the minute (owner, 12 Dec 2026)
   const readWrap = el('span', 'fv-read');
   const refresh = el('button', 'btn btn-sm btn-ghost btn-icon fv-refresh'); refresh.type = 'button';
-  refresh.append(icon('refresh')); refresh.setAttribute('aria-label', 'Update from FarmNet'); refresh.title = 'Update from FarmNet now · the live numbers are read again every 20 s, everything every minute';
+  refresh.append(icon('refresh')); refresh.setAttribute('aria-label', 'Update from FarmNet'); refresh.title = 'Update from FarmNet now · the live numbers (window openings, sensors, wind, valves) are read again every 5 s, everything every minute';
   refresh.onclick = () => readFn(true);
   const stale = el('span', 'fv-stale'); stale.hidden = true; stale.setAttribute('role', 'status');
   readWrap.append(readAt);
@@ -356,7 +356,7 @@ export async function renderFarmView(view, farm) {
   safe('cameras', () => drawCamStrip(slots.cams, fv));
   requestAnimationFrame(() => { fitHeight(); applyZoom(false); });
 
-  // ── FarmNet: the whole read once a minute, the live numbers alone every 20 s between; and the minute tick. All stop when
+  // ── FarmNet: the whole read once a minute, the live numbers alone every 5 s between (20 s until 21 Dec 2026); and the minute tick. All stop when
   // the page is left. Cache mode (owner, 12 Dec 2026): the board is drawn at once from the answers kept on this computer
   // (the FarmNet pages' own copies), then from FarmNet; `state.at` is the age of the numbers on screen, and past 30 s a small
   // alert beside the time says how old they are (a kept copy, FarmNet not answering, a window that was hidden).
@@ -428,9 +428,11 @@ export async function renderFarmView(view, farm) {
     showAge();
     if (document.hidden || !hasFn) return;
     k++;
-    // at 20 s and 40 s; the minute's whole read is the timer below. Not while FarmNet's cloud is not answering (0313):
-    // then the minute's turn is a live read, and the whole read every third minute
-    if (k % 4 === 0 && k % 12 !== 0 && farmnetSlow() === 1) liveFn();
+    // every 5 s (owner, 21 Dec 2026: "add the windows position on the 5 s request as well" — the vents' openings, sensors, wind
+    // and valves are the plan's live numbers, one source_real asked `live`); was at 20 s and 40 s. The minute's whole read is the
+    // timer below (a live read under way waits for none: liveFn steps aside while it reads). Not while FarmNet's cloud is not
+    // answering (0313): then the minute's turn is a live read, and the whole read every third minute
+    if (k % 12 !== 0 && farmnetSlow() === 1) liveFn();
   }, 5000);
   // back on a window that was hidden: read at once instead of waiting for the next turn
   document.addEventListener('visibilitychange', () => { if (!document.hidden && hasFn && view.isConnected && fnState && Date.now() - fnState.at.getTime() > AGE_MAX) readFn(); }, sig);

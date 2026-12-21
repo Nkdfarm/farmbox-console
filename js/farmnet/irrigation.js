@@ -281,7 +281,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
               if (!slot.firstChild) slot.append(el('div', 'hint', `Reading ${dayName(day)}…`));
               slot.classList.add('is-reading');
             }
-            // the page drawn again while this day is being read (every 30 s; FarmNet may need longer) waits for that read
+            // the page drawn again while this day is being read (every 5 s since 21 Dec 2026; FarmNet may need longer) waits for that read
             // instead of starting it over (19 Dec 2026)
             if (!st.reading.has(day)) {
               await new Promise(ok => setTimeout(ok, 300));      // ‹ pressed several times: only the last day is asked
@@ -406,6 +406,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
     body.append(rangesSection(ctx));    // once for the page (0288)
     // the last commands, folded (owner, 17 Dec 2026: they were on FarmNet's Overview, which went)
     const lc = el('details', 'card card-pad fc-card fn-last-cmds');
+    // kept open across the re-read every 5 s (21 Dec 2026), as the other folds of the page
+    lc.open = pref.get('fbc_fn_irr_cmds') === '1';
+    lc.ontoggle = () => pref.set('fbc_fn_irr_cmds', lc.open ? '1' : '0');
     const ls = el('summary', 'fc-head');
     ls.append(el('h3', null, 'Last commands'), el('span', 'hint', log.e ? 'not read' : `${(log.v || []).length} most recent`), el('div', 'spacer'), link('#/farmnet/commands', 'All…'));
     const inner = logCard(ctx, log, '');

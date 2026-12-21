@@ -1319,19 +1319,19 @@ button.vw-tag { cursor: pointer; font: inherit; font-size: var(--text-2xs); font
 .tl-palette { display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3);
   padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
 .tl-palette > input { width: 190px; flex: none; }
-.tl-crops { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.tl-crops { display: flex; flex-wrap: wrap; gap: 6px; max-height: 66px; overflow-y: auto; padding-bottom: 2px; }   /* two lines, the rest under them (22 Dec 2026: was one line 6000 px long) */
 .tl-crop { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 3px 10px 3px 3px; border-radius: var(--radius-full);
   background: var(--chip); font-size: var(--text-xs); cursor: grab; user-select: none; white-space: nowrap; }
 .tl-crop:active { cursor: grabbing; }
 .avatar.xs { width: 20px; height: 20px; font-size: 9px; flex: none; }
 .tl-board { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
-.tl-inner { position: relative; min-width: 100%; }
+.tl-inner { position: relative; min-width: 100%; overflow-x: clip; }
 .tl-scale, .tl-zone, .tl-row { display: flex; }
-.tl-label { position: sticky; left: 0; z-index: 3; flex: none; width: 176px; padding: 0 10px; display: flex; align-items: center; gap: 4px;
+.tl-label { position: sticky; left: 0; z-index: 3; flex: none; width: var(--tl-label, 176px); padding: 0 10px; display: flex; align-items: center; gap: 4px;
   background: var(--surface); border-right: 1px solid var(--border); font-size: var(--text-xs); white-space: nowrap; overflow: hidden; }
 .tl-scale { height: 34px; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 4; background: var(--surface); }
 .tl-scale-label { color: var(--text-muted); }
-.tl-track { position: relative; flex: 1; min-height: 32px; }
+.tl-track { position: relative; flex: 1; min-width: 0; min-height: 32px; overflow-x: clip; }   /* a batch that goes on after the period ends at its edge */
 .tl-scale-track { overflow: hidden; }
 .tl-month { position: absolute; top: 2px; font-size: var(--text-2xs); font-weight: 700; color: var(--text); padding-left: 3px; border-left: 1px solid var(--border-strong); white-space: nowrap; }
 .tl-tick { position: absolute; bottom: 2px; font-size: 9px; color: var(--text-faint); padding-left: 2px; border-left: 1px solid var(--divider); }
@@ -1341,7 +1341,7 @@ button.vw-tag { cursor: pointer; font: inherit; font-size: var(--text-2xs); font
 .tl-zone { height: 34px; background: var(--surface-offset, var(--chip)); border-top: 1px solid var(--border); }
 .tl-zone .tl-label { background: var(--surface-offset, var(--chip)); font-size: var(--text-sm); }
 /* the zone's controls stay beside its name while the board scrolls sideways */
-.tl-zone-track { flex: none; display: flex; align-items: center; gap: var(--space-2); position: sticky; left: 176px; padding-left: var(--space-2); z-index: 2; }
+.tl-zone-track { flex: none; display: flex; align-items: center; gap: var(--space-2); position: sticky; left: var(--tl-label, 176px); padding-left: var(--space-2); z-index: 2; }
 .tl-row { border-top: 1px solid var(--divider); }
 .tl-row:hover .tl-track { background: color-mix(in srgb, var(--accent) 4%, transparent); }
 .tl-row.no-fit .tl-track { background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(229,72,77,.08) 6px 12px); }
@@ -1358,7 +1358,7 @@ button.vw-tag { cursor: pointer; font: inherit; font-size: var(--text-2xs); font
   background: repeating-linear-gradient(135deg, hsl(var(--h) 55% 50% / .55) 0 3px, transparent 3px 6px); }
 .tl-nursery.ext { background: none; border-bottom: 2px dotted hsl(var(--h) 55% 55%); }
 /* the name stays in view when the bar began before the window (sticky against the board's scroll) */
-.tl-bar-label { position: sticky; left: 180px; z-index: 1; display: inline-flex; max-width: 100%; align-items: center; gap: 4px; height: 100%; padding: 0 6px 0 2px;
+.tl-bar-label { position: sticky; left: calc(var(--tl-label, 176px) + 4px); z-index: 1; display: inline-flex; max-width: 100%; align-items: center; gap: 4px; height: 100%; padding: 0 6px 0 2px;
   font-size: var(--text-2xs); font-weight: 600; white-space: nowrap; overflow: hidden; color: var(--text); pointer-events: none; }
 .tl-bar.is-proposed { background: hsl(var(--h) 55% 45% / .14); border-style: dashed; }
 .tl-bar.is-proposed .tl-part.harvest { opacity: .45; }
@@ -1431,8 +1431,6 @@ body.tl-dragging { cursor: grabbing; user-select: none; }
 .tl-split select { padding: 3px 6px; font-size: var(--text-xs); }
 
 /* ── the timeline window (0.7.118): top scroll bar, pinned head, kg per zone ── */
-.tl-hscroll { overflow-x: auto; overflow-y: hidden; height: 14px; margin-bottom: 4px; border-radius: var(--radius-sm); background: var(--chip); }
-.tl-hscroll > div { height: 1px; }
 .tl-board { max-height: calc(calc(var(--vh, 1dvh) * 100) - var(--head-h, 90px) - 160px); min-height: 360px; overflow: auto; overscroll-behavior: contain; }
 .tl-sticky { position: sticky; top: 0; z-index: 6; background: var(--surface); box-shadow: 0 2px 0 var(--border); }
 .tl-sticky .tl-scale { position: static; }
@@ -1573,9 +1571,8 @@ body.tl-dragging { cursor: grabbing; user-select: none; }
 .bk-unit-mark { color: #fff; font-size: 10px; font-weight: 800; border-radius: 5px; padding: 1px 5px; }
 .bk-tiles { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .bk-card { padding-bottom: var(--space-3); }
-.bk-scroll { overflow-x: auto; padding-bottom: 6px; }
-.bk-chart { display: flex; align-items: stretch; gap: 6px; min-height: 320px; }
-.bk-col { flex: 0 0 58px; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px 2px;
+.bk-chart { display: grid; grid-template-columns: repeat(auto-fill, minmax(58px, 1fr)); gap: 10px 6px; }
+.bk-col { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px 2px;
   border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--text); cursor: pointer; font: inherit; }
 .bk-col:hover, .bk-col:focus-visible { border-color: var(--border); background: var(--hover); outline: none; }
 .bk-col.today { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
@@ -1583,14 +1580,14 @@ body.tl-dragging { cursor: grabbing; user-select: none; }
 .bk-top { display: flex; flex-direction: column; align-items: center; line-height: 1.15; min-height: 34px; }
 .bk-top b { font-size: var(--text-xs); white-space: nowrap; }
 .bk-avg { font-size: var(--text-2xs); color: var(--accent); font-weight: 700; white-space: nowrap; }
-.bk-stack { position: relative; flex: 1; min-height: 220px; display: flex; flex-direction: column-reverse; align-items: stretch;
+.bk-stack { position: relative; flex: 1; min-height: 180px; display: flex; flex-direction: column-reverse; align-items: stretch;
   border-bottom: 1px solid var(--border); }
-.bk-seg { display: block; width: 70%; margin: 0 auto; min-height: 1px; }
+.bk-seg { display: block; width: 70%; height: var(--part); margin: 0 auto; min-height: 1px; }
 .bk-seg:first-child { border-radius: 0; }
 .bk-seg:last-of-type { border-radius: 4px 4px 0 0; }
 .bk-seg.prop { opacity: .45; background-image: repeating-linear-gradient(135deg, transparent 0 4px, rgba(255,255,255,.35) 4px 6px); }
 .bk-col.realized .bk-seg { outline: 1px solid rgba(0,0,0,.15); }
-.bk-fc-line { position: absolute; left: 6%; right: 6%; border-top: 2px dashed var(--text-muted); z-index: 1; pointer-events: none; }
+.bk-fc-line { position: absolute; bottom: var(--at); left: 6%; right: 6%; border-top: 2px dashed var(--text-muted); z-index: 1; pointer-events: none; }
 .bk-foot { display: flex; flex-direction: column; align-items: center; font-size: var(--text-2xs); line-height: 1.2; }
 .bk-foot span:first-child { font-weight: 700; }
 .bk-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: var(--space-3); }
@@ -3940,12 +3937,12 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underl
 :root[data-pointer="coarse"][data-size="wall"] { --tap: 44px; }   /* × the wall zoom: about 60 px and more on screen */
 
 /* tablet: less padding round the page, the bars kept on one line that scrolls sideways */
-:root[data-size="tablet"] .page { padding: var(--space-4) var(--space-4) var(--space-6); }
-:root[data-size="tablet"] .page-head { margin-bottom: var(--space-3); }
-:root[data-size="tablet"] .sec-tabs { padding-left: var(--space-4); padding-right: var(--space-4);
+:root:is([data-size="tablet"], [data-size="phone"]) .page { padding: var(--space-4) var(--space-4) var(--space-6); }
+:root:is([data-size="tablet"], [data-size="phone"]) .page-head { margin-bottom: var(--space-3); }
+:root:is([data-size="tablet"], [data-size="phone"]) .sec-tabs { padding-left: var(--space-4); padding-right: var(--space-4);
   flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-:root[data-size="tablet"] .sec-tabs::-webkit-scrollbar { display: none; }
-:root[data-size="tablet"] .sec-tabs > * { flex: 0 0 auto; }
+:root:is([data-size="tablet"], [data-size="phone"]) .sec-tabs::-webkit-scrollbar { display: none; }
+:root:is([data-size="tablet"], [data-size="phone"]) .sec-tabs > * { flex: 0 0 auto; }
 
 /* touch: targets of 44 px at least, nothing that needs hover; tables and wide boards scroll with a finger */
 :root[data-pointer="coarse"] .btn { min-height: var(--tap); }
@@ -3971,7 +3968,7 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underl
 
 /* tablet: three pages, one at a time (farmview/index.js) — Climate, Plan, Cams — and the dots that pick them */
 .fv-page[hidden] { display: none; }
-:root[data-size="tablet"] .page:has(> .fv-view.is-tablet) { padding-top: var(--space-2); padding-bottom: var(--space-2); }
+:root:is([data-size="tablet"], [data-size="phone"]) .page:has(> .fv-view.is-tablet) { padding-top: var(--space-2); padding-bottom: var(--space-2); }
 .fv-page-climate, .fv-page-cams { display: flex; flex-direction: column; gap: 12px; padding-bottom: var(--space-3); touch-action: pan-y; }
 .fv-page-climate .fv-decide { margin: 0; }
 .fv-page .fv-cols { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 10px; }
@@ -3990,7 +3987,7 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underl
 .fv-dot i { width: 9px; height: 9px; border-radius: 50%; background: var(--text-faint); }
 .fv-dot[aria-current="true"] { color: var(--text); border-color: var(--accent); }
 .fv-dot[aria-current="true"] i { background: var(--accent); }
-:root[data-size="tablet"] .fv-dot { min-height: 44px; }
+:root:is([data-size="tablet"], [data-size="phone"]) .fv-dot { min-height: 44px; }
 
 /* kiosk (the entrance screen): the page alone over the whole screen, the rail and the bars under it */
 .fv-view.is-kiosk { position: fixed; inset: 0; z-index: 36; background: var(--bg); padding: 6px; overflow: hidden; }
@@ -4316,3 +4313,177 @@ input.set-cap { width: 5.5em; }
 .rw-editgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-4); align-items: start; }
 .rw-steprow { display: flex; flex-direction: column; gap: 4px; }
 .rw-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* ── narrow screens and the ultrawide (22 Dec 2026, owner: nothing scrolls sideways at 1920, on a tablet or on a phone) ──
+   The sizes are screen.js's: phone (under 600 px), tablet, desktop, ultra (a 3440 px monitor), wall. scripts/check-screens.mjs
+   opens every page at each of them on every push. Farm view's plan is the one thing that moves sideways, under the fingers. */
+.rail-more, .sec-pick { display: none; }
+
+/* tables: narrower cells before anything else; the 780 px every table asked for is only the desktop's */
+:root:is([data-size="tablet"], [data-size="phone"]) :is(.table-wrap table, table.people) { min-width: 0; }
+:root:is([data-size="tablet"], [data-size="phone"]) :is(.table-wrap, table.people, table.table) :is(th, td) { padding-inline: 8px; }
+:root:is([data-size="tablet"], [data-size="phone"]) :is(.table-wrap, table.people, table.table) th { white-space: normal; letter-spacing: 0.04em; }
+
+/* tablet: the tabs take a second line when the unit buttons leave them no room */
+:root[data-size="tablet"] .sec-tabs { flex-wrap: wrap; overflow: visible; padding: 0; }
+:root[data-size="tablet"] .toolbar { padding: 0 var(--space-4); }
+
+/* phone: the assistant and the page's buttons scroll away, the line with the page and the unit stays */
+:root[data-size="phone"] .head { display: contents; }
+:root[data-size="phone"] .toolbar { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 6px 12px; gap: 8px; align-items: center; flex-wrap: wrap; }
+:root[data-size="phone"] .sec-tabs { flex: 1 1 130px; padding: 0; overflow: visible; }
+:root[data-size="phone"] .sec-tabs a { display: none; }
+:root[data-size="phone"] .sec-pick { display: block; width: 100%; min-width: 0; height: 40px; padding: 0 30px 0 12px; border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md); background: var(--surface); color: var(--text); font-weight: 600; font-size: var(--text-base); text-overflow: ellipsis; appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center; }
+:root[data-size="phone"] .unit-pick { gap: 4px; }
+:root[data-size="phone"] .unit-pick .unit-btn { min-height: 40px; padding: 4px 9px; gap: 5px; }
+:root[data-size="phone"] .tls-strip { display: none; }   /* Dashboard › History has the same changes, with room to read them */
+:root[data-size="phone"] .actions { padding: 6px 12px; }
+:root[data-size="phone"] .page { padding: var(--space-4) 12px var(--space-6); }
+:root[data-size="phone"] .card-pad { padding: 14px; }
+:root[data-size="phone"] .ai-band.closed { grid-template-columns: minmax(0, 1fr); }
+:root[data-size="phone"] .ai-band.closed .ai-out { display: none; }
+
+/* phone: four sections and More; More opens the bar over the page, every section with its name */
+:root[data-size="phone"][data-orient="portrait"] .rail { overflow: hidden; padding: 0; }
+:root[data-size="phone"][data-orient="portrait"] .rail:not(.is-open) a:nth-of-type(n+5), :root[data-size="phone"][data-orient="portrait"] .rail:not(.is-open) .rail-foot { display: none; }
+:root[data-size="phone"][data-orient="portrait"] .rail a, :root[data-size="phone"][data-orient="portrait"] .rail-more { position: relative; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px; flex: 1 1 0; min-width: 0; font: 500 var(--text-2xs)/1.1 var(--font-body); color: var(--text-muted); }
+:root[data-size="phone"][data-orient="portrait"] .rail-more { background: none; border: 0; border-top: 3px solid transparent; border-bottom: 3px solid transparent; padding: 0; cursor: pointer; }
+:root[data-size="phone"][data-orient="portrait"] .rail-more svg { width: 22px; height: 22px; }
+:root[data-size="phone"][data-orient="portrait"] .rail a[aria-current="page"] { color: var(--text); }
+/* the open page, or a number to look at, is behind More: More says so */
+:root[data-size="phone"][data-orient="portrait"] .rail:not(.is-open):has(a:nth-of-type(n+5)[aria-current="page"]) .rail-more { color: var(--accent); border-top-color: var(--accent); }
+:root[data-size="phone"][data-orient="portrait"] .rail:not(.is-open):has(a:nth-of-type(n+5) .rail-num) .rail-more::after { content: ''; position: absolute; top: 5px; left: calc(50% + 8px);
+  width: 9px; height: 9px; border-radius: 50%; background: var(--error); }
+:root[data-size="phone"][data-orient="portrait"] .rail.is-open { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); height: auto; padding: 8px 8px 0; box-shadow: 0 -12px 40px rgba(0, 0, 0, .45);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+:root[data-size="phone"][data-orient="portrait"] .rail.is-open :is(a, .rail-more) { height: 64px; font-size: var(--text-xs); }
+:root[data-size="phone"][data-orient="portrait"] .rail.is-open .rail-more { grid-row: 5; grid-column: 3; border-top: 1px solid var(--divider); }
+:root[data-size="phone"][data-orient="portrait"] .rail.is-open .rail-foot { grid-row: 5; grid-column: 1 / 3; margin: 0; padding: 0 8px; border-left: 0; border-top: 1px solid var(--divider); height: 64px;
+  justify-content: space-around; }
+
+/* a table's rows as cards (narrow.js gives each cell its column's name): every table on a phone; on a tablet the one that
+   would not fit, two cards on a line */
+:root:is([data-size="phone"], [data-size="tablet"]) table.as-cards, :root:is([data-size="phone"], [data-size="tablet"]) table.as-cards > :is(tbody, tfoot) { display: block; width: 100%; }
+:root:is([data-size="phone"], [data-size="tablet"]) table.as-cards :is(.cards-head, thead) { display: none; }
+:root:is([data-size="phone"], [data-size="tablet"]) table.as-cards tr:not(.cards-head) { display: block; min-width: 0; padding: 10px 4px; border-bottom: 1px solid var(--border); }
+:root:is([data-size="phone"], [data-size="tablet"]) table.as-cards td { display: block; position: relative; min-height: 30px; padding: 4px 8px 4px calc(34% + 8px); border: 0;
+  width: auto; max-width: none; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+:root:is([data-size="phone"], [data-size="tablet"]) table.as-cards td::before { content: attr(data-th); position: absolute; left: 8px; top: 5px; width: calc(34% - 8px); font-size: var(--text-xs); line-height: 1.2;
+  font-weight: 400; color: var(--text-faint); overflow-wrap: normal; }
+:root:is([data-size="phone"], [data-size="tablet"]) table.as-cards td:is([data-th=""], :first-child, [colspan]) { padding-left: 8px; }
+:root:is([data-size="phone"], [data-size="tablet"]) table.as-cards td:is([data-th=""], :first-child, [colspan])::before { content: none; }
+:root:is([data-size="phone"], [data-size="tablet"]) table.as-cards td:first-child { font-size: var(--text-base); font-weight: 600; }
+:root:is([data-size="phone"], [data-size="tablet"]) table.as-cards td:empty { display: none; }
+:root[data-size="tablet"] table.as-cards > tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-4); }
+:root[data-size="tablet"] table.as-cards > tbody > tr:has(> td[colspan]) { grid-column: 1 / -1; }
+
+/* phone: a window is the whole screen, its buttons under the thumb */
+:root[data-size="phone"] .drawer { width: 100vw; max-width: 100vw; border-left: 0; }
+:root[data-size="phone"] .drawer > header { padding: 12px 14px; }
+:root[data-size="phone"] .drawer .body { padding: 14px; }
+:root[data-size="phone"] .drawer > footer { padding: 10px 14px; flex-wrap: wrap; }
+:root[data-size="phone"] :is(.grid2, .grid3) { grid-template-columns: minmax(0, 1fr); }
+/* iPhone zooms into a field whose letters are under 16 px */
+:root[data-size="phone"] :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) { font-size: 16px; }
+
+/* phone: the crop planner is read and tapped, not dragged: the crops come from a tap on an empty day */
+:root[data-size="phone"] .tl-palette { display: none; }
+:root[data-size="phone"] .planner-top { flex-wrap: wrap; }
+/* the zone's buttons under its name, not beside it */
+:root[data-size="phone"] .tl-zone { height: auto; flex-wrap: wrap; }
+:root[data-size="phone"] .tl-zone .tl-label { width: 100%; min-height: 32px; border-right: 0; }
+:root[data-size="phone"] .tl-zone-track { flex: 1 1 100%; flex-wrap: wrap; left: 0; padding: 0 8px 6px; }
+
+/* Tasks: the week as seven columns where they fit; upright, the days one under the other, the empty parts of a day left out */
+:root:is([data-size="tablet"], [data-size="phone"]) :is(.tk-cal, .tk-month) { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+:root:is([data-size="tablet"], [data-size="phone"])[data-orient="portrait"] .tk-cal.tk-bands { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+:root:is([data-size="tablet"], [data-size="phone"])[data-orient="portrait"] .tk-cal.tk-bands > * { order: calc(var(--d) * 4 + var(--r, 0)); }
+:root:is([data-size="tablet"], [data-size="phone"])[data-orient="portrait"] .tk-cal.tk-bands .tk-band.is-empty { display: none; }
+:root[data-size="tablet"][data-orient="portrait"] .tk-cal.tk-bands .tk-band { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:root[data-size="tablet"][data-orient="portrait"] .tk-cal.tk-bands .tk-band-label { grid-column: 1 / -1; }
+:root[data-size="tablet"][data-orient="portrait"] .tk-people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+:root[data-size="tablet"][data-orient="portrait"] .tk-people > :is(.tk-people-head, .tk-people-sub) { grid-column: 1 / -1; }
+:root:is([data-size="tablet"], [data-size="phone"])[data-orient="portrait"] .tk-people { order: 2; }   /* the work first, the people's hours under it */
+:root[data-size="phone"] .tk-bar { position: relative; }
+:root[data-size="phone"] .tk-filters-menu { position: static; }
+:root[data-size="phone"] .tk-filters-panel { right: 0; min-width: 0; }
+/* a phone's month: a number a day, the whole square opens it */
+:root[data-size="phone"] .tk-mc { position: relative; min-height: 54px; align-items: center; }
+:root[data-size="phone"] .tk-mc > :not(.tk-mn) { display: none; }
+:root[data-size="phone"] .tk-mc .tk-mn::after { content: ''; position: absolute; inset: 0; }
+:root[data-size="phone"] .tk-mc::after { content: attr(data-n); font-size: var(--text-md); font-weight: 600; color: var(--text); }
+:root[data-size="phone"] .tk-mh { padding: 6px 2px; text-align: center; letter-spacing: 0; }
+
+/* Sell: on a phone each harvest day is a line, its crops along it */
+:root[data-size="phone"] .bk-chart { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+:root[data-size="phone"] .bk-col { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; }
+:root[data-size="phone"] .bk-foot { order: -1; flex: 0 0 58px; align-items: flex-start; }
+:root[data-size="phone"] .bk-top { flex: 0 0 54px; min-height: 0; align-items: flex-end; }
+:root[data-size="phone"] .bk-stack { flex: 1 1 0; min-width: 0; min-height: 0; height: 18px; flex-direction: row; border-bottom: 0; }
+:root[data-size="phone"] .bk-seg { width: var(--part); height: 100%; margin: 0; min-width: 1px; border-radius: 0; }
+:root[data-size="phone"] .bk-fc-line { left: var(--at); right: auto; top: -3px; bottom: -3px; border-top: 0; border-left: 2px dashed var(--text-muted); }
+
+/* the roadmap: on a phone the periods of a lane one under the other, each with its name */
+:root[data-size="phone"] .rm-board { grid-template-columns: minmax(0, 1fr) !important; min-width: 0 !important; }
+:root[data-size="phone"] .rm-qh { display: none; }
+:root[data-size="phone"] .rm-cell { min-height: 0; border-left: 0 !important; }
+:root[data-size="phone"] .rm-cell::before { content: attr(data-period); font-size: var(--text-2xs); font-weight: 600; letter-spacing: .06em; color: var(--text-faint); }
+
+/* the irrigation day: on a phone the program over its line, not beside it */
+:root[data-size="phone"] .ir-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+:root[data-size="phone"] .ir-row.is-open { height: auto; margin-bottom: 6px; }
+:root[data-size="phone"] .ir-row.is-open .ir-track { min-height: 34px; }
+:root[data-size="phone"] .ir-axis .ir-label { display: none; }
+
+/* what is a line of its own width: it wraps */
+:root:is([data-size="tablet"], [data-size="phone"]) .cx-code { white-space: pre-wrap; overflow-wrap: anywhere; }
+:root:is([data-size="tablet"], [data-size="phone"]) .fvcp-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); overflow: visible; }
+:root:is([data-size="tablet"], [data-size="phone"]) .fvcp-thumb { width: auto; min-width: 0; }
+:root[data-size="phone"] .pill { white-space: normal; max-width: 100%; }
+:root[data-size="phone"] .seg { flex-wrap: wrap; max-width: 100%; border-radius: 21px; }
+:root[data-size="phone"] :is(.page, .actions, .drawer) .row { flex-wrap: wrap; }
+:root[data-size="phone"] .act-group { width: 100%; }
+:root[data-size="phone"] .act-group + .act-group { padding-left: 0; border-left: 0; }
+:root[data-size="phone"] .fv-read-at { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root:is([data-size="tablet"], [data-size="phone"]) .fvcp-thumb-state { white-space: normal; border-radius: var(--radius-sm); }
+:root[data-size="phone"] .fvcp-bar { flex-wrap: wrap; }
+:root[data-size="phone"] .planner-left { flex: 1 1 100%; }
+:root[data-size="phone"] .planner-left .spacer { display: none; }
+:root[data-size="phone"] .va-list { grid-template-columns: minmax(0, 1fr); }
+:root[data-size="phone"] .cropdb-row > summary { flex-wrap: wrap; gap: 6px var(--space-3); }
+:root[data-size="phone"] .cropdb-row > summary > span:first-child { flex: 1 1 100%; }
+:root[data-size="phone"] .cropdb-right { padding-left: 46px; }
+:root[data-size="phone"] .cropdb-right .pill { display: inline-flex; }
+:root[data-size="phone"] .pd-ghp-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); overflow: visible; }
+:root[data-size="phone"] .pd-ghp-strip .pd-ghp-cell { width: auto; }
+:root[data-size="phone"] .pd-ghp-why { min-width: 0; }
+/* an order's line: the crop with its picture, then the rest under it, the whole width */
+:root[data-size="phone"] .ord-line { grid-template-columns: auto minmax(0, 1fr); }
+:root[data-size="phone"] .ord-line > :is(.ord-cover, .row) { grid-column: 1 / -1; }
+:root[data-size="phone"] .ord-line > .pill { grid-column: 1 / -1; justify-self: start; }
+:root[data-size="phone"] .cropdb-right { flex-wrap: wrap; }
+/* the page is the same for every unit: nothing to choose, the page's name takes the room */
+:root[data-size="phone"] .unit-pick.shared { display: none; }
+:root[data-size="phone"] table.as-lines, :root[data-size="phone"] table.as-lines > tbody { display: block; }
+:root[data-size="phone"] table.as-lines tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+:root[data-size="phone"] table.as-lines td { display: block; padding: 0; border: 0; min-width: 0; width: auto; }
+:root[data-size="phone"] .drawer .body > * { max-width: 100%; min-width: 0; }
+/* a field that has no style of its own (the Tasks filters, a person's place in the job) */
+.tk-filter, .team-table select { padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--field-bg); color: var(--text); font: inherit; font-size: var(--text-sm); }
+.tk-filter.on { border-color: var(--accent); color: var(--accent); }
+
+/* the ultrawide: its width is for a second column, not for longer lines. With both units on, one beside the other */
+:root[data-size="ultra"] .page-view:has(> .unit-block + .unit-block) { display: grid; grid-template-columns: repeat(auto-fit, minmax(1200px, 1fr)); gap: 0 var(--space-6); align-items: start; }
+:root[data-size="ultra"] .page-view:has(> .unit-block + .unit-block) > :not(.unit-block) { grid-column: 1 / -1; }
+:root[data-size="ultra"] .page-view > .unit-block { margin-top: 0; min-width: 0; }
+:root[data-size="ultra"] .cropdb { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+:root[data-size="ultra"] .cropdb > :is(.cropdb-fam, .cropdb-row[open]) { grid-column: 1 / -1; }
+:root[data-size="phone"] .drawer .acts { flex-wrap: wrap; justify-content: flex-start; }
+/* the assistant open on a phone: most of the screen, the answers over the question; closed again with its handle */
+:root[data-size="phone"] .ai-band:not(.closed):not(.dragging) { height: calc(var(--vh, 1vh) * 72) !important; }
+:root[data-size="phone"] .ai-band:not(.closed) .ai-in > .hint, :root[data-size="phone"] .ai-band:not(.closed) .ai-shapes .hint { display: none; }
+:root[data-size="phone"] .ai-grip { height: 18px; }

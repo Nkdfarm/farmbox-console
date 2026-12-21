@@ -15,6 +15,7 @@ import { loadCatalog } from './catalog.js';
 import { loadFamilies } from './families.js';
 import { openSettings, applyTheme, startPage, renderFarmSettings } from './settings.js';
 import { moved } from './moved.js';             // the old addresses (MOVED_TAB, MOVED_SEC)
+import { installMore, installCards, tabList } from './narrow.js';
 import { kioskOn } from './screen.js';             // the three sizes, touch, kiosk (13 Dec 2026)
 import { renderToday, readCounts } from './today.js';   // Dashboard › Today and the rail's numbers (D1, D2, 18 Dec 2026)
 import { installJump } from './jump.js';        // search and jump, Ctrl+K (D3, 18 Dec 2026)
@@ -86,6 +87,7 @@ const FARM_KEY = 'fbc_farm';
 // The rail's icons, the brand mark and the sign-out button are named in the
 // markup and drawn here, so the SVGs live in one place (ui.js).
 document.querySelectorAll('[data-icon]').forEach(n => n.prepend(icon(n.dataset.icon)));
+installMore(); installCards();
 // the page name as a tooltip, for when a narrow window folds the rail to icons
 document.querySelectorAll('.rail a').forEach(a => { a.title = a.textContent.trim(); });
 
@@ -825,6 +827,7 @@ function paintTabs(sec, active) {
     if (key === active[0]) a.setAttribute('aria-current', 'page');
     nav.append(a);
   });
+  nav.append(tabList(sec, tabs, active[0]));   // on a phone, instead of the row
 }
 
 // the side menu's dot on Pest & diseases (0099): the worst open case or trap on the farm

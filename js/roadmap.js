@@ -140,7 +140,7 @@ function paintBoard() {
     board.append(lh);
     cols.forEach(c => {
       const cell = el('div', 'rm-cell');
-      cell.dataset.lane = lane.id; cell.dataset.col = c;
+      cell.dataset.lane = lane.id; cell.dataset.col = c; cell.dataset.period = PERIODS[c];
       for (const b of cellList(lane.id, c)) cell.append(cardEl(b));
       const add = el('button', 'rm-add', '+');
       add.type = 'button';

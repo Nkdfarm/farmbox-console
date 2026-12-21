@@ -53,7 +53,7 @@ function paint() {
     (!filter.family || p.family === filter.family) &&
     (!filter.q || (p.title + ' ' + (p.category || '')).toLowerCase().includes(filter.q)));
 
-  const search = el('input');
+  const search = el('input', 'input');
   search.type = 'search';
   search.placeholder = 'Find a procedure';
   search.value = filter.q;

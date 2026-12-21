@@ -106,13 +106,14 @@ function filterBar() {
   const bar = el('div', 'op-filters');
   const pick = (key, label, options) => {
     const s = selectBox([['', label], ...options], filters[key]);
+    s.classList.add('input');
     s.setAttribute('aria-label', label);
     s.onchange = () => { filters[key] = s.value; load(); };
     return s;
   };
   const people = (data?.people || []).map(p => [p.id, p.name]);
   const fams = [...new Set([...Object.keys(FAMILY), ...rows.map(r => r.family).filter(Boolean)])].map(f => [f, FAMILY[f] || f]);
-  const day = el('input');
+  const day = el('input', 'input');
   day.type = 'date'; day.value = filters.day; day.setAttribute('aria-label', 'Day');
   day.onchange = () => { filters.day = day.value; load(); };
   // FarmNet: what was sent to the controller (FarmNet › Commands until 17 Dec 2026, A8)

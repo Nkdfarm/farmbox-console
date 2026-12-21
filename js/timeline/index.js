@@ -1,7 +1,7 @@
 // renderTimeline, load and reload, the crop-cycle helpers and paint
 import { farmDate, loading, el, toast, pref, money } from '../ui.js';
 import { openFast } from '../api.js';
-import { DAY, ds, span, dn, LABEL_W, SPANS, nice, SPAN_KEY, S } from './state.js';
+import { DAY, ds, span, dn, labelW, spans, nice, SPAN_KEY, S } from './state.js';
 import { steadyBar, steadyGroups, startSteady, steadyHead } from './steady.js';
 import { palette } from './drag.js';
 import { weeksOf, kgRow, plantsRow } from './weeks.js';
@@ -58,23 +58,52 @@ export function clashOn(pid, from, to, except) {
   return posBatches(pid).find(b => b.id !== except && dn(b.stay_from) <= to && dn(b.stay_to) >= from) || null;
 }
 
+const BAR = 20, PAGE_BAR = 20;
+let widthSeen = null;
+// the room there will be: emptied, the page is short and has no scroll bar of its own, drawn it has one
+function widthOfMount() {
+  S.mount.style.minHeight = 'calc(var(--vh, 1vh) * 200)';
+  const w = S.mount.clientWidth;
+  S.mount.style.minHeight = '';
+  return w || 1000;
+}
+// a window made wider or narrower, a tablet turned: the board is drawn for its new width, not in the middle of a drag
+function watchWidth(w) {
+  widthSeen?.disconnect();
+  const here = S.mount;
+  let t = 0;
+  const look = () => {
+    if (widthSeen !== mine) return;   // drawn again meanwhile: that board has its own
+    if (!here.isConnected || S.mount !== here) { mine.disconnect(); return; }
+    if (Math.abs(here.clientWidth - w) <= PAGE_BAR || !here.querySelector('.tl-board')) return;
+    // a bar held under the finger, or its right edge (its tip is on): after it
+    if (document.body.classList.contains('tl-dragging') || here.querySelector('.tl-tip')) { t = setTimeout(look, 500); return; }
+    paint();
+  };
+  const mine = widthSeen = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(look, 200); });
+  mine.observe(here);
+}
+
 // ── the page ─────────────────────────────────────────────────────────────────
 export function paint() {
   // the same window drawn again (a selection, a drop, a move): keep where the person was looking —
   // it used to jump back to today and to the top every time (review 3 Oct 2026)
   const win = S.data.from + '|' + S.data.to, oldBoard = S.mount.querySelector('.tl-board');
-  const keep = oldBoard && win === S.lastWin ? { x: oldBoard.scrollLeft, y: oldBoard.scrollTop } : null;
+  const keep = oldBoard && win === S.lastWin ? { y: oldBoard.scrollTop } : null;
   S.lastWin = win;
   S.mount.textContent = '';
   const may = S.data.may_plan, cur = S.data.currency || 'ZAR';
   const from = dn(S.data.from), to = dn(S.data.to), days = to - from + 1, today = dn(S.data.today);
-  const width = Math.max(S.mount.clientWidth || 1000, 700) - LABEL_W - 2;
-  const px = Math.max(span() > 200 ? 2.2 : 4, width / days);
+  // the whole period always fits the board's width (22 Dec 2026): what is shown is chosen by the period, never scrolled to
+  // sideways. BAR: the board's own scroll bar and border. Drawn again when the width changes (watchWidth).
+  const LABEL_W = labelW(), drawnFor = widthOfMount();
+  const px = Math.max(drawnFor - LABEL_W - BAR, 120) / days;
+  watchWidth(drawnFor);
 
   // no page head (0.7.119): the calendar options go in the planner's top bar, which stays in place when
   // the view changes (0.7.120); the explanation is behind its ⓘ
   const seg = el('div', 'seg');
-  SPANS.forEach(([v, label]) => {
+  spans().forEach(([v, label]) => {
     const b = el('button', 'seg-btn', label);
     b.setAttribute('aria-pressed', String(String(span()) === v));
     b.onclick = () => { pref.set(SPAN_KEY, v); S.offset = 0; load(); };
@@ -155,8 +184,7 @@ export function paint() {
   // the crop palette
   if (may) S.mount.append(palette());
 
-  // the board (0.7.118): a scroll bar on top for moving through time; below it a window
-  // that scrolls both ways, its head — dates, kg per week of the whole farm, plants per
+  // the board (0.7.118): a window that scrolls down, its head — dates, kg per week of the whole farm, plants per
   // week — pinned while the zones scroll under it, each zone opened by its own kg line
   const W = weeksOf(from, days);
   const board = el('div', 'tl-board');
@@ -164,6 +192,7 @@ export function paint() {
   const innerW = LABEL_W + days * px;
   inner.style.width = innerW + 'px';
   inner.style.setProperty('--px', px + 'px');
+  board.style.setProperty('--tl-label', LABEL_W + 'px');
   const pinned = el('div', 'tl-sticky');
   pinned.append(scale(from, days, px, today), kgRow('All zones', W, null, from, px, true), plantsRow('All zones · plants', W, null, from, px, true));
   inner.append(pinned);
@@ -181,19 +210,11 @@ export function paint() {
   if (grouped.size && otherZones.length) { const sep = el('div', 'tl-zone tl-others'); sep.append(el('div', 'tl-label', 'Other zones')); inner.append(sep); }
   otherZones.forEach(sys => zoneBlock(inner, sys, W, from, to, px, today, cur, null));
   board.append(inner);
-  // the scroll bar on top: the same sideways position as the board, both ways
-  const hs = el('div', 'tl-hscroll');
-  const hsi = el('div'); hsi.style.width = innerW + 'px'; hs.append(hsi);
-  let syncing = false;
-  hs.addEventListener('scroll', () => { if (syncing) { syncing = false; return; } syncing = true; board.scrollLeft = hs.scrollLeft; });
-  board.addEventListener('scroll', () => { if (syncing) { syncing = false; return; } syncing = true; hs.scrollLeft = board.scrollLeft; });
-  S.mount.append(hs, board);
-  // open on today, a week in
+  S.mount.append(board);
   const want = focusCode ? systems.find(s => String(s.code || '').toLowerCase() === focusCode) : null;
   focusCode = '';
   requestAnimationFrame(() => {
-    if (keep) { board.scrollLeft = hs.scrollLeft = keep.x; board.scrollTop = keep.y; }
-    else board.scrollLeft = hs.scrollLeft = Math.max(0, (today - from - 3) * px);
+    if (keep) board.scrollTop = keep.y;
     // the linked zone: its block to the top of the board, under the pinned dates, and a short outline
     const zh = want && inner.querySelector(`.tl-zone[data-sys="${want.id}"]`);
     if (zh) {

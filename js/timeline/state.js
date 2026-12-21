@@ -1,9 +1,13 @@
 // the timeline's shared state, constants and day arithmetic
 import { pref, fmtDate } from '../ui.js';
+import { isPhone } from '../screen.js';
 
-export const SPANS = [['35', '5 weeks'], ['91', '3 months'], ['182', '6 months'], ['365', 'Year']];
+const SPANS_ALL = [['35', '5 weeks'], ['91', '3 months'], ['182', '6 months'], ['365', 'Year']];
+// a phone also has two weeks, and opens on five
+export const spans = () => isPhone() ? [['14', '2 weeks'], ...SPANS_ALL] : SPANS_ALL;
 export const SPAN_KEY = 'fbc_tl_span';
-export const LABEL_W = 176;                       // the sticky column of zone and position names
+// the sticky column of zone and position names: narrower on a phone, where the days need the room
+export const labelW = () => isPhone() ? 96 : 176;
 export const DAY = 864e5;
 
 // dates as day numbers, in UTC so a date never slips a day with the time zone
@@ -28,4 +32,4 @@ export const S = {
   steadyEdit: null,
 };
 
-export const span = () => Number(pref.get(SPAN_KEY)) || 91;
+export const span = () => Number(pref.get(SPAN_KEY)) || (isPhone() ? 35 : 91);

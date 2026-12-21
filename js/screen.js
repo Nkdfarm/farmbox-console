@@ -1,9 +1,14 @@
 // The screen Naked Heart runs on (owner, 13 Dec 2026; plan docs/plan-responsive-kiosk-2026-12-13.md): one layout in
-// three sizes, picked from the viewport's width AND height — no separate mobile version.
+// five sizes, picked from the viewport's width AND height — no separate mobile version.
+//   phone    under 600 px wide, or lying down under 430 px high (owner, 22 Dec 2026: Galaxy S24 FE, 360–384 CSS px, and
+//            iPhone 17 Pro Max, 440): the tablet's rules and, on top, five icons at the bottom with More, the tabs as one
+//            list, tables as cards (narrow.js), windows over the whole screen
 //   tablet   landscape, under 1400 px wide or under 820 px high (Samsung Galaxy Tab A11 8.7": 1340 × 800 pixels by the
 //            owner, so 1340 × 800 CSS px at a pixel ratio of 1 or about 893 × 533 at 1.5, less the browser's bar — the
 //            real viewport comes from Settings › This screen once released; ASSUMED until then)
 //   desktop  as before
+//   ultra    2400 px wide and up and at least 2.1 times as wide as high (22 Dec 2026: a 3440 × 1440 monitor): no zoom — it was
+//            taken for the wall screen and everything drawn 1.79 times as big — and the width used for more columns
 //   wall     long side 1920 px and up (the entrance touch screen, 43–55", hung upright since 14 Dec 2026): the whole console is zoomed by the long side / 1920, so a
 //            4K screen shows the 1920 layout twice as big — readable at 3 m — and a 1920 screen is exactly the desktop
 // A device may hold its own choice (Settings › This screen › Layout size): a laptop that falls under 1400 px keeps the
@@ -17,7 +22,7 @@ import { pref, closeAllDrawers } from './ui.js';
 const SIZE_KEY = 'fbc_size', KIOSK_KEY = 'fbc_kiosk';
 export const WALL_W = 1920;
 export const IDLE_MS = 120000;
-const SIZES = ['tablet', 'desktop', 'wall'];
+const SIZES = ['phone', 'tablet', 'desktop', 'ultra', 'wall'];
 const root = document.documentElement;
 
 const coarseQ = matchMedia('(pointer: coarse)');
@@ -31,10 +36,11 @@ export function setSizeChoice(v) { pref.set(SIZE_KEY, SIZES.includes(v) ? v : nu
 // wall: the long side 1920 and up and the short one 1080 and up, either way round (the entrance screen hangs upright,
 // owner 14 Dec 2026); tablet: under 1400 wide or under 820 high (the Tab A11 is used upright too, 800 × 1340)
 const autoSize = (w = innerWidth, h = innerHeight) =>
-  Math.max(w, h) >= WALL_W && Math.min(w, h) >= 1080 ? 'wall' : (w < 1400 || h < 820) ? 'tablet' : 'desktop';
+  w < 600 || h < 430 ? 'phone' : w >= 2400 && w / h >= 2.1 && !kioskOn() ? 'ultra' : Math.max(w, h) >= WALL_W && Math.min(w, h) >= 1080 ? 'wall' : (w < 1400 || h < 820) ? 'tablet' : 'desktop';
 export const portrait = () => innerHeight > innerWidth;
 export const size = () => root.dataset.size || autoSize();
-export const isTablet = () => size() === 'tablet';
+export const isPhone = () => size() === 'phone';
+export const isTablet = () => size() === 'tablet' || isPhone();   // what the tablet draws its own way, the phone draws so too
 export const isWall = () => size() === 'wall';
 
 export const pointer = () => coarseQ.matches ? 'coarse' : anyCoarseQ.matches ? 'coarse (also a mouse)' : 'fine';

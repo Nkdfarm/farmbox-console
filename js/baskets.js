@@ -244,11 +244,11 @@ function paintChart() {
     // the forecast, as a dashed outline, on the days that were weighed
     if (c.kind === 'realized') {
       const f = Number(d.forecast_kg || 0) + (data.proposals ? Number(d.proposed_kg || 0) : 0);
-      if (f > 0) { const o = el('i', 'bk-fc-line'); o.style.bottom = (100 * f / max) + '%'; o.title = `Forecast ${kgText(f)}`; stack.append(o); }
+      if (f > 0) { const o = el('i', 'bk-fc-line'); o.style.setProperty('--at', (100 * f / max) + '%'); o.title = `Forecast ${kgText(f)}`; stack.append(o); }
     }
     c.parts.slice().sort((a, b) => (a.prop - b.prop) || (b.kg - a.kg)).forEach(p => {
       const seg = el('span', 'bk-seg' + (p.prop ? ' prop' : ''));
-      seg.style.height = (100 * p.kg / max) + '%';
+      seg.style.setProperty('--part', (100 * p.kg / max) + '%');   // the height, or on a phone the length
       seg.style.background = colourOf(p.id);
       stack.append(seg);
     });
@@ -261,14 +261,8 @@ function paintChart() {
     col.onclick = () => openBasket(d);
     chart.append(col);
   });
-  const scroller = el('div', 'bk-scroll');
-  scroller.append(chart);
-  chartBox.append(scroller);
-  // open on today
-  requestAnimationFrame(() => {
-    const t = chart.querySelector('.today') || [...chart.children].find((x, i) => contents[i].day.d >= data.today);
-    if (t) scroller.scrollLeft = Math.max(0, t.offsetLeft - 3 * t.offsetWidth);
-  });
+  // as many days on a line as the width takes, the next ones under them (22 Dec 2026: was one line, 4400 px long)
+  chartBox.append(chart);
 
   // the legend: the crops on screen with their pictures
   const legend = el('div', 'bk-legend');

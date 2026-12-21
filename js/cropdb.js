@@ -67,7 +67,7 @@ function paint() {
   const q = filter.q;
   const shown = all.filter(c => !q || c.name.toLowerCase().includes(q) || catLabel(c.category).toLowerCase().includes(q));
 
-  const search = el('input');
+  const search = el('input', 'input');
   search.type = 'search';
   search.placeholder = 'Search crops';
   search.value = filter.raw;

@@ -1,5 +1,6 @@
 // the week board's shared state, constants and small helpers
 import { pref, ymd, el, mondayOf as mondayOfDate, parseYmd, addDays, farmToday, fmtDate, fmtNum } from '../ui.js';
+import { isPhone } from '../screen.js';
 import { openIds, isOpenTask } from './data.js';
 
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -52,7 +53,7 @@ export const S = {
   day: null,  // the day on screen (day view), ISO
   month: null,  // the first of the month on screen (month view), ISO
   view: pref.get(VIEW_KEY) === 'list' ? 'list' : 'calendar',
-  span: ['day', 'week', 'month'].includes(pref.get(SPAN_KEY)) ? pref.get(SPAN_KEY) : 'week',
+  span: ['day', 'week', 'month'].includes(pref.get(SPAN_KEY)) ? pref.get(SPAN_KEY) : isPhone() ? 'day' : 'week',   // a phone opens on the day
   data: null,  // the payload of the week in focus (its plan and roster)
   body: null,  // the part under the toolbars, repainted on its own
   filters: { ...EMPTY_FILTERS },

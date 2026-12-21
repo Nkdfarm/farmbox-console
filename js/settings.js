@@ -671,8 +671,8 @@ function screenInfo() {
   addEventListener('resize', rs);
   list.append(row('What the console sees', 'Read this on a new screen: the tablet and wall sizes are set from these numbers.', facts));
 
-  list.append(row('Layout size', 'Automatic: tablet under 1400 × 820, wall from 1920 wide. Choose one to keep it on this device.',
-    segmented([['auto', 'Auto'], ['tablet', 'Tablet'], ['desktop', 'Desktop'], ['wall', 'Wall']],
+  list.append(row('Layout size', 'Automatic: phone under 600 wide, tablet under 1400 × 820, ultrawide from 2400 wide on a screen much wider than high, wall from 1920 × 1080. Choose one to keep it on this device.',
+    segmented([['auto', 'Auto'], ['phone', 'Phone'], ['tablet', 'Tablet'], ['desktop', 'Desktop'], ['ultra', 'Ultrawide'], ['wall', 'Wall']],
       sizeChoice(), v => { setSizeChoice(v); paint(); }, 'Layout size')));
 
   const kw = switchBox(kioskOn(), on => { setKiosk(on); toast(on ? 'Entrance screen: Overview full screen, back to it after 2 min untouched' : 'Entrance screen off', 'ok'); }, 'Entrance screen');

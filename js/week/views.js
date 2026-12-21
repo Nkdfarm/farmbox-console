@@ -27,7 +27,9 @@ function weekBoard(tasks) {
     const date = shift(S.week, i);
     const n = tasks.filter(t => t.date === date).length;
     const hol = holidayOn(date);
+    // --d and --r: where a narrow screen puts it, the days one under the other (styles.css)
     const head = el('div', 'tk-col-head tk-cell' + (date === tod ? ' today' : '') + (hol ? ' holiday' : ''));
+    head.style.setProperty('--d', i);
     head.append(el('span', null, shortDay(date)), el('span', 'tk-count', n ? String(n) : ''));
     if (hol) head.append(el('span', 'tk-hol', hol));
     // what the day came to: done and worked, once anything is done or timed (0.7.163)
@@ -35,11 +37,13 @@ function weekBoard(tasks) {
     if (dw.done || dw.worked >= 1) { const x = el('span', 'tk-worked', dw.text); head.append(x); }
     grid.append(head);
   }
-  BANDS.forEach(slot => {
+  BANDS.forEach((slot, r) => {
     for (let i = 0; i < 7; i++) {
       const date = shift(S.week, i);
       const cell = el('div', 'tk-band ' + slot + (date === tod ? ' today' : '') + (holidayOn(date) ? ' holiday' : ''));
       const list = tasks.filter(t => t.date === date && bandOf(t) === slot).sort(byTime);
+      cell.style.setProperty('--d', i); cell.style.setProperty('--r', r + 1);
+      if (!list.length) cell.classList.add('is-empty');
       if (i === 0 || list.length) cell.append(el('div', 'tk-band-label', SLOT_WORD[slot]));
       list.forEach(t => cell.append(chip(t)));
       dropTarget(cell, date, slot);
@@ -80,6 +84,7 @@ function monthView(tasks) {
     const cell = el('div', 'tk-mc' + (date.slice(0, 7) !== S.month.slice(0, 7) ? ' out' : '') + (date === tod ? ' today' : '') + (hol ? ' holiday' : ''));
     const n = el('button', 'tk-mn', String(parseYmd(date).getDate()));
     n.title = 'Open the day';
+    cell.dataset.n = tasks.filter(t => t.date === date).length || '';   // a phone's month: how many, not which
     const go = () => { S.day = date; S.week = mondayOf(date); S.span = 'day'; pref.set(SPAN_KEY, S.span); load(); };
     n.onclick = go;
     cell.append(n);

@@ -210,6 +210,19 @@ export function tankProbe(ids, real) {
   return { o2: n !== null && n >= 0 && n <= 25 ? n : null, temp: ids?.temp ? waterTemp([ids.temp], real) : null };
 }
 
+// The day tank's air pump (owner, 21 Dec 2026): FarmNet's device "Air pump", its "Switch Status" among the signal sources.
+// Farm view's air pump cell reads the same name. One alone, else none (whose it is would be a guess) → the source's id or null
+export const AIR_PUMP = /^air[\s_-]*pump$/i;
+export function airPumpId(sources) {
+  const all = (sources || []).filter(s => /^switch status$/i.test(s.label) && (s.path || []).some(p => AIR_PUMP.test(String(p ?? '').trim())));
+  return all.length === 1 ? all[0].id : null;
+}
+// what it reads now: true on, false off, null no reading (FarmNet's 65535, or below 0)
+export function airPumpNow(id, real) {
+  const n = id ? num((real || []).find(r => r?.id === id)?.value) : null;
+  return n === null || n < 0 || n > 100 ? null : n > 0;
+}
+
 const nameOf = r => String(r?.NM ?? '').trim();
 export const cycleRecord = r => ['Cycle', '循环'].includes(String(r?.MD ?? '').trim());
 const manualRecord = r => ['Manual', '手动'].includes(String(r?.MD ?? '').trim());

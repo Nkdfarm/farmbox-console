@@ -3760,7 +3760,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-dev { --dc: var(--text-faint); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0;
   border-radius: var(--radius-md); background: var(--surface-2); border: 2px solid var(--border); }
 .fvc-dev .fvc-ic { fill: var(--text-faint); width: 44px; height: 44px; }
-.fvc-dev.is-mist { --dc: #38bdf8; } .fvc-dev.is-fan { --dc: #fb923c; } .fvc-dev.is-lift { --dc: #f87171; }
+.fvc-dev.is-mist { --dc: #38bdf8; } .fvc-dev.is-fan { --dc: #fb923c; } .fvc-dev.is-lift { --dc: #f87171; } .fvc-dev.is-air { --dc: #a3e635; }
 .fvc-dev.is-on { border-color: var(--dc); background: color-mix(in srgb, var(--dc) 22%, var(--surface-2)); }
 .fvc-dev.is-on .fvc-ic { fill: var(--dc); }
 .fvc-dev.is-none { opacity: .45; }

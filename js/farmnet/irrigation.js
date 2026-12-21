@@ -40,7 +40,7 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, kindIcon, kindKey, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { WATER_NAME, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, sumpId, sumpLevel, tankProbe, tankProbeIds, tod, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
+import { WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, sumpId, sumpLevel, tankProbe, tankProbeIds, tod, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
 import { DAY_SPANS, NO_SENSOR, ask, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -75,9 +75,11 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const dayTanks = cl.flatMap(c => (c.status.v?.tankList || []).filter(t => t.type === T.DAY).map(t => `1/${c.id}/${T.DAY}/${t.id}/`));
       const level = routes && dayTanks.length === 1 ? src.find(x => x.id.startsWith(dayTanks[0]) && /level/i.test(x.label) && /^cm$/i.test(x.unit))?.id : null;
       const probe = dayTanks.length === 1 ? tankProbeIds(src, farm.code) : null;
+      // the day tank's air pump, on or off (owner, 21 Dec 2026)
+      const pump = dayTanks.length === 1 ? airPumpId(src) : null;
       const past = level ? ask(farm, 'source_history', { srcId: level, startTime: nowLocal(10).slice(0, 16), endTime: nowLocal().slice(0, 16) }, true) : null;
-      const [temp, way, deep, rise, air] = await Promise.all([soft(real(temps)), soft(real(routes ? [routes.A, routes.B] : [])), soft(real(sump ? [sump] : [])), soft(Promise.resolve(past)), soft(real(probe ? [probe.o2, probe.temp].filter(Boolean) : []))]);
-      return { temp: temp.v ? waterTemp(temps, temp.v) : null, chiller: routes ? chillerNow(routes, way.v || []) : null, routes, kept: keptAtOf(way.v) !== null, level: rise.v && keptAtOf(rise.v) === null ? rise.v.dataList : null, sump: sumpLevel(sump, deep.v), probe: probe ? tankProbe(probe, air.v) : null };
+      const [temp, way, deep, rise, air, blow] = await Promise.all([soft(real(temps)), soft(real(routes ? [routes.A, routes.B] : [])), soft(real(sump ? [sump] : [])), soft(Promise.resolve(past)), soft(real(probe ? [probe.o2, probe.temp].filter(Boolean) : [])), soft(real(pump ? [pump] : []))]);
+      return { temp: temp.v ? waterTemp(temps, temp.v) : null, chiller: routes ? chillerNow(routes, way.v || []) : null, routes, kept: keptAtOf(way.v) !== null, level: rise.v && keptAtOf(rise.v) === null ? rise.v.dataList : null, sump: sumpLevel(sump, deep.v), probe: probe ? tankProbe(probe, air.v) : null, airPump: pump ? { on: airPumpNow(pump, blow.v) } : null };
     })());
     const per = await Promise.all(cl.map(async c => {
       const [programs, manual, formulas, records] = await Promise.all([
@@ -126,7 +128,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       valveRecs.signals = { centre: c.id, v: valveSignals.v };
       return { programs, manual, formulas, records, params, mixProgs, mixPars, mixers, fillRecs, cleaners, suns, valveRecs };
     }));
-    const live = (await extra).v || { temp: null, chiller: null, routes: null, level: null, sump: null, probe: null };
+    const live = (await extra).v || { temp: null, chiller: null, routes: null, level: null, sump: null, probe: null, airPump: null };
     if (!ctx.live()) return;
 
     cl.forEach((c, i) => {
@@ -448,7 +450,7 @@ function waterPath(farm, s, colourOf, redraw, live, dress, settings, now) {
     // none into the RO and rain tank: the filtered water does not go there (owner, 19 Dec 2026); its room is left empty (20 Dec)
     .flatMap((t, i) => [!i ? null : isRo(t) ? el('span', 'ir-arr is-none') : arrow(), tankView(farm, t, redraw)]));
   const mixing = stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf, mixingNow(s).filter(x => x.mixer === f.id && x.on), live.temp, now.fresh)));
-  const day = stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t.type === T.DAY && live.probe ? { ...t, probe: live.probe } : t, redraw, dress)));
+  const day = stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t.type === T.DAY ? { ...t, probe: live.probe, airPump: live.airPump } : t, redraw, dress)));
   const plants = stage('To the plants', s.valve ? valveView(s.valve, colourOf, now.fresh) : null);
   const clean = stage('Cleaning', disi.map(d => cleanerView(d, settings)));
   const other = stage('Other tanks', tanks.filter(t => ![T.RAW, T.DAY, T.ACID, T.DISINFECTED, T.NOT_DISINFECTED].includes(t.type)).map(t => tankView(farm, t, redraw, dress)));
@@ -528,6 +530,7 @@ function tankView(farm, t0, redraw, dress) {
   // whatever else FarmNet says of the tank (EC, temperature…), in small
   (t.dataList || []).filter(d => d !== lv && d !== vol && d !== tap).forEach(d => txt.append(el('span', 'hint', `${d.N} ${show(d.V, d.U)}`)));
   if (t.probe) txt.append(probeLine(t.probe));
+  if (t.airPump) txt.append(airPumpLine(t.airPump.on));
   b.append(txt);
   const fullMark = done => {
     const d = drawer('Full mark', `${t.name} · on this computer only`);
@@ -563,6 +566,13 @@ function probeLine({ o2, temp }) {
   r.append(el('b', o2 !== null && o2 < 6 ? 'ir-off' : null, o2 === null ? 'O₂ —' : `O₂ ${fmtNum(o2, 1)} mg/L`));
   if (temp !== null) r.append(el('span', warm ? 'ir-off' : 'hint', `${fmtNum(temp, 1)} °C`));
   r.title = o2 === null ? 'The oxygen probe in this tank gives no reading' : 'From the oxygen probe in this tank, as old as the rest of the page. Amber: oxygen under 6 mg/L, or water over 25 °C';
+  return r;
+}
+
+// the day tank's air pump: ON / OFF from its switch, a dash with no reading
+function airPumpLine(on) {
+  const r = el('span', 'pill ' + (on ? 'ok' : ''), `Air pump ${on === null ? '—' : on ? 'ON' : 'OFF'}`);
+  r.title = on === null ? 'The air pump\'s switch gives no reading' : 'The air pump of this tank, from its switch on FarmNet, as old as the rest of the page';
   return r;
 }
 

@@ -6,7 +6,7 @@
 import { el, pref, fmtNum } from '../ui.js';
 import { weatherTile } from '../weather.js';
 import { BAY_W } from '../site/fb1.js';
-import { recipeWord, routeOf } from '../farmnet/irrigation-records.js';
+import { AIR_PUMP, recipeWord, routeOf } from '../farmnet/irrigation-records.js';
 import { hit, openDevice, openWind, openSetpoints } from './device.js';   // the device and wind windows (read only; 12 Dec 2026)
 import { hasWind } from './wind.js';
 
@@ -158,6 +158,12 @@ const icon = {
   fan: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
     [0, 120, 240].forEach(r => s.append(svgEl('path', { d: 'M24 24 C16 18 16 6 24 5 C32 6 32 18 24 24Z', transform: `rotate(${r} 24 24)` })));
     s.append(svgEl('circle', { cx: 24, cy: 24, r: 3.5, class: 'fvc-ic-hub' })); return s; },
+  // air pump: an air stone and its bubbles rising, drawn as rings — not misting's dots (owner, 21 Dec 2026)
+  air: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
+    const ring = (x, y, r, w) => `M${x - r} ${y} a${r} ${r} 0 1 0 ${2 * r} 0 a${r} ${r} 0 1 0 ${-2 * r} 0Z M${x - r + w} ${y} a${r - w} ${r - w} 0 1 1 ${2 * (r - w)} 0 a${r - w} ${r - w} 0 1 1 ${-2 * (r - w)} 0Z`;
+    s.append(svgEl('path', { d: [ring(24, 27, 7.5, 3.2), ring(12.5, 14, 6, 2.8), ring(34, 11.5, 6.5, 3)].join(' '), 'fill-rule': 'evenodd' }),
+      svgEl('rect', { x: 7, y: 38, width: 34, height: 7, rx: 3.5 }));
+    return s; },
   lift: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
     s.append(svgEl('path', { d: 'M24 8 L34 20 H28 V30 H20 V20 H14Z' }), svgEl('rect', { x: 10, y: 36, width: 28, height: 5, rx: 2 })); return s; },
   drop: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
@@ -362,9 +368,12 @@ export function drawClimate(slot, fv) {
     if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS, name: zone.liftS?.path?.[1] }, openSpec, zone.fn));
     const routes = devs.filter(d => routeOf(d.name)).sort((x, y) => routeOf(y.name).localeCompare(routeOf(x.name)));   // B first: its window opens first
     if (routes.length) cellsRow.append(deviceCell('chiller', 'Water chiller', routes, v, undefined, openSpec, zone.fn));
+    // the air pump: a cell of its own, like the chiller, only where the zone has one (owner, 21 Dec 2026; it was a chip)
+    const airPumps = devs.filter(d => AIR_PUMP.test(d.name.trim()));
+    if (airPumps.length) cellsRow.append(deviceCell('air', 'Air pump', airPumps, v, undefined, openSpec, zone.fn));
     cellsRow.style.gridTemplateColumns = `repeat(${cellsRow.children.length}, minmax(0, 1fr))`;
     r3.append(cellsRow);
-    const odd = devs.filter(d => !kindOf(d.name) && !routeOf(d.name));
+    const odd = devs.filter(d => !kindOf(d.name) && !routeOf(d.name) && !AIR_PUMP.test(d.name.trim()));
     if (odd.length) {
       const chips = el('div', 'fvc-chips');
       odd.forEach(d => {

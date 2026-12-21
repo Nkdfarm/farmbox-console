@@ -6,7 +6,7 @@
 // through wind.js), climate_diy_get (a vent's storm rule); the mode chips are a status display, not buttons. A roof window's settings are changed
 // in an editor of their own, ventedit.js, offered to the farm's Admin and Farm manager (owner, 20 Dec 2026).
 import { el, drawer, fmtNum, fmtTime, loading } from '../ui.js';
-import { askNow as ask, soft, bad, mayChange } from '../farmnet/shell.js';
+import { askNow as ask, soft, bad, mayChange, farmnetSlow } from '../farmnet/shell.js';
 import { deviceOf, typeByName, typeOfDevice, val, optName, isDiy, hms } from './params.js';
 import { readWind, windSection, hasWind } from './wind.js';
 import { stormRule, isTrial, NORTH_FACE } from './windmath.js';
@@ -288,7 +288,9 @@ function open(title, subtitle, read, paint, opts = {}) {
     last = null; d.body.replaceChildren(loading('Reading FarmNet…')); run(true);
   };
   run(true);
-  timer = setInterval(() => { if (!document.hidden) run(false); }, EVERY);
+  // every third turn only while FarmNet's cloud is not answering (0313)
+  let turn = 0;
+  timer = setInterval(() => { if (!document.hidden && ++turn % farmnetSlow() === 0) run(false); }, EVERY);
   return { redo, footer: d.footer, again: () => run(true), closed: () => closed };
 }
 

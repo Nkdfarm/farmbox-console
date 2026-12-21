@@ -14,7 +14,7 @@
 import { el, pref, farmLocal, emptyState, icon } from '../ui.js';
 import { SITES } from '../site/fb1.js';
 import { fnRead, fnLive } from './data.js';
-import { replay, takeFellBack } from '../farmnet/shell.js';
+import { replay, takeFellBack, farmnetSlow } from '../farmnet/shell.js';
 import { drawKpis } from './kpis.js';
 import { drawPlan } from './plan2d.js';
 import { drawClimate } from './climate.js';
@@ -428,7 +428,9 @@ export async function renderFarmView(view, farm) {
     showAge();
     if (document.hidden || !hasFn) return;
     k++;
-    if (k % 4 === 0 && k % 12 !== 0) liveFn();   // at 20 s and 40 s; the minute's whole read is the timer below
+    // at 20 s and 40 s; the minute's whole read is the timer below. Not while FarmNet's cloud is not answering (0313):
+    // then the minute's turn is a live read, and the whole read every third minute
+    if (k % 4 === 0 && k % 12 !== 0 && farmnetSlow() === 1) liveFn();
   }, 5000);
   // back on a window that was hidden: read at once instead of waiting for the next turn
   document.addEventListener('visibilitychange', () => { if (!document.hidden && hasFn && view.isConnected && fnState && Date.now() - fnState.at.getTime() > AGE_MAX) readFn(); }, sig);
@@ -436,7 +438,7 @@ export async function renderFarmView(view, farm) {
     if (!view.isConnected) { clearInterval(timer); planCtl?.dispose?.(); ending.abort(); return; }
     if (document.hidden) return;
     n++;
-    if (hasFn) readFn();
+    if (hasFn) { if (farmnetSlow() === 1 || n % farmnetSlow() === 0) readFn(); else liveFn(); }
     tickSubs.forEach(cb => safe('tick', () => cb(n)));
   }, 60000);
 }

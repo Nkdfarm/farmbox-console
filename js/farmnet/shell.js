@@ -96,9 +96,21 @@ let misses = 0, pausedUntil = 0, probing = false;
 // which way the last answer came (the function's `via`, 17 Dec 2026): 'farm' (FarmNet's local server at the farm) or
 // 'cloud'; null while the farm has no local route set up — then the chip says nothing about it
 let lastVia = null;
+// FarmNet's cloud not answering (21 Dec 2026, 11:29–12:00: the farm's local server alone answered everybody, one call at a
+// time, and was buried). The function says `cloud: 'down'` beside its answer (0313); this tab then reads SLOW_DOWN times
+// less often — every page's re-read, Farm view and the device window — until the cloud has answered for DOWN_KEEP.
+let cloudDownAt = 0;
+const SLOW_DOWN = 3, DOWN_KEEP = 120000;
+export const farmnetSlow = () => (Date.now() - cloudDownAt < DOWN_KEEP ? SLOW_DOWN : 1);
+const sawCloud = r => { if (r?.cloud === 'down') cloudDownAt = Date.now(); return r; };
+// The function shares an answer among every viewer for up to 20 s (60 s while the cloud is down, 0313). A read that must
+// be FarmNet itself says `fresh`: what an editor builds a change on (askNow), and every read of FRESH_MS after a Refresh by
+// hand.
+const FRESH_MS = 5000;
+let freshUntil = 0;
 export const farmnetPaused = () => misses >= PAUSE_AFTER;
 // by hand: every read of the page goes to FarmNet again (if it is still quiet, that one wait, then the pause again)
-export const resumeFarmnet = () => { misses = 0; pausedUntil = 0; probing = false; };
+export const resumeFarmnet = () => { misses = 0; pausedUntil = 0; probing = false; freshUntil = Date.now() + FRESH_MS; };
 const heldBack = () => Object.assign(new Error('FarmNet did not answer in time (not asked again yet: it has not answered several times in a row)'), { status: 504 });
 // Reads asked together go together (owner, 17 Dec 2026): the reads a page asks in the same moment (a Promise.all) are sent
 // as one request, the function's `batch` (at most BATCH reads a request; more go as several requests at once), instead of one
@@ -106,7 +118,7 @@ const heldBack = () => Object.assign(new Error('FarmNet did not answer in time (
 // know `batch` yet (400 "unknown action batch") is asked one by one from then on.
 const BATCH = 10;
 let waiting = null, batchOff = false;
-const oneByOne = body => fn(FN, body, { quiet: true });
+const oneByOne = body => fn(FN, body, { quiet: true }).then(sawCloud);
 function fnAsk(body) {
   if (batchOff) return oneByOne(body);
   return new Promise((resolve, reject) => {
@@ -121,7 +133,8 @@ function sendWaiting() {
   for (const [farm, ws] of byFarm) for (let i = 0; i < ws.length; i += BATCH) {
     const part = ws.slice(i, i + BATCH);
     if (part.length === 1 || batchOff) { part.forEach(w => oneByOne(w.body).then(w.resolve, w.reject)); continue; }
-    fn(FN, { farm, action: 'batch', reads: part.map(w => ({ action: w.body.action, args: w.body.args })) }, { quiet: true }).then(r => {
+    fn(FN, { farm, action: 'batch', reads: part.map(w => ({ action: w.body.action, args: w.body.args, ...(w.body.fresh ? { fresh: true } : {}) })) }, { quiet: true }).then(r => {
+      sawCloud(r);
       const res = Array.isArray(r?.results) ? r.results : [];
       part.forEach((w, j) => {
         const one = res[j];
@@ -138,6 +151,7 @@ function sendWaiting() {
   }
 }
 function fnRead(body) {
+  if (Date.now() < freshUntil) body = { ...body, fresh: true };
   let probe = false;
   if (misses >= PAUSE_AFTER) {
     if (Date.now() < pausedUntil || probing) return Promise.reject(heldBack());
@@ -163,7 +177,7 @@ export const ask = (farm, action, args = {}, now = false) => {
 // FarmNet now, never the kept copy: what an editor builds a change on (the answer is still kept for the pages)
 export const askNow = (farm, action, args = {}) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
-  return fnRead({ farm: farm.id, action, args }).then(r => { keepPut(k, r?.data); return r?.data; });
+  return fnRead({ farm: farm.id, action, args, fresh: true }).then(r => { keepPut(k, r?.data); return r?.data; });
 };
 // a past day's records (Irrigation's day switcher, 19 Dec 2026): not kept on this computer, a month of them would push out
 // the copies the pages open on
@@ -367,7 +381,7 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
       if (document.visibilityState !== 'visible' || document.querySelector('aside.drawer, dialog.pop[open]')) { setTimeout(tick, 15000); return; }
       again(true, true);
     };
-    setTimeout(tick, ms);
+    setTimeout(tick, ms * farmnetSlow());   // fewer re-reads while FarmNet's cloud is not answering
   };
   const failedAsk = e => {
     // a failed re-read keeps what is on screen; FarmNet not answering is said by the badge, anything else by a toast

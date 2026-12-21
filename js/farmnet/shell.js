@@ -104,8 +104,9 @@ let autoRead = false;          // false, 'beat' (the re-read every 5 s) or 'open
 const PAUSE_AFTER = 3, PAUSE_MS = 60000;
 let misses = 0, pausedUntil = 0, probing = false;
 // which way the last answer came (the function's `via`, 17 Dec 2026): 'farm' (FarmNet's local server at the farm) or
-// 'cloud'; null while the farm has no local route set up — then the chip says nothing about it
+// 'cloud'; null after a read FarmNet did not answer (the badge then keeps the way of what is on screen, fnVia)
 let lastVia = null;
+export const farmnetVia = () => lastVia;
 // FarmNet's cloud not answering (21 Dec 2026, 11:29–12:00: the farm's local server alone answered everybody, one call at a
 // time, and was buried). The function says `cloud: 'down'` beside its answer (0313); this tab then reads SLOW_DOWN times
 // less often — every page's re-read, Farm view and the device window — until the cloud has answered for DOWN_KEEP.
@@ -371,10 +372,11 @@ const refreshButton = (onclick, tip) => {
 // "Not connected to FarmNet · last update 20 Nov 12:11", over a page drawn from what was kept (null: nothing kept)
 // Owner, 16 Dec 2026: every FarmNet page reads FarmNet again by itself every 30 s while it is on screen (Overview did once a
 // minute, the others only when FarmNet had not answered), one read at a time — the next is planned when the last one has
-// ended, answered or not — and says in the tool bar how old what it shows is: "FarmNet 20:32", and past 45 s a yellow chip
-// ("not updated · 2 min old", "kept copy · 13 h old"), red while FarmNet does not answer.
+// ended, answered or not — and says in the tool bar how old what it shows is: "FarmNet 20:32", and (until 21 Dec 2026) past
+// 45 s a yellow chip ("not updated · 2 min old", "kept copy · 13 h old"), red while FarmNet does not answer.
 // 21 Dec 2026: every 5 s (LIVE above: only the live reads go to FarmNet then); 30 s after FarmNet did not answer.
-const EVERY = 5000, AGE_WARN = 45000;
+// 21 Dec 2026 (owner): the chip went, the time and Refresh turn yellow past 30 s, red while FarmNet does not answer (fnBadge).
+const EVERY = 5000;
 const RETRY = 30000;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = at => { const s = farmLocal(new Date(at).toISOString()); return `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(11, 16)}`; };
@@ -392,34 +394,62 @@ const headOf = (note, refresh) => {
   if (!note) h.style.display = 'none';
   return h;
 };
-const ageText = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+export const ageText = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+
+// The freshness badge of every FarmNet page and of Farm view (owner, 21 Dec 2026: "use this standard to all FarmNet data
+// pages"): the sign of where what is on screen came from — always: the farm (FarmNet's local server), the cloud, or this
+// computer (a kept copy) —, the time FarmNet gave it, and Refresh. Past AGE_WARN the time and Refresh turn yellow, red while
+// FarmNet does not answer; Refresh turns while a read is under way (only then, not during a pause). No "· 2 min old" chip
+// any more: the age is in the tooltip and in a line read aloud. A time of another day carries its date ("20 Dec 22:35").
+export const AGE_WARN = 30000;
+const stampOf = at => {
+  const s = farmLocal(new Date(at).toISOString()), today = farmLocal(new Date().toISOString());
+  return s.slice(0, 10) === today.slice(0, 10) ? s.slice(11, 16) : when(at);
+};
+const FROM = { farm: 'FarmNet\'s local server at the farm', cloud: 'FarmNet\'s cloud server', kept: 'the copy kept on this computer' };
+// refresh: the page's own Refresh button. box.paint({ at, via, down, reading, warn, why }): at, ms of FarmNet's answer (0: none
+// yet); via 'farm' | 'cloud' | 'kept'; down, FarmNet does not answer; reading, a read under way; warn, yellow or not whatever
+// the age (Farm view's own rule; left out: past AGE_WARN); why, the end of the tooltip; aloud, the line read aloud.
+export function fnBadge(refresh) {
+  const box = el('span', 'tb-refresh fn-tb fn-badge');
+  // the line read aloud says the state only (no age, which changes every 5 s): a screen reader is told when it changes
+  const readAt = el('span', 'hint fn-read-at'), aloud = el('span', 'sr-only');
+  aloud.setAttribute('role', 'status');
+  box.append(readAt, refresh, aloud);
+  const say = t => { if (aloud.textContent !== t) aloud.textContent = t; };
+  box.paint = st => {
+    const at = st.at || 0, down = !!st.down && !!at;
+    const age = at ? Date.now() - at : 0;
+    const warn = !down && (at ? (st.warn ?? age > AGE_WARN) : !!st.warn);
+    box.classList.toggle('is-warn', warn);
+    box.classList.toggle('is-down', down);
+    box.classList.toggle('is-reading', !!st.reading && (warn || down));
+    if (!at) { readAt.replaceChildren('FarmNet'); readAt.title = st.why || ''; say(st.aloud ?? ''); return; }
+    const via = FROM[st.via] ? st.via : 'cloud';
+    const sign = icon(via === 'kept' ? 'monitor' : via);
+    sign.classList.add('fn-via', 'is-' + via);
+    readAt.replaceChildren(sign, 'FarmNet ' + stampOf(at));
+    readAt.title = `Read from FarmNet on ${when(at)}, ${ageText(age)} ago, through ${FROM[via]}.${st.why ? ' ' + st.why : ''}`;
+    say(st.aloud ?? (down ? 'FarmNet not answering' : warn ? (via === 'kept' ? 'FarmNet: kept copy, not updated' : 'FarmNet: not updated') : ''));
+  };
+  return box;
+}
+
 // the age of what a page shows, from its mount: fnAt (when FarmNet gave it), fnKept (drawn from the answers kept on this
-// computer), fnDown (the last read found FarmNet not answering). One clock a mount repaints it every 5 s.
+// computer), fnVia (the way the answer came), fnDown (the last read found FarmNet not answering), fnReading (a read under
+// way). One clock a mount repaints it every 5 s.
 function paintAge(mount) {
   const box = mount._age;
   if (!box?.isConnected) return;
-  const at = Number(mount.dataset.fnAt) || 0, down = mount.dataset.fnDown === '1', keptCopy = mount.dataset.fnKept === '1';
-  const [readAt, chip] = box._parts;
-  if (!at) { readAt.textContent = 'FarmNet'; chip.hidden = true; return; }
-  // a small sign of the way it came (owner, 17 Dec 2026): the farm (local server) or the cloud; none for a kept copy
-  const via = lastVia && !keptCopy ? lastVia : null;
-  const sign = via ? icon(via === 'farm' ? 'farm' : 'cloud') : null;
-  if (sign) sign.classList.add('fn-via', 'is-' + via);
-  readAt.replaceChildren(...(sign ? [sign] : []), 'FarmNet ' + farmLocal(new Date(at).toISOString()).slice(11, 16));
-  readAt.title = lastVia === 'farm' ? 'Read through FarmNet\'s local server at the farm' : lastVia === 'cloud' ? 'Read through FarmNet\'s cloud server (the farm did not answer)' : '';
-  const age = Date.now() - at;
-  chip.hidden = !(down || age > AGE_WARN);
-  chip.classList.toggle('is-down', down);
-  chip.textContent = `${down ? 'FarmNet not answering' : keptCopy ? 'kept copy' : 'not updated'} · ${ageText(age)} old`;
-  chip.title = `What is on screen was read from FarmNet on ${when(at)}${keptCopy ? ' (the copy kept on this computer)' : ''}. ` +
-    (down ? (farmnetPaused() ? 'FarmNet has not answered several times in a row: it is tried again once a minute; Refresh tries now.' : 'FarmNet does not answer: it is asked again every 30 seconds.') : 'Its live values are read again every 5 seconds while the page is open, the rest every 30 seconds.');
+  const d = mount.dataset, down = d.fnDown === '1';
+  box.paint({
+    at: Number(d.fnAt) || 0, via: d.fnKept === '1' ? 'kept' : d.fnVia, down, reading: d.fnReading === '1',
+    why: down ? (farmnetPaused() ? 'FarmNet has not answered several times in a row: it is tried again once a minute; Refresh tries now.' : 'FarmNet does not answer: it is asked again every 30 seconds.')
+      : 'Its live values are read again every 5 seconds while the page is open, the rest every 30 seconds.',
+  });
 }
 function ageBox(mount, refresh) {
-  const box = el('span', 'tb-refresh fn-tb');
-  const readAt = el('span', 'hint fn-read-at'), chip = el('span', 'fv-stale fn-age');
-  chip.setAttribute('role', 'status'); chip.hidden = true;
-  box._parts = [readAt, chip];
-  box.append(readAt, refresh, chip);
+  const box = fnBadge(refresh);
   mount._age = box;
   if (!mount._ageClock) {
     mount._ageClock = setInterval(() => {
@@ -433,7 +463,14 @@ function ageBox(mount, refresh) {
 // the live reads each page asked at its last draw ([{ action, args }]), sent again together as its next draw starts; kept on
 // this computer, so that a page opened after a reload asks them at once too
 const liveKey = (farm, blurb) => `${KEEP}${farm.id}|livereads|${String(blurb ?? "irrigation").slice(0, 60)}`;
-export async function page(mount, farm, blurb, draw, opts = {}) {
+// a page's read, with the badge told that it is under way (Refresh turns while the page is late and FarmNet is asked)
+export function page(mount, farm, blurb, draw, opts = {}) {
+  const run = pageOnce(mount, farm, blurb, draw, opts);
+  const my = token;                         // pageOnce took its token before its first wait
+  mount.dataset.fnReading = '1'; paintAge(mount);
+  return run.finally(() => { if (my === token) { mount.dataset.fnReading = '0'; paintAge(mount); } });
+}
+async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   const my = ++token;
   const every = opts.every ?? EVERY;
   const started = Date.now();   // the next beat is every 5 s from this one's start, as FarmNet's web (not 5 s after its answer)
@@ -502,7 +539,7 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
       later(Math.max(every, RETRY));
       return;
     }
-    // an automatic re-read that went wrong otherwise says nothing (the chip turns yellow); one asked for says it
+    // an automatic re-read that went wrong otherwise says nothing (the badge turns yellow); one asked for says it
     if (!opts.auto) toast(`FarmNet: ${e.message}`, 'bad');
     if (shownStale && staleBtn) staleBtn.title = 'Refresh · FarmNet did not answer: this is the last reading';
     paintAge(mount);
@@ -565,6 +602,7 @@ export async function page(mount, farm, blurb, draw, opts = {}) {
   mount.dataset.fnAt = String(offline ? fb : Date.now());
   mount.dataset.fnKept = offline ? '1' : '0';
   mount.dataset.fnDown = offline ? '1' : '0';
+  mount.dataset.fnVia = lastVia || 'cloud';   // an answer with no `via` came the only way there is, the cloud
   const refresh = refreshButton(() => page(mount, farm, blurb, draw, { ...opts, quiet: false, auto: false, byHand: true }), offline
     ? `Refresh · FarmNet did not answer: last update ${when(fb)} · asked again by itself`
     : `Refresh · read ${farmLocal(new Date().toISOString()).slice(11)}${every ? ' · live values again every 5 s' : ''}`);

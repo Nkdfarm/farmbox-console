@@ -24,7 +24,7 @@
 // (no deleting, no device settings, no shutting the system down) and logged.
 // Farm setup › FarmNet & sensors (Connections until 17 Dec 2026) keeps what comes in through `ingest`.
 // ═══════════════════════════════════════════════════════════════════════════
-export { renderFnMixing, renderFnClimate } from './farmnet/control.js';
+export { renderFnMixing } from './farmnet/control.js';
 export { renderFnIrrigation } from './farmnet/irrigation.js';
 export { renderFnSensors, renderFnAlarms } from './farmnet/sensors.js';
 export { forgetFarmnet } from './farmnet/shell.js';   // the answers kept for opening a page at once (shell.js): gone at sign-out

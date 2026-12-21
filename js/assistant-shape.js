@@ -85,7 +85,7 @@ export function cardsLine(cards) {
 // ── a build's plan (P5): the pages of the registry by name, its cards by page, its cost and time ─────────────────────
 export const PAGE_TITLE = {
   '#/farmnet/irrigation': 'FarmNet › Irrigation', '#/farmnet/overview': 'FarmNet', '#/farmnet/mixing': 'FarmNet › Mixing',
-  '#/farmnet/climate': 'FarmNet › Climate', '#/grow/planner': 'Crop planner', '#/grow/library': 'Crop library',
+  '#/grow/planner': 'Crop planner', '#/grow/library': 'Crop library',
   '#/grow/forecast': 'Forecast review', '#/grow/procedures': 'Procedures', '#/ipm/programs': 'IPM programs',
   '#/office/management': 'Farm management', '#/maintenance/preventive': 'Preventive maintenance', '#/dashboard/issues': 'Issues',
   '#/farm/zones': 'Farm setup', '#/office/orders': 'Orders', '#/office/market': 'Market', '#/maintenance/equipment': 'Equipment',

@@ -1,11 +1,10 @@
-// FarmNet Irrigation, Mixing and Climate pages
+// FarmNet Mixing page (Irrigation: irrigation.js; Climate went, 21 Dec 2026)
 import { el, fmtNum } from '../ui.js';
-import { setpoints } from './commands.js';
 import { mixerButtons } from './overview.js';
 import { mixingRows } from './mixing.js';
 import { refillLog } from './refill.js';
 import { refillsOf } from './refill-state.js';
-import { DAY_SPANS, ask, bad, btn, card, centres, link, nextOf, num, page, range, soft, spanPicker, table, unit } from './shell.js';
+import { DAY_SPANS, ask, bad, card, centres, link, nextOf, num, page, range, soft, spanPicker, table, unit } from './shell.js';
 
 // Irrigation is a page of its own since 20 Nov 2026: irrigation.js (the water's way, today's clock, the recipes)
 
@@ -56,30 +55,5 @@ export async function renderFnMixing(mount, farm, _app, quiet) {
   }, { commands: true, quiet });
 }
 
-// ═══ Climate ════════════════════════════════════════════════════════════════
-export async function renderFnClimate(mount, farm) {
-  await page(mount, farm, 'Climate: each zone\'s devices and their state, and the setpoints FarmNet works to.', async (ctx, body) => {
-    const zs = await ask(farm, 'zones') || [];
-    const st = await Promise.all(zs.map(z => soft(ask(farm, 'climate_status', { id: z.id }))));
-    if (!zs.length) body.append(el('div', 'note', 'FarmNet lists no climate zone.'));
-    const grid = el('div', 'cx-zones');
-    zs.forEach((z, i) => {
-      const k = el('div', 'card card-pad cx-zone');
-      const head = el('div', 'fc-head');
-      head.append(el('h3', null, z.name), el('div', 'spacer'), btn(ctx.may ? 'Setpoints…' : 'Settings…', () => setpoints(ctx, z, st[i].v)));
-      k.append(head);
-      if (st[i].e) { k.append(bad(st[i].e)); grid.append(k); return; }
-      (st[i].v?.typeList || []).forEach(t => {
-        const g = el('div', 'cx-kind'); g.append(el('div', 'cx-kind-label', t.typeName));
-        const row = el('div', 'fc-devs');
-        (t.devList || []).forEach(dv => {
-          const on = Number(dv.value) > 0;
-          row.append(el('span', 'pill ' + (on ? 'ok' : ''), `${dv.name} ${on ? (Number(dv.value) === 1 ? 'on' : dv.value + '%') : 'off'}`));
-        });
-        g.append(row); k.append(g);
-      });
-      grid.append(k);
-    });
-    body.append(grid);
-  }, { commands: true });
-}
+// FarmNet › Climate went on 21 Dec 2026 (owner: redundant with Farm view, which shows each zone live); its Setpoints… editor
+// (commands.js setpoints) opens from Farm view: a zone's box, a bay of the 3D plan, or a device's window (farmview/device.js).

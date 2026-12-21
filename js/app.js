@@ -76,7 +76,6 @@ const renderCounting = lazy(() => import('./connect.js'), 'renderCounting');
 const renderDevices = lazy(() => import('./connect.js'), 'renderDevices');
 const renderFnIrrigation = lazy(() => import('./farmnet.js'), 'renderFnIrrigation');
 const renderFnMixing = lazy(() => import('./farmnet.js'), 'renderFnMixing');
-const renderFnClimate = lazy(() => import('./farmnet.js'), 'renderFnClimate');
 const renderFnSensors = lazy(() => import('./farmnet.js'), 'renderFnSensors');
 const renderFnAlarms = lazy(() => import('./farmnet.js'), 'renderFnAlarms');
 const renderAiPlace = lazy(() => import('./ai-place.js'), 'renderAiPlace');   // Farm setup › AI (B3, 17 Dec 2026)
@@ -222,7 +221,9 @@ const SECTIONS = {
     // no Overview since 17 Dec 2026 (owner): it said again what Irrigation says; its last commands are on Irrigation, folded.
     // Cameras went to Farm setup › Devices (A13) and Commands to Dashboard › History, filtered on FarmNet (A8)
     ['irrigation', 'Irrigation', renderFnIrrigation], ['mixing', 'Mixing', renderFnMixing],
-    ['climate', 'Climate', renderFnClimate], ['sensors', 'Sensors', renderFnSensors], ['alarms', 'Alarms', renderFnAlarms]] },
+    // no Climate since 21 Dec 2026 (owner: redundant with Farm view, which shows each zone live; its Setpoints… editor is in Farm
+    // view's device window and opens from a zone's box)
+    ['sensors', 'Sensors', renderFnSensors], ['alarms', 'Alarms', renderFnAlarms]] },
   // Farm setup: the zones; what was Connections (0.7.142, migration 0130: fed by the ingest endpoint) since 17 Dec 2026 (A5)
   // — Devices & API with the fixed cameras (A13), Counting, and Heat map, Crop growth, FarmNet & sensors once a camera or
   // a sensor has sent something; the farm's own settings (B2) and its AI (B3) for those who manage its people
@@ -297,7 +298,7 @@ const PAGE_KIND = {
   'farm/farmnet': 'overview', 'farm/heatmap': 'overview', 'farm/growth': 'overview', 'farm/counting': 'overview',
   'grow/planner': 'work', 'maintenance/equipment': 'work', 'dashboard/timeline': 'work', 'farm/zones': 'work',
   // FarmNet: one controller per unit (the farm's code names its secrets), so one unit at a time
-  'farmnet/irrigation': 'work', 'farmnet/mixing': 'work', 'farmnet/climate': 'work',
+  'farmnet/irrigation': 'work', 'farmnet/mixing': 'work',
   'farmnet/sensors': 'work', 'farmnet/alarms': 'work',
   // a tab of chips (chipTab) says it for each chip: To decide, Check the plan, Farm setup › Devices (the cameras are
   // not a unit's page: they get the site and show every unit's cameras — Farm view links FarmBox1's)

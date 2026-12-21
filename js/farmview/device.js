@@ -5,7 +5,7 @@
 // FarmNet actions asked are zones, climate_status, climate_params, sources, source_real and source_history (the last three
 // through wind.js), climate_diy_get (a vent's storm rule); the mode chips are a status display, not buttons. A roof window's settings are changed
 // in an editor of their own, ventedit.js, offered to the farm's Admin and Farm manager (owner, 20 Dec 2026).
-import { el, drawer, fmtNum, fmtTime, loading } from '../ui.js';
+import { el, drawer, fmtNum, fmtTime, loading, toast } from '../ui.js';
 import { askNow as ask, soft, bad, mayChange, farmnetSlow } from '../farmnet/shell.js';
 import { deviceOf, typeByName, typeOfDevice, val, optName, isDiy, hms } from './params.js';
 import { readWind, windSection, hasWind } from './wind.js';
@@ -332,6 +332,11 @@ export function openDevice(fv, spec, getState) {
     return nodes;
   };
   const win = open(title, sub, read, paint, isVent ? { foot: 'Refreshed every 30 s while open' } : {});
+  // every setting of the zone, by device type, this device's first: FarmNet › Climate's Setpoints… (that page went, 21 Dec 2026)
+  const sp = el('button', 'btn', 'Setpoints…'); sp.type = 'button';
+  sp.title = `Every setting of ${spec.zone} as FarmNet holds them, by device type; changed here by the farm's Admin and Farm manager`;
+  sp.onclick = () => openSetpoints(fv, spec.zone, cur().name);
+  win.footer.append(sp);
   if (!isVent) return;
   // its settings, for those who may change them. Read again in the editor: never the numbers of a panel left open
   soft(mayChange(unit)).then(({ v }) => {
@@ -346,6 +351,19 @@ export function openDevice(fv, spec, getState) {
       { storm: !!v.actions.vent_storm_set, side: !!v.actions.vent_side_set, after: () => { if (!win.closed()) win.again(); } });
     win.footer.append(b);
   });
+}
+
+// a zone's setpoints, every device type of it (owner, 21 Dec 2026: FarmNet › Climate removed, redundant with Farm view; its
+// Setpoints… editor, farmnet/commands.js setpoints, opens from here): the zone and its status read fresh, `devName`'s type first.
+// Writes only through that editor (climate_set, for the farm's Admin and Farm manager, after its own confirmation).
+export async function openSetpoints(fv, zoneName, devName = null) {
+  const unit = fv.farm;
+  try {
+    const z = await zoneOf(unit, {}, zoneName);
+    const [st, m, cmds] = await Promise.all([ask(unit, 'climate_status', { id: z.id }), soft(mayChange(unit)), import('../farmnet/commands.js')]);
+    const t = devName ? typeOfDevice(st, devName) : null;
+    await cmds.setpoints({ farm: unit, may: !!m.v?.may, actions: m.v?.actions || {}, redraw: () => {} }, z, st, t ? t.typeId : null);
+  } catch (e) { toast(`FarmNet: ${e.message || e}`, 'bad'); }
 }
 
 // the wind protection window alone (the wind rose of the weather card)

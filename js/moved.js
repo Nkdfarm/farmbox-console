@@ -13,6 +13,7 @@ export const MOVED_TAB = {
   'grow/routines': 'grow/procedures',            // Routines became Procedures (0.7.109)
   'dashboard/farm': 'dashboard/overview',        // Farm view became the Overview (9 Dec 2026)
   'farmnet/overview': 'farmnet/irrigation',      // FarmNet's Overview went (17 Dec 2026)
+  'farmnet/climate': 'dashboard/overview',       // FarmNet › Climate went (21 Dec 2026): Farm view shows the zones live, its Setpoints… are a device's window
   'farm/people': 'week/team', 'week/hours': 'week/team',   // People and Hours are one page, Tasks › Team (0.7.222)
   // A1: Stock is a chip of Buy & stock
   'office/stock': 'office/buy/stock',

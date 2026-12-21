@@ -119,11 +119,12 @@ export async function stop(ctx, c, f) {
   } finally { confirming = false; }
 }
 
-export async function setpoints(ctx, z, st) {
+// first: the device type shown first (Farm view's device window opens on the device's own type, 21 Dec 2026)
+export async function setpoints(ctx, z, st, first = null) {
   const types = (st?.typeList || []).map(t => [String(t.typeId), t.typeName]);
   const d = drawer(ctx.may ? 'Climate setpoints' : 'Climate settings', `${z.name} · as FarmNet holds them`);
   if (!types.length) { d.body.append(el('div', 'note', 'FarmNet lists no device in this zone.')); return; }
-  const sel = selectBox(types, types[0][0]);
+  const sel = selectBox(types, first != null && types.some(t => t[0] === String(first)) ? String(first) : types[0][0]);
   const box = el('div');
   d.body.append(field('Device type', sel), box);
   // inputs belong to the device type that was read last: a quick second choice must not mix two trees

@@ -301,7 +301,7 @@ const FARMNET = [
 
   // climate setpoints: FarmNet's own parameters, no copy kept before a change (0283 keeps programs and recipes only) —
   // undone by setting the old values again, which the log keeps (B)
-  { name: 'climate_set', family: 'climate', label: 'Change climate setpoints', pages: ['#/farmnet/climate'], revert: 'B', stageable: false,
+  { name: 'climate_set', family: 'climate', label: 'Change climate setpoints', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
     args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
             changes: CLIMATE_CHANGES },
     hint: 'Read farmnet_read climate_params (ghId, typeId) first; each change names its funId, devId and parameter N as FarmNet answers them, its value within L … H. The AI may propose it as a card a person presses, never build it.',

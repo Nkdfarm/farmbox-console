@@ -7,7 +7,7 @@ import { el, pref, fmtNum } from '../ui.js';
 import { weatherTile } from '../weather.js';
 import { BAY_W } from '../site/fb1.js';
 import { recipeWord, routeOf } from '../farmnet/irrigation-records.js';
-import { hit, openDevice, openWind } from './device.js';   // the device and wind windows (read only; 12 Dec 2026)
+import { hit, openDevice, openWind, openSetpoints } from './device.js';   // the device and wind windows (read only; 12 Dec 2026)
 import { hasWind } from './wind.js';
 
 // ASSUMED bands (no console page reads the metric_limit table for a zone yet; Devices & API › Limits holds the farm's own,
@@ -112,7 +112,7 @@ function roofSvg(bays, zone, v, width, open) {
       const vg = svgEl('g'); vg.append(svgTitle(tip), svgEl('rect', { x: f1(side === 'S' ? x0 : rx), y: 0, width: f1(GW / 2), height: 148 }, 'fvd-hitarea'), fl,
         svgText(pct(p), { x: f1(tx), y: 122, 'text-anchor': 'middle' }, 'fvc-vpct is-' + ventState(p)),
         svgText(vt ? String(vt.label || vt.name).replace(/^Vent\s*/i, '') : `${b.n}${side}`, { x: f1(tx), y: 144, 'text-anchor': 'middle' }, 'fvc-vname'));
-      // a click on the flap or its figures opens the vent's window; the rest of the box keeps its way to FarmNet › Climate
+      // a click on the flap or its figures opens the vent's window; the rest of the box opens its zone's Setpoints… (FarmNet › Climate until 21 Dec 2026)
       if (vt && open) hit(vg, () => open({ dev: vt.name, label: vt.label, zone: zone.fn, vent: true }), `${vt.label || vt.name}: details`);
       g.append(vg);
     });
@@ -249,10 +249,11 @@ function irrigationCell(g, state, v) {
 
 export function drawClimate(slot, fv) {
   const cells = fv.columns(slot, 'climate');
+  // dflt: an address, or what to do (a zone's box opens its Setpoints…, 21 Dec 2026: FarmNet › Climate went)
   const click = (box, dflt) => box.addEventListener('click', e => {
     if (e.target.closest('a, button')) return;
     const t = e.target.closest('[data-go]');
-    fv.go(t ? t.dataset.go : dflt);
+    if (t) fv.go(t.dataset.go); else if (typeof dflt === 'function') dflt(); else fv.go(dflt);
   });
 
   let last = null;
@@ -281,7 +282,7 @@ export function drawClimate(slot, fv) {
     const body = el('div', 'fvc-zbody');
     box.append(body);
     cells[key].append(box);
-    click(box, '#/farmnet/climate');
+    click(box, () => openSetpoints(fv, fn));
     return { box, body, fn };
   });
 

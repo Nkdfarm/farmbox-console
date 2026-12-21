@@ -175,7 +175,7 @@ export function undoneBy(o) {
     case 'disi_set': return 'Undone by its switch on FarmNet › Irrigation (the pencil of the disinfector)';
     case 'vent_side_set': return 'Undone by setting the old angle again in the panel of a window of that side on the Farm view';
     case 'vent_storm_set': return 'Undone by setting the old limits again in the window\'s panel on the Farm view';
-    case 'climate_set': return 'Undone by setting the old values again on FarmNet › Climate';
+    case 'climate_set': return 'Undone by setting the old values again (Farm view › a device › Setpoints…)';
     case 'irrigation_program_start': case 'irrigation_pause': case 'fert_pause': return 'Over, or changed since';
     default: return 'Nothing to undo: start it again if needed';
   }

@@ -1,11 +1,12 @@
 // Farm view › plan in 3D (8 Dec 2026): the model of FarmNet › Overview (farmnet3d.js site3d: bays tinted by temperature,
-// vents opened, a label over each bay that opens FarmNet › Climate) in the slot of the plan, and on top of it floating
+// vents opened, a label over each bay that opens its zone's Setpoints… — FarmNet › Climate until 21 Dec 2026) in the slot of the plan, and on top of it floating
 // labels for the cameras, the irrigation tanks, the UV unit and the mixer, put where SITE says they are.
 // SITE is in plan metres (s, d); the model's frame is metres, Z up: x = −74.4 − d, y = s + 31.38, z = height.
 // The labels are children of the model's root, so they follow its rotation (three is Y up, the root is turned −90° on x).
 // The bays' own labels are the ones site3d draws (first sensor with a reading), not repeated here.
 import { el, fmtNum } from '../ui.js';
 import { site3d } from '../farmnet3d.js';
+import { openSetpoints } from './device.js';
 
 const MODEL_X0 = -74.4, MODEL_Y0 = 31.38;
 const toModel = (s, d, z) => [MODEL_X0 - d, s + MODEL_Y0, z];
@@ -43,7 +44,8 @@ export async function drawPlan3d(slot, fv) {
 
   const view = site3d(fv.farm, true);
   box.append(view.el, msg);
-  const openBay = () => fv.go('#/farmnet/climate');
+  // a bay → its climate zone's Setpoints… (FarmNet › Climate went, 21 Dec 2026); a bay of no zone opens nothing
+  const openBay = n => { const z = state?.plan?.bays?.find(b => b.n === n)?.zone?.fn; if (z) openSetpoints(fv, z); };
 
   const label = (cls, go, title, x, y, z) => {
     const tag = el('button', 'fv-3d-tag ' + cls); tag.type = 'button'; tag.title = title;

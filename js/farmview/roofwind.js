@@ -168,7 +168,9 @@ export function openRoofWind(fv, getState) {
       const m = v.m, lim = M.limitsOf(S.rules.get(v.name) || null), L = S.live;
       const pos = L ? L.v('pos:' + v.name) : null, act = L ? L.v('act:' + v.name) : null;
       const storm = (m.storm?.n('Active') ?? 0) > 0 || act === 4;
-      const over = (m.override?.n('Enable') ?? m.override?.n('Active') ?? 0) > 0;   // as device.js reads it
+      // Active, as device.js and wind.js read it: FarmNet leaves Enable ticked when the Timer runs out (seen on S2_Win2, 21 Dec 2026
+      // 22:58), so Enable alone would show an override that ended long ago; Enable counts only while its Timer still runs
+      const over = (m.override?.n('Active') ?? ((m.override?.n('Enable') ?? 0) > 0 && (m.override?.n('Timer') ?? 0) > 0 ? 1 : 0)) > 0;
       const sector = n.sector[v.side];
       const cal = m.storm?.n('Storm Wind Speed') ?? null;
       const limNow = cal ?? (lim.logic === 'new' || lim.logic === 'old' ? M.limitIn(lim, sector) : null);

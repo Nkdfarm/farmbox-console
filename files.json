@@ -1,5 +1,5 @@
 {
-  "version": "0.47.00",
+  "version": "0.47.01",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,7 +8,7 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "95a7b08d7daa61581f2662a0ced78716e7de608b" },
+    { "path": "index.html", "git": "45b8add1aa1f1782f7279b48285919a192a54e3e" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
@@ -68,7 +68,7 @@
     { "path": "js/farmview/params.js", "git": "a1693f805a386c0bfcdd9864e71e8241c23c77b5" },
     { "path": "js/farmview/plan2d.js", "git": "67902acb8c981b9bc04f8acc735e0053f1dbfcec" },
     { "path": "js/farmview/plan3d.js", "git": "c7a98ef1c25a34a282aaf6047c15a6adcbdf3e24" },
-    { "path": "js/farmview/roofwind.js", "git": "423f40fbdfaf3a7fcc8d48a737d3124aaec11a78" },
+    { "path": "js/farmview/roofwind.js", "git": "cd58ea8433da0f38c03ab86bd98c0a0e50aebb6c" },
     { "path": "js/farmview/roofwindmath.js", "git": "0d5a8f2bd45bb0b2ffdcd2a864570d3f92b827c6" },
     { "path": "js/farmview/ventedit.js", "git": "5dfff0f4c632fc966327614f1bd1ddabb6be7f01" },
     { "path": "js/farmview/ventplan.js", "git": "47496c258a8a8849d673dc9984ba92d7dda6c20d" },
@@ -176,7 +176,7 @@
     { "path": "js/ui.js", "git": "ae7faf880eef1feb129abd7f85babaf9721523cf" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "aef0bf072a5e89d802e60367a8c9daf738025ccb" },
+    { "path": "js/update.js", "git": "9eb74ac2d63b7c29d2230d37c5d09a4674aa50e2" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -200,7 +200,7 @@
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
     { "path": "styles.css", "git": "530bb83bcc5376895f01b4c0004f779df53ec91a" },
-    { "path": "sw.js", "git": "6ab892e58228ffe2ed4c908e3f5e9425b921a8c8" },
-    { "path": "version.json", "git": "91e47c7bb3a6053686093890bdd198d41f115a80" }
+    { "path": "sw.js", "git": "58ba65dc5e0d3f0e34abe3e0f898b878862efe29" },
+    { "path": "version.json", "git": "7cd88bd3296335dcb255256b8bd14cfc5dbdfacc" }
   ]
 }

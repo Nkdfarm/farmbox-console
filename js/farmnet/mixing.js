@@ -122,7 +122,8 @@ export function fillRow(ctx, c, { p, par, dev }, recipes, { records, unread, day
       on === false ? 'switched off: the tank is not filled' : kind === 'hand' ? 'never starts by itself' : byLevel ? `fills again at ${low} cm${hours ? `, ${hours} only` : ''}` : kind === 'time' && hours ? `fills ${hours}` : ''].filter(Boolean).join(' · ');
     if (bars.length || filling) tr.title = say; else tr.append(el('span', 'ir-fill-note hint', say));
   }
-  if (past ? !bars.length : on === false) row.classList.add('is-off');
+  // water alone never starts by itself: it sits among the programs off, with its ▶ (owner, 21 Dec 2026)
+  if (past ? !bars.length : on === false || water) row.classList.add('is-off');
   if (ctx.may && !past) {
     if (!water) tagCmd(row, 'mix_set', p.ID);
     const ctl = el('div', 'ir-ctl');
@@ -133,8 +134,8 @@ export function fillRow(ctx, c, { p, par, dev }, recipes, { records, unread, day
     go.setAttribute('aria-label', water ? `Add water to ${tank} now` : `Fill ${tank} now`); go.setAttribute('aria-disabled', String(!!no)); go.classList.toggle('is-disabled', !!no);
     go.title = no || (water ? 'Add water now, for some minutes' : 'Fill it now, for some minutes; its levels do not change');
     go.onclick = () => { if (no) return; if (water) startWater(ctx, c, p, { tank, level, top: levelLimits(par)?.top ?? null }); else startMixing(ctx, c, mixer, p.ID, level === null ? null : `${tank} is at ${level} cm now${byLevel ? ` (by itself it fills from ${low} to ${high} cm)` : ''}. A start by hand runs for the minutes you give: watch the tank.`); };
-    // water alone has no recipe to change and no on/off: it never starts by itself
-    if (!water) ctl.append(onOffSwitch(ctx, c, p, par, name));
+    // water alone has no recipe to change: its switch shows it off for good, as the other lines show theirs; only ▶ starts it
+    ctl.append(water ? offForGood() : onOffSwitch(ctx, c, p, par, name));
     ctl.append(go);
     lab.append(ctl);
     if (!water) takesRecipe(row, ctx, c, { p, par }, recipes);
@@ -310,6 +311,15 @@ function onOffSwitch(ctx, c, p, par, name, after) {
     after?.(!on);
     setTimeout(ctx.redraw, 1200);
   };
+  return sw;
+}
+
+// the switch of water alone: off, and nothing to switch on (owner, 21 Dec 2026: "no automatic dilution, just manual shot")
+function offForGood() {
+  const sw = el('button', 'switch is-disabled'); sw.type = 'button';
+  sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', 'false'); sw.setAttribute('aria-disabled', 'true');
+  sw.setAttribute('aria-label', 'Off: never starts by itself');
+  sw.title = 'Off for good: it never starts by itself, no automatic dilution. ▶ adds water now, for the minutes you give';
   return sw;
 }
 

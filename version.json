@@ -1,5 +1,5 @@
 {
-  "version": "0.46.03",
-  "released": "2026-12-20",
-  "note": "Window and climate settings are checked after a change"
+  "version": "0.46.04",
+  "released": "2026-12-21",
+  "note": "Water only among the programs off"
 }

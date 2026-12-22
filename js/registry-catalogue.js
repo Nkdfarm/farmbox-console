@@ -24,7 +24,11 @@ const fnSend = (action, fixed) => async (a, ctx) => {
   // off without it, and refuses it from the AI
   const { changes, diy, switch_on, ...args } = a || {};
   const ch = diy !== undefined ? { ...(changes || {}), diy, ...(switch_on === true ? { switch_on: true } : {}) } : changes;
-  return send(ctx.farm, action, { ...args, ...(fixed || {}) }, ch, ctx.op);   // op: its row of the operation log (0286)
+  // the person's storm code (0316, stormcode.js): asked for when the function says this change needs it, passed beside the arguments and
+  // never among them, so that no log and no history holds it. ctx.stormBox: kept by a page that sends several commands in a row
+  const go = code => send(ctx.farm, action, { ...args, ...(fixed || {}) }, ch, ctx.op, code);   // op: its row of the operation log (0286)
+  if (!ctx.stormBox) { try { return await go(); } catch (e) { if (e?.body?.need !== 'storm_code') throw e; } }
+  return (await import('./stormcode.js')).withCode(go, ctx.stormBox || {});
 };
 // the button of one program or recipe first (data-cmd-key = its number); then, for a command whose button lives only in
 // that program's or recipe's drawer (Copy…), the row that opens the drawer (rowCmd, same key; seen live on 21 Nov 2026);
@@ -309,7 +313,7 @@ const FARMNET = [
   // the two storm limits of one roof window (owner, 20 Dec 2026), from its panel on the Farm view. A person's: the AI never proposes it
   { name: 'vent_storm_set', family: 'climate', label: 'Change the storm limits of a roof window', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
     args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
-            devId: { type: 'int', required: true, min: 0, label: 'The window' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
+            devId: { type: 'int', required: true, min: 0, label: 'The window' }, side: { type: 'string', enum: ['S', 'N'], label: 'the slope it is on, checked against the wind signals it follows' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
       wind: { type: 'number', min: 2, max: 10, unit: 'm/s', label: 'it closes above this, the wind on its side' },
       calm: { type: 'number', min: 2, max: 20, unit: 'm/s', label: 'it closes above this otherwise' },
       ridge: { type: 'number', min: 2, max: 20, unit: 'm/s', label: 'it closes above this with the wind along the ridge (the three-part rule only)' } } } },
@@ -343,9 +347,16 @@ const FARMNET = [
             devId: { type: 'int', required: true, min: 0, label: 'The window' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
       mode: { type: 'string', required: true, enum: ['close', 'hold', 'off'], label: 'close it, hold it at a position, or end the override' },
       value: { type: 'number', min: 0, max: 100, unit: '%', label: 'the position held (hold only)' },
-      minutes: { type: 'int', min: 10, max: 240, unit: 'min', label: 'how long (close and hold)' } } } },
+      minutes: { type: 'int', min: 10, max: 1440, unit: 'min', label: 'how long (close and hold)' } } } },
     hint: 'A person only: a timed override of one roof window at priority 1 — storm, rain and frost protection still win; Auto is never switched off.',
     preview: a => a.changes?.mode === 'off' ? 'End the override of a window' : `Override a window: ${a.changes?.mode === 'hold' ? `hold at ${a.changes?.value ?? '…'} %` : 'closed'} for ${a.changes?.minutes ?? '…'} min` },
+  // a roof window kept closed with no end, or back to Auto (owner, 22 Dec 2026). A person's: the AI never proposes it
+  { name: 'vent_off_set', family: 'climate', label: 'Keep a roof window closed, or put it back to Auto', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
+    args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
+            devId: { type: 'int', required: true, min: 0, label: 'The window' }, side: { type: 'string', required: true, enum: ['S', 'N'], label: 'the slope it is on, checked against the wind signals it follows' },
+            changes: { type: 'object', required: true, label: 'What changes', fields: { off: { type: 'boolean', required: true, label: 'kept closed (yes), or back to Auto (no)' } } } },
+    hint: 'A person only: its largest opening at 0 with its storm steps off, or at 100 with them on. No time limit; the storm limit stays as it is.',
+    preview: a => (a.changes?.off ? 'Keep a window closed until it is put back to Auto' : 'Put a window back to Auto') },
 ].map(d => ({ kind: 'farmnet', ...d, sends: d.sends || d.name, run: fnSend(d.sends || d.name, d.fixed) }));
 
 // ── the assistant's changes (ACTIONS in supabase/functions/assistant/index.ts, ALLOWED in assistant.js, ai_card_action):

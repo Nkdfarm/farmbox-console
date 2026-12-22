@@ -2,17 +2,18 @@
 // loop"), opened from "Change its settings…" of the window's panel (device.js) by the farm's Admin and Farm manager. This window
 // only: the others keep theirs. Read fresh, one question with every old and new value, then
 //   climate_set      its largest opening, its temperature, P and I (FarmNet's Vent. Ctrl. block)
-//   vent_storm_set   its two storm limits; the release delay and the closed position stay on FarmNet
+//   climate_set      its release delay (Storm Limit block; with the storm code, 0316)
+//   vent_storm_set   its two storm limits (the storm code too); the closed position stays on FarmNet
 //   vent_side_set    the angle up to which the wind counts as on its side: one wind signal for all the windows of that side, said so
 // No copy is kept: the operation log holds the old values, and setting them again undoes it.
 import { el, drawer, toast, busy, confirmDrawer, loading, field } from '../ui.js';
-import { askNow, bad, soft } from '../farmnet/shell.js';
+import { bad, soft } from '../farmnet/shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { isTrial, pointOf } from './windmath.js';
-import { LIMITS, LOOP, SIDE, STORM, arcOf, sideOfSignal, field1, limitsOf, ventDiff, ventSteps, ventWarn, ventWrong } from './ventplan.js';
+import { LIMITS, LOOP, SIDE, STORM, arcOf, sideOfSignal, field1, limitsOf, RELEASE, ventDiff, ventSteps, ventWarn, ventWrong } from './ventplan.js';
 
 let open = false;   // one editor at a time (a double press)
-// v: { name, label, zone }; read(): → { m: its model (params.js deviceOf) with ghId and typeId, rule, ruleErr } read from FarmNet now;
+// v: { name, label, zone, side: the plan's slope, or none }; read(): → { m: its model (params.js deviceOf) with ghId and typeId, rule, ruleErr } read from FarmNet now;
 // storm: the farmnet function knows vent_storm_set; side: and vent_side_set; after(): the panel behind reads again
 export async function openVentEdit(unit, v, read, { storm = true, side = true, after } = {}) {
   if (open) return;
@@ -54,7 +55,7 @@ export async function openVentEdit(unit, v, read, { storm = true, side = true, a
   const box = part('Storm limit: it closes above');
   if (got.v.ruleErr) box.append(bad(`The storm limits could not be read: ${got.v.ruleErr}`));
   else if (!storm) box.append(el('div', 'hint', 'The storm limits cannot be changed from here yet: the platform\'s FarmNet function has to be updated.'));
-  else if (!lim) box.append(el('div', 'hint', 'FarmNet does not hold the rule known here (one limit, lowered while a wind signal is on): it is changed on FarmNet.'));
+  else if (!lim) box.append(el('div', 'hint', 'Its storm limits are the whole roof\'s: they are set together on the Roof windows page.'));
   else {
     const two = el('div', 'ir-targets');
     LIMITS.forEach(([k, label, unit]) => two.append(input(k, label, unit, STORM[k][0], STORM[k][1], 0)));   // whole m/s only (owner, 21 Dec 2026)
@@ -63,6 +64,12 @@ export async function openVentEdit(unit, v, read, { storm = true, side = true, a
     if (isTrial(lim.signal)) box.append(el('div', 'note', 'It follows the corrected wind reading of 20 Dec 2026, still named "Trial" on FarmNet.'));
   }
   if (lim === null || !storm) { delete was.wind; delete was.calm; }
+  // with every logic: how long the wind stays lower before it opens again. Part of the storm protection: the storm code is asked (0316)
+  f.release = field1(m.storm?.get('Release Delay'));
+  if (f.release && !f.release.fixed) {
+    was.release = f.release.was;
+    box.append(input('release', 'Opens again once the wind stayed under the limit for', 's', RELEASE[0], RELEASE[1], 0, 'Shorter opens sooner after a gust and moves the window more often.'));
+  }
 
   // from which angle the wind counts as on its side
   const sg = lim && sideOfSignal(got.v.signal), sideName = sg?.side === 'S' ? 'south' : 'north';
@@ -100,17 +107,18 @@ export async function openVentEdit(unit, v, read, { storm = true, side = true, a
     if (!(await confirmDrawer(turn ? `Change all the ${sideName} windows on FarmNet?` : 'Change this window on FarmNet?', say, 'Change it', diff.some(c => (c.key in STORM && c.to > c.from) || (c.key === 'angle' && c.to < c.from))))) { save.disabled = false; return; }
     busy(save, true, 'Sending…');
     let sent = 0, warned = false;
+    const stormBox = {};   // the storm code, asked once for this save
     for (const s of ventSteps(diff)) {
       const args = s.command === 'climate_set'
-        ? { ghId: m.ghId, typeId: m.typeId, changes: s.changes.map(c => ({ funId: Number(m.vent.fun.id), devId: Number(m.vent.dev.id), ...c })) }
-        : { ghId: m.ghId, typeId: m.typeId, devId: Number(m.storm.dev.id), changes: s.changes };
+        ? { ghId: m.ghId, typeId: m.typeId, changes: s.changes.map(c => ({ funId: Number(m[s.block || 'vent'].fun.id), devId: Number(m[s.block || 'vent'].dev.id), ...c })) }
+        : { ghId: m.ghId, typeId: m.typeId, devId: Number(m.storm.dev.id), ...(s.command === 'vent_storm_set' && v.side ? { side: v.side } : {}), changes: s.changes };
       try {
-        const r = await runCommand(s.command, args, { ctx: { farm: unit } });
+        const r = await runCommand(s.command, args, { ctx: { farm: unit, stormBox } });
         if (r?.warning) { warned = true; toast(r.warning, 'bad'); }
         sent++;
         s.keys.forEach(k => { was[k] = st[k]; });      // on FarmNet already: a second press sends only the rest
       } catch (e) {
-        const what = s.command === 'climate_set' ? 'The opening and the temperature' : s.command === 'vent_side_set' ? 'The wind direction' : 'The storm limits';
+        const what = s.block === 'storm' ? 'The release delay' : s.command === 'climate_set' ? 'The opening and the temperature' : s.command === 'vent_side_set' ? 'The wind direction' : 'The storm limits';
         w.body.prepend(el('div', 'note bad', `${what}: ${e.message}.${sent ? ' The other settings were changed already.' : ''}`));
         w.body.scrollTop = 0;
         busy(save, false, 'Save…');

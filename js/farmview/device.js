@@ -343,7 +343,7 @@ export function openDevice(fv, spec, getState) {
   if (!isVent) return;
   // every roof window together, the zones and their settings (21 Dec 2026)
   const rw = el('button', 'btn', 'Roof windows page'); rw.type = 'button';
-  rw.onclick = () => import('./roofwind.js').then(m => m.openRoofWind(fv, getState));
+  rw.onclick = () => import('./roofwind.js').then(m => m.openRoofWind(fv, getState, spec.zone));
   win.footer.append(rw);
   // its settings, for those who may change them. Read again in the editor: never the numbers of a panel left open
   soft(mayChange(unit)).then(({ v }) => {
@@ -354,7 +354,8 @@ export function openDevice(fv, spec, getState) {
       const id = rule.v?.moves?.length === 1 ? rule.v.moves[0].id : null, sig = id ? await soft(ask(unit, 'custom_measure', { id })) : {};
       return { m, rule: rule.v || null, ruleErr: rule.e || null, signal: sig.v || null, signalErr: sig.e || null, face: fv.site?.ridge?.northFace ?? NORTH_FACE };
     };
-    b.onclick = () => openVentEdit(unit, { name: cur().name, label: cur().label || cur().name, zone: spec.zone }, fresh,
+    const side = () => (getState?.()?.plan?.bays || []).flatMap(x => x.vents || []).find(x => x.name === cur().name)?.side || null;
+    b.onclick = () => openVentEdit(unit, { name: cur().name, label: cur().label || cur().name, zone: spec.zone, side: side() }, fresh,
       { storm: !!v.actions.vent_storm_set, side: !!v.actions.vent_side_set, after: () => { if (!win.closed()) win.again(); } });
     win.footer.append(b);
   });

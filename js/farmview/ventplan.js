@@ -5,6 +5,8 @@
 export const STORM = { wind: [2, 10], calm: [2, 20] };
 // how far from the way a window faces the wind still counts as on its side, in degrees (SIDE in fnlink.ts, the same bounds)
 export const SIDE = [90, 135];
+// how long the wind must stay under the limit before the window opens again, s (FarmNet's Release Delay, block Storm Limit; ZONE.release in fnlink.ts)
+export const RELEASE = [300, 1800];
 const TEMP = '°C';
 // key, FarmNet's parameter (Vent. Ctrl.), what it is called here, its unit, a line of help
 export const LOOP = [
@@ -54,6 +56,7 @@ export function ventDiff(was, st) {
   const one = (key, label, unit) => { const to = n(st[key]); if (n(was[key]) !== null && to !== null && !same(n(was[key]), to)) out.push({ key, label, from: n(was[key]), to, unit }); };
   LOOP.forEach(([k, , label, unit]) => one(k, label, unit));
   LIMITS.forEach(([k, label, unit]) => one(k, `Storm limit, ${label.toLowerCase()}`, unit));
+  one('release', 'Opens again after a storm once the wind stayed lower for', 's');
   one('angle', 'Wind counts as on its side up to', '°');
   return out;
 }
@@ -61,12 +64,13 @@ export function ventDiff(was, st) {
 // why it cannot be sent, or null. f: { cap: field1(...), … }, min: the smallest opening FarmNet holds
 export function ventWrong(diff, was, st, f, min) {
   for (const c of diff) {
-    const [lo, hi] = (c.key === 'angle' ? SIDE : STORM[c.key]) || [f[c.key]?.lo ?? null, f[c.key]?.hi ?? null];
+    const [lo, hi] = (c.key === 'angle' ? SIDE : c.key === 'release' ? RELEASE : STORM[c.key]) || [f[c.key]?.lo ?? null, f[c.key]?.hi ?? null];
     if ((lo !== null && c.to < lo) || (hi !== null && c.to > hi)) return `${c.label}: between ${lo ?? '…'} and ${hi ?? '…'} ${c.unit}`;
   }
   const now = k => n(st[k]) ?? n(was[k]);
   if (diff.some(c => c.key === 'wind' || c.key === 'calm') && now('wind') > now('calm')) return 'The storm limit with the wind on its side cannot be above the other one';
   if (diff.some(c => c.key === 'cap') && min !== null && min !== undefined && now('cap') < min) return `The largest opening cannot be under the smallest one FarmNet holds (${min} %)`;
+  if (diff.some(c => c.key === 'release' && !Number.isInteger(c.to))) return 'The release delay is a whole number of seconds';
   if (diff.some(c => c.key === 'angle' && !Number.isInteger(c.to))) return 'The wind angle is a whole number of degrees';
   if (diff.some(c => (c.key === 'wind' || c.key === 'calm') && !Number.isInteger(c.to))) return 'The storm limits are whole m/s (FarmNet shows a half rounded)';
   return null;
@@ -79,6 +83,7 @@ export function ventWarn(diff) {
   if (up('wind')) out.push(`The window stays open in more wind on its own side than before (up to ${up('wind').to} m/s).`);
   if (up('calm')) out.push(`The window stays open in more wind from the other side than before (up to ${up('calm').to} m/s).`);
   if (diff.some(c => c.key === 'angle' && c.to < c.from)) out.push('The windows of this side stay open in winds that closed them before.');
+  if (diff.some(c => c.key === 'release' && c.to < c.from)) out.push('It opens again sooner after a gust, and moves more often.');
   if (up('cap')) out.push(`It may open wider than now (up to ${up('cap').to} %).`);
   return out;
 }
@@ -86,9 +91,10 @@ export function ventWarn(diff) {
 // the two commands, in the order that never leaves the window less protected in between: what protects more
 // (a storm limit that goes down, a wider wind angle) is sent first, what protects less last
 export function ventSteps(diff) {
-  const storm = diff.filter(c => c.key in STORM), loop = diff.filter(c => !(c.key in STORM) && c.key !== 'angle'), angle = diff.find(c => c.key === 'angle');
+  const storm = diff.filter(c => c.key in STORM), loop = diff.filter(c => !(c.key in STORM) && c.key !== 'angle' && c.key !== 'release'), rel = diff.find(c => c.key === 'release'), angle = diff.find(c => c.key === 'angle');
   const steps = [], turn = angle && { command: 'vent_side_set', changes: { angle: angle.to }, keys: ['angle'] };
   if (loop.length) steps.push({ command: 'climate_set', changes: loop.map(c => ({ param: LOOP.find(l => l[0] === c.key)[1], value: c.to })), keys: loop.map(c => c.key) });
+  if (rel) steps.push({ command: 'climate_set', block: 'storm', changes: [{ param: 'Release Delay', value: rel.to }], keys: ['release'] });
   if (storm.length) steps.push({ command: 'vent_storm_set', changes: Object.fromEntries(storm.map(c => [c.key, c.to])), keys: storm.map(c => c.key) });
   const out = storm.some(c => c.to > c.from) ? steps : steps.reverse();
   return !turn ? out : angle.to > angle.from ? [turn, ...out] : [...out, turn];

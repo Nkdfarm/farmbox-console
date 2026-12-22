@@ -176,7 +176,8 @@ export function undoneBy(o) {
     case 'vent_side_set': return 'Undone by setting the old angle again in the panel of a window of that side on the Farm view';
     case 'vent_storm_set': return 'Undone by setting the old limits again in the window\'s panel on the Farm view';
     case 'wind_zone_set': return 'Undone by setting the old zones again on Farm view › Roof windows';
-    case 'vent_override_set': return 'Undone by ending the override (Cancel) on Farm view › Roof windows; it ends by itself at its time';
+    case 'vent_override_set': return 'Undone by ending the override (End it now) on Farm view › Roof windows; it ends by itself at its time';
+    case 'vent_off_set': return 'Undone on Farm view › Roof windows: Off, or Back to Auto';
     case 'climate_set': return 'Undone by setting the old values again (Farm view › a device › Setpoints…)';
     case 'irrigation_program_start': case 'irrigation_pause': case 'fert_pause': return 'Over, or changed since';
     default: return 'Nothing to undo: start it again if needed';

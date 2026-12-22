@@ -139,6 +139,8 @@ export async function setpoints(ctx, z, st, first = null) {
     catch (e) { if (mine === seq) { box.textContent = ''; box.append(bad(e.message)); } return; }
     if (mine !== seq) return;
     tree = got; typeId = t;
+    // a roof window's value that follows the storm protection (a DIY) is shown, never typed over (22 Dec 2026): Roof windows changes it
+    const roof = id => tree.some(f => /^vent/i.test(f.name || '') && (f.devList || []).some(x => x.id === id && (x.paramList || []).some(q => q.N === 'Max Position')));
     box.textContent = '';
     tree.forEach(fun => (fun.devList || []).forEach(dev => {
       const ps = (dev.paramList || []).filter(p => p.SF !== 0);
@@ -148,7 +150,7 @@ export async function setpoints(ctx, z, st, first = null) {
       ps.forEach(p => {
         const row = el('div', 'fc-param');
         row.append(el('span', null, p.N));
-        const editable = ctx.may && p.EEN !== false;
+        const editable = ctx.may && p.EEN !== false && !(p.DEN === true && roof(dev.id));
         if (!editable) {
           const opt = (p.CLT || []).find(o => String(o.V) === String(num(p.V)));
           row.append(el('b', null, opt ? opt.N : show(p.V, p.U) + (isKlux(p.U) && num(p.V) !== null && !NO_SENSOR(num(p.V)) ? ` ≈ ${Math.round(toWm2(num(p.V)))} ${WM2}` : '')));

@@ -9,6 +9,8 @@ import { BAY_W } from '../site/fb1.js';
 import { AIR_PUMP, recipeWord, routeOf } from '../farmnet/irrigation-records.js';
 import { hit, openDevice, openSetpoints } from './device.js';   // the device windows (read only; 12 Dec 2026)
 import { hasWind } from './wind.js';
+import { readVents, wordOf } from './ventmode.js';
+import { ask as askFn } from '../farmnet/shell.js';
 import { LIGHT_TIP, WM2, isKlux, toWm2 } from '../farmnet/light.js';
 
 // ASSUMED bands (no console page reads the metric_limit table for a zone yet; Devices & API › Limits holds the farm's own,
@@ -266,6 +268,28 @@ export function drawClimate(slot, fv) {
   let last = null;
   // the device window (device.js) reads FarmNet itself and again every 30 s while it is open; nothing here is written
   const openSpec = spec => openDevice(fv, spec, () => last);
+  // Roof windows (roofwind.js): from a house's word, its house; from the rose, the first one with a choice
+  const openRoof = zone => import('./roofwind.js').then(m => m.openRoofWind(fv, () => last, zone, { after: () => { wordsAt = 0; words(); } }));
+  // what each house's roof windows are on, at the top right of its card: AUTO 24° · OVR 50 % · OFF (owner, 22 Dec 2026). Read once a
+  // minute, from the answers every viewer shares (0313); red while the storm holds a window shut, or Off in a hot house
+  let wordsAt = 0;
+  const types = new Map();
+  const words = async () => {
+    if (!hasWind(fv.site) || !last?.plan || Date.now() - wordsAt < 60000) return;
+    wordsAt = Date.now();
+    const state = last, vents = await readVents((action, args) => askFn(fv.farm, action, args), state.plan, types).catch(() => null);
+    // FarmNet did not answer: the last word stays, faded, and says so
+    if (!vents) { zoneBoxes.forEach(({ word }) => { word.classList.add('is-old'); word.title = 'Not read again: FarmNet did not answer. Open to look'; }); return; }
+    zoneBoxes.forEach(({ fn, word }) => {
+      const mine = vents.filter(v => v.zone === fn), zone = state.plan.zones.find(z => z.fn === fn);
+      const q = state.plan.bays.filter(b => b.zone === zone).flatMap(b => b.sensors).find(x => x.t), w = wordOf(mine, q ? state.v(q.t) : null);
+      word.hidden = !w.text;
+      word.textContent = w.text;
+      word.className = `fvc-mode is-${w.mode}${w.storm ? ' is-storm' : ''}${w.hot ? ' is-hot' : ''}`;
+      word.title = `Roof windows: ${w.storm ? 'closed by the storm protection' : w.hot ? 'Off, and hot inside' : { auto: 'automatic', over: 'an override is running', off: 'kept closed', mixed: 'not all on the same' }[w.mode] || ''}. Open to change`;
+      word.setAttribute('aria-label', `${fn}, roof windows ${w.text}. Open to change`);
+    });
+  };
 
   // 1 — the weather card (built once): on top the rose on the left and the wind beside it (direction, force, unit), below
   // across the card's whole width outside T · RH · VPD and the dashboard's forecast tile (owner, 10 Dec 2026)
@@ -285,12 +309,16 @@ export function drawClimate(slot, fv) {
   const ZONES = [['bays14', 'NFT E&F', 'NFT E&F · Bays 1–4'], ['bays57', 'Vine crops', 'Vine crops · Bays 5–7'], ['bay8', 'Strawberries', 'Strab. · Bay 8']];
   const zoneBoxes = ZONES.filter(([key]) => cells[key]).map(([key, fn, title]) => {
     const box = el('div', 'fvc-card fvc-zone' + (key === 'bay8' ? ' is-narrow' : ''));
-    box.append(el('h3', null, title));
+    const head = el('div', 'fvc-zhead'), word = el('button', 'fvc-mode'); word.type = 'button'; word.hidden = true;
+    word.onclick = () => openRoof(fn);
+    const name = el('h3', null, key === 'bay8' && hasWind(fv.site) ? 'Strab.' : title); name.title = title;   // the narrow card: room for the word
+    head.append(name, word);
+    box.append(head);
     const body = el('div', 'fvc-zbody');
     box.append(body);
     cells[key].append(box);
     click(box, () => openSetpoints(fv, fn));
-    return { box, body, fn };
+    return { box, body, fn, word };
   });
 
   const note = el('div', 'fvc-note'); note.hidden = true;
@@ -320,7 +348,7 @@ export function drawClimate(slot, fv) {
     const wind = el('div', 'fvc-wxwind');
     wind.append(cap, force, sw);
     // the rose opens Roof windows · Wind (21 Dec 2026: zones, limits, override, settings; roofwind.js); the rest of the card keeps its way to Sensors
-    if (hasWind(fv.site)) hit(rose, () => import('./roofwind.js').then(m => m.openRoofWind(fv, () => last)), 'Roof windows: the wind, the storm limits and their settings');
+    if (hasWind(fv.site)) hit(rose, () => openRoof(null), 'Roof windows: automatic, override or off, and the storm protection');
     wx.top.replaceChildren(rose, wind);
 
     // outside: T · RH · VPD in one line, light small
@@ -417,6 +445,7 @@ export function drawClimate(slot, fv) {
     last = state;
     paintWeather(state);
     zoneBoxes.forEach(zc => paintZone(zc, state));
+    words();
     requestAnimationFrame(align);
     const err = state.errors?.sources || state.errors?.real;
     note.hidden = !err;

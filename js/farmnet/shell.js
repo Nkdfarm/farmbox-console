@@ -323,7 +323,7 @@ export const commandLog = (farm, limit) => {
   return cached(k, load);
 };
 // op: the registry's side of the command (who, actor, group, page, summary, revert_of), for the operation log (0286)
-export const send = (farm, action, args, changes, op) => fn(FN, { farm: farm.id, action, args, changes, ...(op ? { op } : {}) });
+export const send = (farm, action, args, changes, op, code) => fn(FN, { farm: farm.id, action, args, changes, ...(op ? { op } : {}), ...(code ? { code } : {}) });
 export const soft = p => Promise.resolve(p).then(v => ({ v }), e => ({ e: e?.message || String(e) }));   // one section failing does not blank the page
 
 export const num = v => { const n = Number(v); return v !== null && v !== '' && Number.isFinite(n) ? n : null; };

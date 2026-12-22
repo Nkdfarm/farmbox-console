@@ -480,6 +480,18 @@ function openActions(p) {
     });
   }
 
+  // your storm code (0316): four digits you choose, asked before the storm protection of the roof windows is changed
+  if (p.active && self) {
+    const at = el('div', 'field'); list.append(at);
+    import('./stormcode.js').then(m => m.myCodeCard()).then(c => {
+      if (!c) { at.remove(); return; }
+      const b = el('button', 'btn', c.set ? 'Change your storm code' : 'Set your storm code');
+      b.style.justifyContent = 'flex-start';
+      b.onclick = async () => { d.close(); await c.press(b); };
+      at.append(b, el('div', 'hint', 'Four digits you choose yourself. Asked before the storm protection of the roof windows is changed; 5 wrong tries lock it for 15 minutes.'));
+    }).catch(() => at.remove());
+  }
+
   if (p.active && self) {
     list.append(el('div', 'note', 'This is you: another admin switches you off or removes you.'));
   } else if (p.active) {

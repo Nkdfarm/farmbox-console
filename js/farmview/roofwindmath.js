@@ -34,7 +34,6 @@ export function zoneOf(a, w) {
 }
 // the zone of a compass bearing
 export const zoneOfBearing = (dir, w, face = 335) => zoneOf(180 - Math.abs(Math.abs(m360(dir - face)) - 180), w);
-export const ZONE_NAME = { N: 'North zone', S: 'South zone', R: 'Along the ridge' };
 
 // what a slope's windows see: 'exposed', 'ridge' or 'sheltered'. From FarmNet's own statuses when they were read (they carry
 // the minimum wind and the side hold), else from the angle and speed here
@@ -57,20 +56,9 @@ export function limitsOf(rule) {
   const bad = rule.moves.some(m => m.by === null || m.by > 0);
   if (bad || side.length !== 1 || ridge.length > 1) return { logic: 'other', calm: rule.base };
   // the limits are whole m/s (owner, 21 Dec 2026), which FarmNet reads back as they are; it rounds only a half shift (−8.5 reads −9:
-  // farmnet-windows-setting/docs/farmnet-learned.md). A half set by hand on FarmNet shows as the whole next to it: the controller's
-  // own value (cal, confirmBy) puts the real one back when that sector is on, and a half is never saved again (settingsChecks)
+  // farmnet-windows-setting/docs/farmnet-learned.md). A half set by hand on FarmNet shows as the whole next to it, and is never saved
   return { logic: ridge.length ? 'new' : 'old', calm: rule.base, wind: r2(rule.base + side[0].by), ridge: ridge.length ? r2(rule.base + ridge[0].by) : null,
-    sure: { calm: true, wind: true, ridge: true },
     sideId: side[0].id ?? null, ridgeId: ridge[0]?.id ?? null, sideName: side[0].name, ridgeName: ridge[0]?.name ?? null };
-}
-// the limit the controller is using now (its Storm Wind Speed, "cal") in a sector known from the statuses → { key, value } when it
-// settles a rounded read (within 0.5 of it), else null: a value further off is a read of another moment (the statuses and the
-// parameters are read apart), never taken
-const KEY_OF = { exposed: 'wind', ridge: 'ridge', sheltered: 'calm' };
-export function confirmBy(lim, sector, cal) {
-  const key = KEY_OF[sector];
-  if (!key || !lim || (lim.logic !== 'new' && lim.logic !== 'old') || !Number.isFinite(cal) || !Number.isFinite(lim[key])) return null;
-  return Math.abs(cal - lim[key]) <= 0.5 + 1e-9 ? { key, value: r2(cal) } : null;
 }
 export const limitIn = (lim, sector) => (sector === 'exposed' ? lim.wind : sector === 'ridge' ? (lim.ridge ?? lim.calm) : lim.calm);
 
@@ -119,35 +107,6 @@ export function findMeasures(sources) {
   return out;
 }
 
-// why a window is where it is, in words. w: { pos, cap, lim, sector, storm, timer, release, over, overEnd, logic, speed }
-export function reasonOf(w) {
-  const ms = x => (x === null || x === undefined ? '—' : (Math.round(x * 10) / 10).toFixed(1));
-  if (w.over) return { kind: 'override', text: `Override${w.overPos !== null && w.overPos !== undefined ? ` at ${Math.round(w.overPos)} %` : ''}${w.overLeft ? ` · ends in ${mmss(w.overLeft)}` : ''}${w.storm ? ' · the storm limit still shuts it' : ''}` };
-  if (w.storm && w.speed !== null && w.lim !== null && w.speed > w.lim) return { kind: 'storm', text: `Storm: ${ms(w.speed)} > ${ms(w.lim)} m/s · ${SECTOR_WORDS[w.sector] || 'limit'}` };
-  if (w.storm) {
-    const left = w.release !== null && w.timer !== null ? Math.max(0, w.release - w.timer) : null;
-    return { kind: 'release', text: `Shut · reopens${left !== null ? ` in ${mmss(left)}` : ''} if the wind stays under ${ms(w.lim)} m/s` };
-  }
-  if (w.pos !== null && w.pos > 0.5) return { kind: 'open', text: `Ventilating · ${w.logic === 'new' ? SECTOR_WORDS[w.sector] || '' : 'old logic'}${w.cap !== null && w.cap < 100 ? ` · capped at ${Math.round(w.cap)} %` : ''}` };
-  return { kind: 'closed', text: `Closed · no ventilation asked${w.logic === 'new' && w.sector ? ` · ${SECTOR_WORDS[w.sector]}` : ''}` };
-}
-export const mmss = s => { const x = Math.max(0, Math.round(s)); return x >= 3600 ? `${Math.floor(x / 3600)} h ${Math.floor(x % 3600 / 60)} min` : `${Math.floor(x / 60)}:${String(x % 60).padStart(2, '0')}`; };
-
-// today's counts of one window from its calculated position, one value a minute: minutes open, storm shuts (from open to 0
-// while its activation condition is the storm), short cycles (shut again less than 5 minutes after it reopened)
-export function countsOf(pos, act) {
-  let open = 0, shuts = 0, short = 0, was = null, reopened = null;
-  pos.forEach((p, i) => {
-    if (p === null || p === undefined) return;
-    const isOpen = p > 0.5;
-    if (isOpen) open++;
-    if (was !== null && !was && isOpen) reopened = i;
-    if (was && !isOpen && act?.[i] === 4) { shuts++; if (reopened !== null && i - reopened < 5) short++; }
-    was = isOpen;
-  });
-  return { open, shuts, short };
-}
-
 // ── settings ──────────────────────────────────────────────────────────────────
 // what the page edits: { w, minWind, hold, steps: { exposed, ridge, sheltered }, wind, ridge, calm, release }
 // edits against the live values → { zone: {...} | null (wind_zone_set changes), storm: bool, release: bool, rows: [{ what, from, to }] }
@@ -169,10 +128,10 @@ export function settingsDiff(live, ed) {
     if (b && (!a || !same(a[0], b[0]) || !same(a[1], b[1]))) { steps[word] = b; rows.push({ what: `Cap steps, ${SECTOR_WORDS[k]}`, from: a ? `${a[0]} / ${a[1]}` : null, to: `${b[0]} / ${b[1]}`, unit: 'm/s' }); }
   }
   if (Object.keys(steps).length) zone.steps = steps;
-  // a storm limit not known exactly (live null: the read was rounded) and left empty is no change; once one changes, all three go
+  // once one storm limit changes, all three go
   const storm = stormWrite(live, ed);
   if (storm) [['wind', 'Storm limit, wind on its slope'], ['ridge', 'Storm limit, along the ridge'], ['calm', 'Storm limit, other slope']]
-    .forEach(([k, what]) => { if (!same(live[k], ed[k])) rows.push({ what, from: live[k] ?? (live.about?.[k] || null), to: ed[k], unit: 'm/s', perWindow: true }); });
+    .forEach(([k, what]) => { if (!same(live[k], ed[k])) rows.push({ what, from: live[k], to: ed[k], unit: 'm/s', perWindow: true }); });
   const release = !same(live.release, ed.release);
   if (release) rows.push({ what: 'Time to release', from: live.release, to: ed.release, unit: 's', perWindow: true });
   return { zone: Object.keys(zone).length ? zone : null, storm, release, rows };
@@ -192,10 +151,10 @@ export function settingsChecks(ed, live = null) {
   out('release', ed.release, 'Time to release', 's');
   if (Number.isFinite(ed.hold) && !Number.isInteger(ed.hold)) bad.push('Side hold: whole seconds');
   if (Number.isFinite(ed.release) && !Number.isInteger(ed.release)) bad.push('Time to release: whole seconds');
-  // the three storm limits are sent together, so once one changes each must be typed in: one FarmNet shows rounded is left empty
+  // the three storm limits are sent together, so once one changes each must be known
   const sw = !live || stormWrite(live, ed);
   for (const [k, what] of [['wind', 'Storm limit, wind on its slope'], ['ridge', 'Storm limit, along the ridge'], ['calm', 'Storm limit, other slope']]) {
-    if (ed[k] === null || ed[k] === undefined) { if (sw) bad.push(`${what}: type it — the three are sent together, and FarmNet shows this one rounded${live?.about?.[k] ? ` (${live.about[k]} m/s)` : ''}`); }
+    if (ed[k] === null || ed[k] === undefined) { if (sw) bad.push(`${what}: not read from FarmNet, and the three are sent together`); }
     else { out(k, ed[k], what, 'm/s'); if (Number.isFinite(ed[k]) && !Number.isInteger(ed[k]) && (sw || !live)) bad.push(`${what}: whole m/s only (FarmNet shows a half rounded)`); }
   }
   if (ed.calm > HIGHEST_CALM) bad.push(`Storm limit, other slope: ${ed.calm} m/s is above ${HIGHEST_CALM}, the highest tried on FB1`);
@@ -213,6 +172,97 @@ export function settingsChecks(ed, live = null) {
   if (live && ed.w > live.w) warn.push('A wider ridge band: winds that counted as on a slope now count as along the ridge (the higher limit).');
   if (live && ed.release < live.release) warn.push('A shorter release: the windows reopen sooner after a gust, and cycle more.');
   return { bad, warn };
+}
+
+// ── the simple page (owner, 22 Dec 2026): one opening temperature, one angle, and for each sector "fully open to" and "closed above" ──
+// face: the wind on the window's own slope, ridge: along the ridge, lee: from behind. mid: where the 75 % step gives way to 50 %, put
+// there by the system half-way, and left out (100 → 50 at once) when the two numbers are 1 m/s apart or less.
+export const SECTORS = ['face', 'ridge', 'lee'];
+const STEPS_AT = { face: 'exposed', ridge: 'ridge', lee: 'sheltered' }, LIMIT_AT = { face: 'wind', ridge: 'ridge', lee: 'calm' };
+export const SECTOR_AT = { exposed: 'face', ridge: 'ridge', sheltered: 'lee' };
+// both face steps under any wind that counts: 50 % from the moment the wind is on the slope, which starts at the minimum wind (22 Dec 2026)
+const AT_ONCE = [0.5, 0.6];
+const midOf = (full, shut) => (shut - full <= 1 ? full : (full + shut) / 2);
+
+// the live values (liveSettings of the page) → { w, z: { face: { full, mid, shut }, … } }, or null while something is not read.
+// Under the minimum wind no zone is taken, so a face or ridge step below it only acts from the minimum wind on
+export function simpleOf(L) {
+  const z = {};
+  for (const k of SECTORS) {
+    const s = L?.steps?.[STEPS_AT[k]], shut = L?.[LIMIT_AT[k]];
+    if (!s || !Number.isFinite(shut) || !Number.isFinite(L.minWind) || !Number.isFinite(L.w)) return null;
+    const lo = k === 'lee' ? 0 : L.minWind, full = Math.min(shut, Math.max(lo, s[0])), mid = Math.min(shut, Math.max(lo, s[1]));
+    z[k] = { full, mid: mid - full < 0.15 ? full : mid, shut };
+  }
+  return { w: L.w, z };
+}
+// [from, to, largest opening %] up to where it closes
+export const bandsOf = q => [[0, q.full, 100], [q.full, q.mid, 75], [q.mid, q.shut, 50]].filter(([a, b]) => b - a > 1e-9);
+// one press of + or −: to the next whole m/s, the middle step put half-way again; null when it would go past its bounds
+// was: the live sector — back on its two numbers, its own middle step comes back too
+export function nudge(q, key, d, was = null) {
+  const v = d > 0 ? Math.floor(q[key]) + 1 : Math.ceil(q[key]) - 1, full = key === 'full' ? v : q.full, shut = key === 'shut' ? v : q.shut;
+  if (was && full === was.full && shut === was.shut) return { ...was };
+  return full >= 1 && full < shut && shut <= HIGHEST_CALM ? { full, mid: midOf(full, shut), shut } : null;
+}
+const sameQ = (a, b) => a.full === b.full && a.mid === b.mid && a.shut === b.shut;
+// what FarmNet has to hold for it: the live values, with the sectors that were changed written anew. The minimum wind is the face's
+// "fully open to": from there on the wind counts as on a slope
+export function designFrom(s, L) {
+  const was = simpleOf(L), out = { ...L, w: s.w, steps: { ...L.steps } };
+  for (const k of SECTORS) {
+    const q = s.z[k];
+    if (sameQ(q, was.z[k])) continue;
+    out[LIMIT_AT[k]] = q.shut;
+    if (k === 'face') out.minWind = q.full;
+    out.steps[STEPS_AT[k]] = q.mid > q.full ? [q.full, q.mid] : k === 'face' ? [...AT_ONCE] : [q.full, r2(q.full + 0.1)];
+  }
+  return out;
+}
+// why it cannot be saved, in the page's words
+export function simpleWrong(s, L) {
+  const bad = [], z = s.z, was = simpleOf(L), B = BOUNDS;
+  if (!(s.w >= B.w[0] && s.w <= B.w[1])) bad.push(`The angle is between ${B.w[0]} and ${B.w[1]}°.`);
+  if (!sameQ(z.face, was.z.face)) {
+    if (z.face.full < B.minWind[0] || z.face.full > B.minWind[1]) bad.push(`Wind on the window: fully open to between ${B.minWind[0]} and ${B.minWind[1]} m/s.`);
+    if (z.face.shut > B.wind[1]) bad.push(`Wind on the window: closed above ${B.wind[1]} m/s at most.`);
+  }
+  if (z.face.full > z.ridge.full || z.ridge.full > z.lee.full) bad.push('"Fully open to" must rise: wind on the window, then along the ridge, then from behind.');
+  if (z.face.shut > z.ridge.shut || z.ridge.shut > z.lee.shut) bad.push('"Closed above" must rise: wind on the window, then along the ridge, then from behind.');
+  return bad;
+}
+// the value most of them hold, and which do not: [{ name, v }] → { v, odd: [names] }
+// as many of the one as of the other: the lower values, the stricter limits
+export function commonOf(list) {
+  const n = new Map(); list.forEach(x => { const k = JSON.stringify(x.v); n.set(k, (n.get(k) || 0) + 1); });
+  const sum = k => [JSON.parse(k)].flat().reduce((a, x) => a + (Number(x) || 0), 0), top = [...n].sort((a, b) => b[1] - a[1] || sum(a[0]) - sum(b[0]))[0];
+  return top ? { v: JSON.parse(top[0]), odd: list.filter(x => JSON.stringify(x.v) !== top[0]).map(x => x.name) } : { v: null, odd: [] };
+}
+// a window's largest opening as FarmNet holds it (climate_diy_get): { open, on } — on: both storm steps work. null: not as known here
+export function stepsOn(read) {
+  const d = read?.diy ?? read, open = Number(d?.time?.[0]?.bv), inf = Array.isArray(d?.influe) ? d.influe : [];
+  return !Array.isArray(d?.time) || !Number.isFinite(open) ? null : { open, on: inf.length === 2 && inf.every(f => (Array.isArray(f?.en) ? f.en[0] : f?.en) === true) };
+}
+// what a house's windows are on: the word of its card and the page's switch. w: { off, over, overPos, temp }
+export function modeOf(ws) {
+  if (!ws.length) return { mode: null, text: '' };
+  const kind = w => (w.over ? 'over' : w.off ? 'off' : 'auto'), kinds = new Set(ws.map(kind)), mode = kinds.size > 1 ? 'mixed' : kind(ws[0]);
+  const one = k => { const c = commonOf(ws.map(w => ({ name: '', v: w[k] ?? null }))); return c.odd.length ? null : c.v; };
+  const n = x => String(Math.round(x * 10) / 10);
+  if (mode === 'over') { const p = one('overPos'); return { mode, text: p === null ? 'OVR' : `OVR ${n(p)} %` }; }
+  if (mode === 'auto') { const t = one('temp'); return { mode, text: t === null ? 'AUTO' : `AUTO ${n(t)}°` }; }
+  return { mode, text: mode === 'off' ? 'OFF' : 'MIXED' };
+}
+export const hoursOf = s => { const m = Math.max(0, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
+// why the windows of a slope are where they are. w: { off, over, overLeft, storm, limNow, cap, release }, speed: the 2-minute wind
+export function whyOf(w, speed) {
+  const n = x => String(Math.round(x * 10) / 10), high = w.limNow !== null && speed !== null && speed > w.limNow;
+  const storm = high ? `storm: ${n(speed)} is above ${n(w.limNow)} m/s` : `storm: opens again after ${w.release ? hoursOf(w.release) : 'a while'} of less wind`;
+  if (w.storm) return { kind: 'storm', text: w.over ? `${storm} (override waiting)` : storm };
+  if (w.over) return { kind: 'over', text: `override${w.overLeft ? `, ${hoursOf(w.overLeft)} left` : ''}` };
+  if (w.off) return { kind: 'off', text: 'Off: kept closed' };
+  if (w.cap !== null && w.cap < 100) return { kind: 'step', text: `storm step, at most ${Math.round(w.cap)} %` };
+  return { kind: 'auto', text: 'follows the temperature' };
 }
 
 // ── the replay (simulator: windsim/, a copy of farmnet-windows-setting/sim) ───────────────────────────────────────────────
@@ -234,19 +284,10 @@ export function traceOf(rows, dt = 10, seed = 7) {
   }
   return out;
 }
-// tomorrow's hourly forecast → rows a minute (the station read 0.9–2× the model on 20–21 Dec: `k` scales it)
-export function forecastRows(hours, k = 1.3) {
-  const out = [];
-  for (const h of hours) for (let i = 0; i < 60; i++) out.push({ speed: h.speed === null ? null : h.speed * k, dir: h.dir });
-  return out;
-}
-
 // live and edited through the simulator → { rows: [{ what, a, b }], broken: [..] (edited only), hours }
 export function replay(sim, liveS, editS, traces) {
   const run = s => { const set = sim.fb1Bay1(simDesign(sim.LIVE, s), { dt: 10 }); return sim.evaluate(set, traces); };
-  // a storm limit known only rounded (null) runs at the value read (liveS.read), as near as the page knows it
-  const fill = x => ({ ...x, ...Object.fromEntries(['wind', 'ridge', 'calm'].map(k => [k, x[k] ?? liveS[k] ?? liveS.read?.[k] ?? null])) });
-  const A = run(fill(liveS)), Bx = run(fill(editS)), pick = (r, n) => r[n] || {};
+  const A = run(liveS), Bx = run(editS), pick = (r, n) => r[n] || {};
   const rows = [];
   for (const [n, word] of [['S2_Win1', 'South'], ['S2_Win2', 'North']]) {
     const a = pick(A, n), b = pick(Bx, n);

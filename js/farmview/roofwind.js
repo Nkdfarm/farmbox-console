@@ -1,580 +1,560 @@
-// Farm view › Roof windows (owner, 21 Dec 2026: "integrate all this logic in clear visual setting page with clear wind rose,
-// with his limits identified … override for time with priority 1, so auto always active … a small graph will show the wind
-// force of last 30 minutes"). Plan: docs/plan-roof-windows-wind-page-2026-12-21.md, P1–P4. Mockup: the artifact named there.
-//   Overview (everyone who reads the farm): the rose (zones, each slope's storm limits, the 2-min wind, its last 30 minutes),
-//   the 30-minute graph, a tile per roof window with why it is where it is, tomorrow by hour, today's counts.
-//   Override (the farm's Admin and Farm manager): a timed override of some windows, priority 1 (storm protection still wins).
-//   Settings (the same people): the ridge band's half-width (one handle), the three storm limits, the time to release, the
-//   minimum wind, the side hold, the cap steps; before Save the replay of the last 24 h and tomorrow through the simulator
-//   (windsim/, a copy of farmnet-windows-setting/sim) and every write listed; sent one window first, read back, then the rest.
-// Reads only through askNow (never a kept copy shown as fresh); the logic is in roofwindmath.js (no imports, node-tested).
+// Farm view › Roof windows, the simple page (owner, 22 Dec 2026: "the new window setting page … is too complex … a switch with auto/ovr/off
+// … stay simple and intuitive"). Mock-up: docs/mockups/roof-windows-simple-2026-12-22.html. Opened from the word at the top right of a
+// house's card (AUTO 24° · OVR 50 % · OFF), from the weather rose and from a window's own panel. One house, all its windows:
+//   Auto      its opening temperature; the storm protection — one angle, and for each sector "fully open to" and "closed above" — which is
+//             the WHOLE ROOF's (one set of FarmNet measures for the 16 windows); Advanced: each window's own parameters (ventedit.js)
+//   Override  a position for 30 min to 24 h, FarmNet's Override Ctrl at priority 1
+//   Off       kept closed with no end (vent_off_set)
+// The storm protection acts in all three (priority 0). Changing it, and a hold above 50 %, need the person's storm code (stormcode.js, 0316).
+// NORTH AND SOUTH ARE NEVER MIXED: every window is sent its own rule with its own slope (`side`, from the farm's plan), which the farmnet
+// function checks against the wind signals that window follows; a window whose slope the plan does not say is not sent anything.
+// Reads through askNow (never a kept copy shown as fresh). The arithmetic is in roofwindmath.js (no imports, node-tested).
 import { el, drawer, toast, confirmDrawer, fmtNum, fmtTime } from '../ui.js';
-import { askNow as ask, sourcesOf, nowLocal, fnTime, soft, num, NO_SENSOR, mayChange } from '../farmnet/shell.js';
-import { runCommand } from '../registry.js';
-import { readFarm } from '../weather.js';
+import { askNow, sourcesOf, nowLocal, soft, num, NO_SENSOR, mayChange } from '../farmnet/shell.js';
+import { runCommand, tagCmd } from '../registry.js';
+import { codeFirst } from '../stormcode.js';
 import { stormRule, NORTH_FACE, angDist, pointOf } from './windmath.js';
-import { deviceOf, typeByName, val } from './params.js';
+import { val } from './params.js';
+import { readVents, wordOf } from './ventmode.js';
 import * as M from './roofwindmath.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag, attrs = {}, cls) => { const n = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, x]) => x != null && n.setAttribute(k, String(x))); if (cls) n.setAttribute('class', cls); return n; };
-const st = (text, attrs, cls) => Object.assign(sv('text', attrs, cls), { textContent: text });
-const d1 = x => (x === null || x === undefined ? '—' : fmtNum(Math.round(x * 10) / 10, 1));
-const LIVE_EVERY = 5000, FULL_EVERY = 30000, HIST_EVERY = 60000, TODAY_EVERY = 5 * 60000, FC_EVERY = 30 * 60000;
-const COL = { N: '#5aa9ff', S: '#f5a524', R: '#a693ff' };
+const n1 = x => (x === null || x === undefined ? '—' : String(Math.round(x * 10) / 10));
+const LIVE_EVERY = 5000, FULL_EVERY = 30000;
+const SECTOR_NAME = { face: 'Wind on the window', ridge: 'Wind along the ridge', lee: 'Wind from behind' };
+const TEMP = [15, 35];   // the opening temperature this page offers; FarmNet's own bounds hold too
+const TOP = 18;          // m/s at the right end of a sector's bar
 
 let openNow = null;
-export function openRoofWind(fv, getState) {
-  openNow?.close();
-  const unit = fv.farm, face = Number(fv.site?.ridge?.northFace ?? NORTH_FACE);
-  const S = { vents: [], zones: [], src: null, meas: {}, design: null, rules: new Map(), live: null, hist: null, today: null, fc: null, errors: {}, may: null, at: {}, exact: {} };
-  let closed = false, editing = false, ed = null, replayOut = null, busy = false;
+// getState(): the farm view's last state (its plan and its live numbers); zoneName: the house, null: the first one, with a choice;
+// after(): something was sent (the card's word is read again)
+export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
+  openNow?.();
+  const unit = fv.farm, face = Number(fv.site?.ridge?.northFace ?? NORTH_FACE), ask = (action, args) => askNow(unit, action, args);
+  // the rose is turned as the greenhouse is drawn on the plan: the north slope to the right, the ridge up and down (the sectors lie
+  // square on the house; the dashboard's rose uses the plan's own north, 3° from it)
+  const turn = 360 - face;
+  const S = { vents: [], src: null, meas: {}, design: null, rules: new Map(), unread: [], caps: null, live: null, errors: {}, may: null, types: new Map(), read: false };
+  let closed = false, house = zoneName, view = null, slope = 'S', ed = null, base = null, sending = false, dragging = false, said = '', advanced = false;
+  const ov = { pos: 50, hours: 1 };
   const timers = [];
-  const d = drawer('Roof windows · Wind', `${unit.name || ''} · storm logic, live`, { onClose: () => { closed = true; timers.forEach(clearInterval); if (openNow?.close === d.close) openNow = null; } });
-  openNow = { close: d.close };
+  const dirty = () => !!(ed && base && JSON.stringify(ed) !== JSON.stringify(base));
+  const d = drawer('Roof windows', unit.name || '', {
+    guard: () => (sending ? (toast('Still sending to FarmNet: wait for it to finish', 'warn'), false) : dirty() ? confirmDrawer('Leave without saving?', 'What you changed is not sent to FarmNet.', 'Leave') : true),
+    onClose: () => { closed = true; timers.forEach(clearInterval); if (openNow === d.close) openNow = null; },
+  });
+  openNow = d.close;
   d.box.classList.add('rw-drawer');
   const stamp = el('span', 'hint', 'Reading FarmNet…');
-  d.footer.append(stamp, el('div', 'spacer'), el('span', 'hint', 'Live every 5 s · settings every 30 s'));
+  d.footer.append(stamp);
   d.body.append(el('div', 'hint', 'Reading FarmNet…'));
 
   // ── reading ────────────────────────────────────────────────────────────────
   const plan = () => getState?.()?.plan || null;
-  async function readVents() {
-    const zones = (await ask(unit, 'zones')) || [];
-    const vents = [];
-    await Promise.all(zones.map(async z => {
-      const status = await ask(unit, 'climate_status', { id: z.id });
-      const t = typeByName(status, /vent window/i);
-      if (!t) return;
-      const got = await ask(unit, 'climate_params', { ghId: z.id, typeId: t.typeId });
-      (t.devList || []).forEach(dv => {
-        const m = deviceOf(got?.funList, dv.name);
-        vents.push({ name: dv.name, devId: Number(dv.id), ghId: Number(z.id), typeId: Number(t.typeId), zone: z.name, m });
-      });
-    }));
-    // the side of each window: the plan's (odd south, even north on FB1, as FarmNet's order), else by its number
-    const sides = new Map();
-    (plan()?.bays || []).forEach(b => (b.vents || []).forEach(v => sides.set(v.name, { side: v.side, label: v.label || v.name, bay: b.n })));
-    vents.forEach(v => { const s = sides.get(v.name); v.side = s?.side || (Number(/(\d+)$/.exec(v.name)?.[1]) % 2 ? 'S' : 'N'); v.label = s?.label || v.name; v.bay = s?.bay ?? null; });
-    vents.sort((a, b) => a.zone.localeCompare(b.zone) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-    return vents;
+  // one DIY of a window: { v } what FarmNet sent, { fixed } when it is one value and no DIY, { e } when it could not be read
+  async function diy(v, block, param) {
+    const p = v.m[block]?.get(param);
+    if (!p) return v.m.vent || v.m.override ? { fixed: true } : { e: `FarmNet sent no ${param}` };   // a window without that setting: another rule, not an unread one
+    return p.DEN !== true ? { fixed: true } : soft(ask('climate_diy_get', { deviceId: v.devId, funId: Number(v.m[block].fun.id), SR: Number(p.SR) }));
   }
-  async function readRules(vents) {
-    const out = new Map();
+  // rules: a window's storm limits, null when it follows another rule; unread: the windows FarmNet did not answer for (never taken for
+  // "another rule": no storm change is sent while one is unknown); caps: the largest opening and its two storm steps
+  async function readRules(vents, caps = true) {
+    const out = { rules: new Map(), unread: [], caps: new Map() };
     await Promise.all(vents.map(async v => {
-      const p = v.m.storm?.get('Storm Wind Speed');
-      if (!p || p.DEN !== true) { out.set(v.name, null); return; }
-      const r = await soft(ask(unit, 'climate_diy_get', { deviceId: v.devId, funId: Number(v.m.storm.fun.id), SR: Number(p.SR) }));
-      out.set(v.name, r.v ? stormRule(r.v) : null);
+      const [r, c] = await Promise.all([diy(v, 'storm', 'Storm Wind Speed'), caps ? diy(v, 'vent', 'Max Position') : null]);
+      if (r.e || (!r.fixed && !r.v)) out.unread.push(v.name);
+      out.rules.set(v.name, r.v ? stormRule(r.v) : null);
+      if (caps) out.caps.set(v.name, c.fixed ? { fixed: true } : c.v ? M.stepsOn(c.v) : null);
     }));
     return out;
   }
   async function readDesign(meas) {
     const roles = ['ridge', 'south', 'north', 'stepsExp', 'stepsRidge', 'stepsShel'], ms = {};
-    await Promise.all(roles.map(async k => { const id = M.measureNo(meas[k]?.id); if (id) { const r = await soft(ask(unit, 'custom_measure', { id })); if (r.v) ms[k] = r.v; } }));
-    return { ...M.designOf(ms), ids: Object.fromEntries(roles.map(k => [k, M.measureNo(meas[k]?.id)])) };
+    let lost = false;
+    await Promise.all(roles.map(async k => { const id = M.measureNo(meas[k]?.id); if (id) { const r = await soft(ask('custom_measure', { id })); if (r.v) ms[k] = r.v; else lost = true; } }));
+    return { ...M.designOf(ms), lost, ids: Object.fromEntries(roles.map(k => [k, M.measureNo(meas[k]?.id)])) };
   }
-  // the sources of the live read: the station, the two averages, the design's statuses, each window's position and condition
   function liveIds() {
     const s = S.src || [], P = plan(), ids = new Map();
-    const speed = (P?.weather || []).find(r => r[0] === 'Wind')?.[1], dir = P?.windDir;
-    if (speed) ids.set('speed', speed.id ?? speed);
+    const dir = P?.windDir;
     if (dir) ids.set('dir', dir.id ?? dir);
-    Object.entries(S.meas).forEach(([k, x]) => ids.set(k, x.id));
-    S.vents.forEach(v => {
-      const f = lab => s.find(x => x.group === 'climate' && x.path[1] === v.name && x.path[2] === 'Status' && x.label === lab);
-      const pos = f('Calculated Position'), act = f('Activation Condition');
-      if (pos) ids.set('pos:' + v.name, pos.id);
-      if (act) ids.set('act:' + v.name, act.id);
-    });
+    ['speed2', 'angle2', 'south', 'north', 'ridgeOnlyS', 'ridgeOnlyN'].forEach(k => { if (S.meas[k]) ids.set(k, S.meas[k].id); });
+    S.vents.forEach(v => { const x = s.find(q => q.group === 'climate' && q.path[1] === v.name && q.path[2] === 'Status' && q.label === 'Calculated Position'); if (x) ids.set('pos:' + v.name, x.id); });
     return ids;
   }
-  async function readLive() {
+  async function live() {
     const ids = liveIds(), list = [...new Set(ids.values())].filter(x => typeof x === 'string');
-    if (!list.length) return null;
-    const r = await ask(unit, 'source_real', { srcId: list.join(',') });
-    const by = new Map((Array.isArray(r) ? r : []).map(x => [x.id, x.value]));
-    const v = k => { const n = num(by.get(ids.get(k))); return n === null || NO_SENSOR(n) ? null : n; };
-    return { at: Date.now(), v, ids };
+    if (!list.length) return;
+    const r = await soft(ask('source_real', { srcId: list.join(',') }));
+    S.errors.live = r.e || null;
+    if (r.e) return;
+    const by = new Map((Array.isArray(r.v) ? r.v : []).map(x => [x.id, x.value]));
+    S.live = { at: Date.now(), v: k => { const x = num(by.get(ids.get(k))); return x === null || NO_SENSOR(x) ? null : x; } };
   }
-  async function readHistory(minutes, keys) {
-    const ids = liveIds(), pairs = keys.map(k => [k, ids.get(k)]).filter(([, id]) => typeof id === 'string');
-    if (!pairs.length) return null;
-    const h = await ask(unit, 'source_history', { srcId: pairs.map(p => p[1]).join(','), startTime: nowLocal(minutes), endTime: nowLocal(0) });
-    const order = (h?.idList || []).map(x => x.id), rows = h?.dataList || [];
-    const out = { t: rows.map(r => fnTime(r[0])), lab: rows.map(r => String(r[0] || '').slice(11, 16)) };
-    pairs.forEach(([k, id]) => { const c = order.indexOf(id); out[k] = rows.map(r => (c < 0 ? null : val(r[c + 1]))); });
-    return out;
+  async function readHistory(minutes) {
+    const speed = (plan()?.weather || []).find(r => r[0] === 'Wind')?.[1], dir = plan()?.windDir, a = speed?.id ?? speed, b = dir?.id ?? dir;
+    if (typeof a !== 'string' || typeof b !== 'string') return null;
+    const h = await ask('source_history', { srcId: [a, b].join(','), startTime: nowLocal(minutes), endTime: nowLocal(0) });
+    const order = (h?.idList || []).map(x => x.id), at = id => order.indexOf(id), pick = (r, id) => (at(id) < 0 ? null : val(r[at(id) + 1]));
+    return (h?.dataList || []).map(r => ({ speed: pick(r, a), dir: pick(r, b) }));
   }
-  async function readForecast() {
-    const row = await readFarm(unit.id);
-    if (!row?.lat || !row?.lng) return { none: 'The farm has no place set (Farm setup): no forecast.' };
-    const u = `https://api.open-meteo.com/v1/forecast?latitude=${row.lat}&longitude=${row.lng}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=ms&timezone=${encodeURIComponent(row.timezone || 'auto')}&forecast_days=2`;
-    const j = await (await fetch(u)).json();
-    const h = j?.hourly || {}, today = String(h.time?.[0] || '').slice(0, 10);
-    const hours = (h.time || []).map((t, i) => ({ t, h: Number(String(t).slice(11, 13)), day: String(t).slice(0, 10) === today ? 0 : 1, speed: num(h.wind_speed_10m?.[i]), dir: num(h.wind_direction_10m?.[i]), gust: num(h.wind_gusts_10m?.[i]) }));
-    return { hours, at: Date.now() };
-  }
-
-  const LIVE_KEYS = ['speed', 'dir', 'speed2', 'angle2', 'south', 'north', 'ridge', 'ridgeOnlyS', 'ridgeOnlyN'];
-  async function full(first) {
-    const [vs, may] = await Promise.all([soft(readVents()), first ? soft(mayChange(unit)) : Promise.resolve(null)]);
-    if (may) S.may = may.v || { may: false, actions: {} };
-    S.errors.vents = vs.e || null;
+  // all: the rules and the measures too (at first, and after or just before a change), not only the windows
+  // caps: false just before a save, which does not depend on them (16 reads less)
+  async function full(all, caps = true) {
+    const [vs, may] = await Promise.all([soft(readVents(ask, plan(), S.types)), S.may ? null : soft(mayChange(unit))]);
+    if (may) S.may = may.v || null;
+    S.errors.windows = vs.e || null;
     if (vs.v) S.vents = vs.v;
-    if (first || !S.src) {
-      const src = await soft(sourcesOf(unit));
-      S.errors.src = src.e || null; S.src = src.v || [];
-      S.meas = M.findMeasures(S.src);
-      S.design = await readDesign(S.meas);
+    if (all || !S.design) {
+      if (!S.src?.length) { const src = await soft(sourcesOf(unit)); S.errors.measures = src.e || null; S.src = src.v || []; S.meas = M.findMeasures(S.src); }
+      const [design, r] = await Promise.all([readDesign(S.meas), readRules(S.vents, caps)]);
+      Object.assign(S, { design, rules: r.rules, unread: r.unread }, caps ? { caps: r.caps } : {});
+    } else if (S.unread.length || S.design.lost) {   // only what is missing is asked again
+      const [design, r] = await Promise.all([S.design.lost ? readDesign(S.meas) : S.design, readRules(S.vents.filter(v => S.unread.includes(v.name)), false)]);
+      r.rules.forEach((x, k) => S.rules.set(k, x));
+      Object.assign(S, { design, unread: r.unread });
     }
-    if (first || !S.rules.size) S.rules = await readRules(S.vents);
-    S.at.full = Date.now();
+    S.read = true;
   }
-  async function live() { const r = await soft(readLive()); S.errors.live = r.e || null; if (r.v) S.live = r.v; }
-  async function hist() { const r = await soft(readHistory(30, ['speed', 'dir', 'speed2', 'angle2', 'south', 'north', 'ridgeOnlyS', 'ridgeOnlyN'])); S.errors.hist = r.e || null; if (r.v) S.hist = r.v; }
-  async function today() {
-    const keys = S.vents.flatMap(v => ['pos:' + v.name, 'act:' + v.name]);
-    const mins = Math.max(10, Math.round((Date.now() - fnTime(nowLocal(0).slice(0, 10) + ' 00:00')) / 60000));
-    const r = await soft(readHistory(mins, keys)); S.errors.today = r.e || null; if (r.v) S.today = r.v;
-  }
-  async function fc() { const r = await soft(readForecast()); S.errors.fc = r.e || null; if (r.v) S.fc = r.v; }
 
-  const run = async (fnc, also = true) => { if (closed) return; try { await fnc(); } catch { /* each read keeps its own error */ } if (!closed && also) draw(); };
-  (async () => {
-    await full(true); await live(); draw();
-    await Promise.all([hist(), fc()]); draw();
-    await today(); draw();
-  })();
-  timers.push(setInterval(() => !document.hidden && !busy && run(live), LIVE_EVERY));
-  timers.push(setInterval(() => !document.hidden && !busy && run(() => full(false)), FULL_EVERY));
-  timers.push(setInterval(() => !document.hidden && !busy && run(hist), HIST_EVERY));
-  timers.push(setInterval(() => !document.hidden && !busy && run(today), TODAY_EVERY));
-  timers.push(setInterval(() => !document.hidden && run(fc), FC_EVERY));
-
-  // ── what the page shows, from what was read ────────────────────────────────
-  function now() {
-    const L = S.live, v = k => (L ? L.v(k) : null), w = S.design?.w ?? 30, minWind = S.design?.minWind ?? 4;
-    const a2 = v('angle2'), sp2 = v('speed2'), dir = v('dir'), sp = v('speed');
-    // the bearing of the 2-min wind: FarmNet's folded angle put back on the side the raw vane shows (east or west of the face)
-    const bearing = a2 === null ? dir : dir === null ? (face + a2) % 360 : (angDist(dir, (face + a2) % 360) <= angDist(dir, (face - a2 + 360) % 360) ? (face + a2) % 360 : (face - a2 + 360) % 360);
-    const zone = M.zoneOf(a2, w);
-    const fromStatus = sl => { const side = v(sl === 'S' ? 'south' : 'north'), ro = v(sl === 'S' ? 'ridgeOnlyS' : 'ridgeOnlyN'); return side === null || ro === null ? null : M.sectorOf(sl, { side: side > 50, ridge: ro > 50 }); };
-    const sec = sl => fromStatus(sl) || M.sectorFromWind(sl, zone, sp2, minWind);
-    return { a2, sp2, dir, sp, bearing, zone, w, minWind, sector: { S: sec('S'), N: sec('N') }, known: { S: fromStatus('S'), N: fromStatus('N') } };
+  // ── what it shows ──────────────────────────────────────────────────────────
+  const houses = () => [...new Set(S.vents.map(v => v.zone))];
+  const mine = () => S.vents.filter(v => v.zone === house);
+  const air = () => { const s = getState?.(), z = s?.plan?.zones?.find(x => x.fn === house), b = s?.plan?.bays?.find(x => x.zone === z && x.sensors?.some(q => q.t)); const q = b?.sensors.find(x => x.t); return q ? s.v(q.t) : null; };
+  // the storm rule of every window on the three-part logic; the rest is said and left alone
+  const ruled = () => S.vents.map(v => ({ ...v, lim: M.limitsOf(S.rules.get(v.name) || null) })).filter(v => v.lim.logic === 'new');
+  function liveSettings() {
+    const ws = ruled(), D = S.design || {};
+    const c = M.commonOf(ws.map(w => ({ name: w.name, v: [w.lim.wind, w.lim.ridge, w.lim.calm] })));
+    return { w: D.w ?? null, minWind: D.minWind ?? null, hold: D.hold ?? null, steps: { ...D.steps }, wind: c.v?.[0] ?? null, ridge: c.v?.[1] ?? null, calm: c.v?.[2] ?? null, release: 600, odd: c.odd };
   }
-  function windowsNow(n) {
-    return S.vents.map(v => {
-      const m = v.m, lim = M.limitsOf(S.rules.get(v.name) || null), L = S.live;
-      const pos = L ? L.v('pos:' + v.name) : null, act = L ? L.v('act:' + v.name) : null;
-      const storm = (m.storm?.n('Active') ?? 0) > 0 || act === 4;
-      // Active, as device.js and wind.js read it: FarmNet leaves Enable ticked when the Timer runs out (seen on S2_Win2, 21 Dec 2026
-      // 22:58), so Enable alone would show an override that ended long ago; Enable counts only while its Timer still runs
-      const over = (m.override?.n('Active') ?? ((m.override?.n('Enable') ?? 0) > 0 && (m.override?.n('Timer') ?? 0) > 0 ? 1 : 0)) > 0;
-      const sector = n.sector[v.side];
-      const cal = m.storm?.n('Storm Wind Speed') ?? null;
-      const limNow = cal ?? (lim.logic === 'new' || lim.logic === 'old' ? M.limitIn(lim, sector) : null);
-      // the controller's own limit settles a limit FarmNet shows rounded (−8.5 reads −9), for the rest of this page's life
-      const c = n.known[v.side] ? M.confirmBy(lim, n.known[v.side], cal) : null;
-      if (c) (S.exact[v.name] ||= {})[c.key] = c.value;
-      const ex = S.exact[v.name] || {};
-      ['wind', 'ridge', 'calm'].forEach(k => { if (ex[k] !== undefined && lim[k] !== undefined) { lim[k] = ex[k]; lim.sure = { ...lim.sure, [k]: true }; } });
-      return { ...v, lim, pos, act, storm, over, sector, limNow, cap: m.vent?.n('Max Position') ?? null,
-        release: m.storm?.n('Release Delay') ?? null, timer: m.storm?.n(/release delay timer/i) ?? null,
-        overPos: m.override?.n('Position') ?? null, overLeft: m.override?.n('Timer') ?? null };   // seconds, counting down in FarmNet
-    });
+  function restart() {
+    const s = M.simpleOf(liveSettings()), t = M.commonOf(mine().filter(v => v.temp !== null).map(v => ({ name: v.name, v: v.temp })));
+    base = { t: t.v, w: s?.w ?? null, z: s?.z ?? null };
+    ed = structuredClone(base);
   }
+  const mode = () => wordOf(mine(), air());
+  function wind() {
+    const v = k => (S.live ? S.live.v(k) : null), a2 = v('angle2'), dir = v('dir');
+    // the 2-minute angle is folded on the north slope's way (0–180): put back on the side of the ridge the vane shows
+    const one = a2 === null ? null : (face + a2) % 360, two = a2 === null ? null : (face - a2 + 360) % 360;
+    return { speed: v('speed2'), a2, bearing: a2 === null ? dir : dir === null || angDist(dir, one) <= angDist(dir, two) ? one : two };
+  }
+  const sectorNow = (sl, w) => { const z = M.zoneOf(wind().a2, w); return z === null ? null : z === 'R' ? 'ridge' : z === sl ? 'face' : 'lee'; };
+  const canStorm = () => can('vent_storm_set') && can('wind_zone_set') && ed?.z && !S.unread.length && !S.design?.lost;
+  const other = () => S.vents.filter(v => !S.unread.includes(v.name) && !ruled().some(r => r.name === v.name));   // on another rule: left alone
+  const lims = v => `${n1(v.lim.wind)} / ${n1(v.lim.ridge)} / ${n1(v.lim.calm)}`;
+  // nothing is sent through a farmnet function older than this page (vent_off_set came with the side check and the storm code)
+  const can = a => !!(S.may?.may && S.may.actions?.vent_off_set && S.may.actions[a]);
 
   // ── drawing ────────────────────────────────────────────────────────────────
+  let nowBox = null, rose = null, marks = [];
+  const btn = (text, f, cls, on) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; if (f) b.dataset.f = f; b.onclick = on; return b; };
   function draw() {
     if (closed) return;
-    const keep = d.body.scrollTop, n = now(), wins = windowsNow(n);
-    const nodes = [];
-    Object.entries(S.errors).forEach(([k, e]) => { if (e && k !== 'fc') nodes.push(el('div', 'note bad', `FarmNet (${k}): ${e}`)); });
-    if (S.design?.problems?.length) nodes.push(el('div', 'note warn', `The zone measures on FarmNet: ${S.design.problems.join('; ')}.`));
-    if (!Object.keys(S.meas).some(k => ['ridge', 'south', 'north'].includes(k))) nodes.push(el('div', 'note warn', 'FarmNet has no zone measures of the new logic ("Trial wind along ridge…"): the page shows the windows, nothing of the zones.'));
-    nodes.push(topBar(wins));
-    const grid = el('div', 'rw-grid');
-    const left = el('div', 'rw-col rw-main'), right = el('div', 'rw-col rw-side');
-    left.append(roseCard(n, wins), graphCard(n, wins));
-    right.append(overrideCard(wins), forecastCard(n), todayCard(wins));
-    grid.append(left, right);
-    nodes.push(grid, tilesCard(n, wins));
-    if (editing) nodes.push(editCard(n, wins));
+    const top = d.body.scrollTop, had = document.activeElement?.dataset?.f, nodes = [];
+    marks = []; rose = null;
+    Object.entries(S.errors).forEach(([k, e]) => { if (e) nodes.push(el('div', 'note bad', `FarmNet (${k}): ${e}`)); });
+    if (!S.vents.length) { d.body.replaceChildren(...nodes, el('div', 'note', S.errors.windows ? 'The windows could not be read.' : 'FarmNet has no roof window on this farm.')); return; }
+    const m = mode();
+    if (!view) view = m.mode === 'over' ? 'O' : m.mode === 'off' ? 'X' : 'A';
+    const head = el('div', 'rw-head'), names = el('div');
+    names.append(el('h3', null, house), el('div', 'hint', `${mine().length} roof window${mine().length > 1 ? 's' : ''}, all together`));
+    head.append(names, el('div', 'spacer'), el('span', 'rw-word is-' + m.mode + (m.hot ? ' is-hot' : ''), m.text));
+    if (!zoneName && houses().length > 1) {
+      const row = el('div', 'rw-chips');
+      houses().forEach(h => { const b = btn(h, 'h:' + h, 'rw-chip', async () => { if (h === house || (dirty() && !(await confirmDrawer('Leave without saving?', 'What you changed is not sent to FarmNet.', 'Leave')))) return; house = h; view = null; restart(); draw(); }); b.setAttribute('aria-pressed', h === house); row.append(b); });
+      nodes.push(row);
+    }
+    const sw = el('div', 'rw-switch'); sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', 'Auto, override or off');
+    [['A', 'Auto'], ['O', 'Override'], ['X', 'Off']].forEach(([k, t]) => { const b = btn(t, 'v:' + k, 'is-' + k, () => { view = k; said = ''; draw(); }); b.setAttribute('aria-pressed', view === k); sw.append(b); });
+    nowBox = el('div', 'rw-now');
+    nodes.push(head, sw, el('div', 'hint', 'Storm protection stays on in all three.'), nowBox);
+    if (m.mode === 'mixed') nodes.push(el('div', 'note warn', 'The windows of this house are not all on the same: ' + mine().map(v => `${v.name} ${v.over ? 'override' : v.off ? 'off' : 'auto'}`).join(', ') + '.'));
+    if (m.hot) nodes.push(el('div', 'note bad', `The windows are Off and it is ${n1(air())} °C inside.`));
+    if (S.may?.may && !S.may.actions?.vent_off_set) nodes.push(el('div', 'note warn', 'To read only for now: changing needs the new version of the farmnet function.'));
+    nodes.push(...stepsNotes());
+    if (S.may && !S.may.may) nodes.push(el('div', 'hint', 'To read. The farm\'s Admin and Farm manager change it.'));
+    nodes.push(view === 'A' ? autoPart(m) : view === 'O' ? overPart(m) : offPart(m));
     d.body.replaceChildren(...nodes);
-    d.body.scrollTop = keep;
-    stamp.textContent = S.live ? `Read ${fmtTime(new Date(S.live.at))}` : 'Not read yet';
+    d.body.scrollTop = top;
+    if (had) d.body.querySelector(`[data-f="${CSS.escape(had)}"]`)?.focus({ preventScroll: true });
+    paintNow();
   }
 
-  function topBar(wins) {
-    const bar = el('div', 'rw-top');
-    const ov = wins.filter(w => w.over);
-    bar.append(el('span', 'rw-chip ' + (ov.length ? 'is-over' : 'is-auto'), ov.length ? `Override on ${ov.length} window${ov.length > 1 ? 's' : ''}` : 'Auto on every window'));
-    const newOnes = wins.filter(w => w.lim.logic === 'new').length;
-    bar.append(el('span', 'hint', `${wins.length} roof windows · ${newOnes} on the new zone logic · ${wins.length - newOnes} on the old`));
-    bar.append(el('div', 'spacer'));
-    if (S.may?.may) {
-      const b = el('button', 'btn' + (editing ? '' : ' btn-primary'), editing ? 'Close the settings' : 'Edit settings…'); b.type = 'button';
-      b.onclick = () => { editing = !editing; if (editing) ed = startEdit(wins); replayOut = null; draw(); if (editing) setTimeout(() => d.body.querySelector('.rw-edit')?.scrollIntoView({ behavior: 'smooth' }), 50); };
-      bar.append(b);
+  // the two storm steps (75 and 50 %) of a window that is not Off: switched off, or gone, they protect nothing. The whole roof is told
+  function stepsNotes() {
+    const out = [], cap = v => S.caps?.get(v.name), names = ws => ws.map(v => v.name).join(', ');
+    const off = S.vents.filter(v => cap(v)?.on === false && cap(v).open > 0), fixed = S.vents.filter(v => cap(v)?.fixed), lost = S.vents.filter(v => S.caps && !cap(v));
+    if (off.length) {
+      const n = el('div', 'note bad rw-row'); n.append(el('span', null, `${names(off)}: the 75 and 50 % storm steps are switched off on FarmNet.`), el('div', 'spacer'));
+      if (can('vent_off_set')) { const b = btn('Switch them on', 'steps', 'btn-primary', () => stepsBack(off)); b.disabled = sending; n.append(b); }
+      out.push(n);
     }
-    return bar;
+    if (fixed.length) out.push(el('div', 'note bad', `${names(fixed)}: the largest opening is one fixed value on FarmNet, without the 75 and 50 % storm steps. It is put right on FarmNet.`));
+    if (lost.length) out.push(el('div', 'note warn', `${names(lost)}: the 75 and 50 % storm steps could not be read.`));
+    return out;
+  }
+  async function stepsBack(ws) {
+    if (noSide(ws)) return;
+    if (await ask1('Switch the storm steps on again?', `${ws.map(v => v.name).join(', ')} go to 75 and 50 % again as the wind rises.${ws.some(v => S.caps.get(v.name).open !== 100) ? ` Their largest opening in low wind becomes 100 % (now ${ws.map(v => `${v.name} ${n1(S.caps.get(v.name).open)} %`).join(', ')}): they may open MORE than now.` : ''}`, 'Switch them on', ws.some(v => S.caps.get(v.name).open !== 100))) await sequence('Storm steps', ws.map(v => ({ label: v.name, cmd: 'vent_off_set', args: { ...ids(v), side: v.side, changes: { off: false } } })));
   }
 
-  // the rose: zones as a ring, each slope's limit as an outline, the 2-min wind as a dot, its last 30 minutes as a trail
-  const RK = 9;   // px a m/s
-  const P = (b, r) => [220 + r * Math.sin(b * Math.PI / 180), 220 - r * Math.cos(b * Math.PI / 180)];
-  const arc = (a1, a2, r1, r2) => {
-    const span = ((a2 - a1) % 360 + 360) % 360, big = span > 180 ? 1 : 0, [x1, y1] = P(a1, r2), [x2, y2] = P(a2, r2);
-    if (!r1) return `M220 220 L${x1.toFixed(1)} ${y1.toFixed(1)} A${r2} ${r2} 0 ${big} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} Z`;
-    const [x3, y3] = P(a2, r1), [x4, y4] = P(a1, r1);
-    return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${r2} ${r2} 0 ${big} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} L${x3.toFixed(1)} ${y3.toFixed(1)} A${r1} ${r1} 0 ${big} 0 ${x4.toFixed(1)} ${y4.toFixed(1)} Z`;
-  };
-  function zonesOf(w) {
-    const E = M.edges(w, face);
-    return [{ z: 'N', a: E.wn, b: E.ne, t: 'North' }, { z: 'R', a: E.ne, b: E.es, t: 'Ridge' }, { z: 'S', a: E.es, b: E.sw, t: 'South' }, { z: 'R', a: E.sw, b: E.wn, t: 'Ridge' }];
-  }
-  function rose(w, lims, opts = {}) {
-    const svg = sv('svg', { viewBox: '-20 -10 480 460', role: 'img', 'aria-label': opts.label || 'Wind rose' }, 'rw-rose');
-    const Z = zonesOf(w);
-    Z.forEach(z => { svg.append(sv('path', { d: arc(z.a, z.b, 166, 184), fill: COL[z.z], 'fill-opacity': 0.55 })); const mid = (z.a + (((z.b - z.a) % 360 + 360) % 360) / 2) % 360, [x, y] = P(mid, 175); svg.append(st(z.t, { x: x.toFixed(1), y: (y + 4).toFixed(1), 'text-anchor': 'middle' }, 'rw-zl')); });
-    [5, 7.5, 10, 16].forEach(s => { svg.append(sv('circle', { cx: 220, cy: 220, r: s * RK, fill: 'none' }, 'rw-ring')); svg.append(st(String(s), { x: 223, y: (220 - s * RK - 3).toFixed(1) }, 'rw-rl')); });
-    // each slope's limit by zone: south-slope windows orange, north-slope blue dashed
-    if (lims) for (const [sl, cls] of [['S', 'rw-envS'], ['N', 'rw-envN']]) {
-      const per = { [sl]: lims.wind, R: lims.ridge ?? lims.calm, [sl === 'S' ? 'N' : 'S']: lims.calm };
-      Z.forEach(z => { const v = per[z.z]; if (Number.isFinite(v)) svg.append(sv('path', { d: arc(z.a, z.b, 0, Math.min(v, 18) * RK) }, cls)); });
-    }
-    // the ridge and the slopes, turned like the plan
-    const g = sv('g', { transform: `rotate(${face - 360} 220 220)` });
-    g.append(sv('rect', { x: 186, y: 202, width: 68, height: 36, rx: 3 }, 'rw-house'), sv('line', { x1: 186, y1: 220, x2: 254, y2: 220 }, 'rw-ridge'),
-      st('N slope', { x: 220, y: 214, 'text-anchor': 'middle' }, 'rw-sl rw-slN'), st('S slope', { x: 220, y: 233, 'text-anchor': 'middle' }, 'rw-sl rw-slS'));
-    svg.append(g);
-    [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, b]) => { const [x, y] = P(b, 205); svg.append(st(t, { x: x.toFixed(1), y: (y + 4).toFixed(1), 'text-anchor': 'middle' }, 'rw-cp')); });
-    return svg;
-  }
-  function roseCard(n, wins) {
-    const card = el('section', 'rw-card rw-rosecard');
-    const lims = (wins.find(x => x.lim.logic === 'new') || {}).lim || null;
-    const svg = rose(n.w, lims, { label: `Wind rose: zones, storm limits, the wind ${d1(n.sp2)} m/s from ${Math.round(n.bearing ?? 0)}°` });
-    // the last 30 minutes
-    const H = S.hist;
-    if (H?.speed2?.length) {
-      const k0 = Math.max(0, H.speed2.length - 30);
-      for (let k = k0; k < H.speed2.length - 1; k++) {
-        const a = H.angle2?.[k], dr = H.dir?.[k], s = H.speed2[k];
-        if (a === null || a === undefined || s === null) continue;
-        const b = dr === null || dr === undefined ? (face + a) % 360 : (angDist(dr, (face + a) % 360) <= angDist(dr, (face - a + 360) % 360) ? (face + a) % 360 : (face - a + 360) % 360);
-        const [x, y] = P(b, Math.min(s, 18) * RK);
-        svg.append(sv('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 3, 'fill-opacity': (0.15 + 0.55 * (k - k0) / 30).toFixed(2) }, 'rw-trail'));
-      }
-    }
-    if (n.bearing !== null && n.sp2 !== null) {
-      const over = wins.some(w => w.limNow !== null && n.sp2 > w.limNow);
-      const [x1, y1] = P(n.bearing, 190), [x2, y2] = P(n.bearing, Math.min(n.sp2, 18) * RK);
-      svg.append(sv('line', { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1) }, 'rw-arrow'),
-        sv('circle', { cx: x2.toFixed(1), cy: y2.toFixed(1), r: 8 }, 'rw-dot' + (over ? ' is-over' : '')));
-    }
-    const facts = el('div', 'rw-facts');
-    facts.append(el('div', 'hint', 'Wind now · 2-min averages, as the storm limits use them'));
-    const big = el('div', 'rw-big'); big.append(el('b', null, d1(n.sp2)), el('span', null, ` m/s from ${n.bearing === null ? '—' : Math.round(n.bearing) + '° ' + pointOf(n.bearing)}`));
-    facts.append(big);
-    if (n.sp !== null) facts.append(el('div', 'hint', `Station now ${d1(n.sp)} m/s from ${n.dir === null ? '—' : Math.round(n.dir) + '°'}`));
-    if (n.a2 !== null) {
-      const E = M.edges(n.w, face), near = Object.entries(E).map(([k, b]) => [k, angDist(n.bearing ?? 0, b)]).sort((p, q) => p[1] - q[1])[0];
-      facts.append(el('div', 'rw-zone', `${M.ZONE_NAME[n.zone] || '—'} · ${Math.round(n.a2)}° off the north face · ${Math.round(near[1])}° from the nearest edge`));
-    }
-    const sl = el('div', 'rw-slopes');
-    for (const [k, word] of [['S', 'South slope windows'], ['N', 'North slope windows']]) {
-      const one = wins.find(w => w.side === k && w.lim.logic === 'new') || wins.find(w => w.side === k);
-      const b = el('div', 'rw-slope rw-slope' + k);
-      b.append(el('div', 'hint', word), el('b', null, one?.limNow === null || one?.limNow === undefined ? '—' : `${d1(one.limNow)} m/s`), el('div', 'hint', M.SECTOR_WORDS[n.sector[k]] || ''));
-      sl.append(b);
-    }
-    facts.append(sl, el('div', 'hint rw-legend', 'Orange: the limit of the south-slope windows in each zone; blue dashed: the north-slope ones. The dot is the 2-min wind; outside an outline that slope shuts. Grey dots: the last 30 minutes.'));
-    const box = el('div', 'rw-rosebox'); box.append(svg, facts);
-    card.append(box);
-    return card;
+  // what changes by itself every 5 s: the two slopes, the arrow and the sector the wind is in. Never the fields under somebody's hand
+  function paintNow() {
+    if (closed || !nowBox) return;
+    const w = wind();
+    nowBox.replaceChildren(...['S', 'N'].map(sl => {
+      const ws = mine().filter(v => v.side === sl), pos = ws.map(v => S.live?.v('pos:' + v.name) ?? null).filter(x => x !== null).map(Math.round);
+      if (!ws.length) return null;
+      const lo = Math.min(...pos), hi = Math.max(...pos), why = M.whyOf(ws.find(v => v.storm) || ws[0], w.speed), b = el('div', 'is-' + why.kind);
+      b.append(el('span', 'hint', `${ws.length} ${sl === 'S' ? 'south' : 'north'} window${ws.length > 1 ? 's' : ''}`), el('b', null, !pos.length ? '—' : hi === 0 ? 'Closed' : lo === hi ? `${hi} % open` : `${lo}–${hi} % open`), el('span', 'hint', why.text));
+      return b;
+    }).filter(Boolean));
+    if (rose && !dragging) paintRose();
+    const here = ed?.w != null ? sectorNow(slope, ed.w) : null;
+    marks.forEach(([k, n]) => { n.hidden = k !== here; });
+    stamp.textContent = S.live ? `Read ${fmtTime(new Date(S.live.at))}` : 'The live numbers are not read yet';
   }
 
-  function graphCard(n, wins) {
-    const card = el('section', 'rw-card');
-    card.append(el('h3', null, 'Last 30 minutes'));
-    const H = S.hist;
-    if (!H?.speed2?.length) { card.append(el('div', 'hint', S.errors.hist ? 'History not read.' : 'Reading the history…')); return card; }
-    const k0 = Math.max(0, H.speed2.length - 31), ks = [...Array(H.speed2.length - k0).keys()].map(i => i + k0);
-    const W = 600, X = i => 36 + (i * (W - 60)) / Math.max(1, ks.length - 1), Y = v => 196 - Math.min(v, 18) * 10.3;
-    const svg = sv('svg', { viewBox: `0 0 ${W} 214`, role: 'img', 'aria-label': 'Wind and each slope\'s storm limit, last 30 minutes' }, 'rw-graph');
-    const lims = (wins.find(x => x.lim.logic === 'new') || {}).lim;
-    ks.forEach((k, i) => { const z = M.zoneOf(H.angle2?.[k] ?? null, n.w); if (z) svg.append(sv('rect', { x: (X(i) - (W - 60) / ks.length / 2).toFixed(1), y: 10, width: ((W - 60) / ks.length + 0.5).toFixed(1), height: 186, fill: COL[z], 'fill-opacity': 0.12 })); });
-    [5, 7.5, 10, 16].forEach(v => svg.append(sv('line', { x1: 36, x2: W - 24, y1: Y(v), y2: Y(v) }, 'rw-gl'), st(String(v), { x: 30, y: Y(v) + 3, 'text-anchor': 'end' }, 'rw-rl')));
-    const line = (vals, cls) => { const pts = ks.map((k, i) => (vals[k] === null || vals[k] === undefined ? null : `${X(i).toFixed(1)},${Y(vals[k]).toFixed(1)}`)).filter(Boolean); if (pts.length > 1) svg.append(sv('polyline', { points: pts.join(' ') }, cls)); };
-    if (lims && (lims.logic === 'new' || lims.logic === 'old')) {
-      const limAt = (sl, k) => { const side = H[sl === 'S' ? 'south' : 'north']?.[k], ro = H[sl === 'S' ? 'ridgeOnlyS' : 'ridgeOnlyN']?.[k];
-        const sec = side === null || side === undefined ? M.sectorFromWind(sl, M.zoneOf(H.angle2?.[k] ?? null, n.w), H.speed2[k], n.minWind) : side > 50 ? 'exposed' : ro > 50 ? 'ridge' : 'sheltered';
-        return M.limitIn(lims, sec); };
-      line(ks.map(k => limAt('S', k)).reduce((o, v, i) => (o[ks[i]] = v, o), []), 'rw-limS');
-      line(ks.map(k => limAt('N', k)).reduce((o, v, i) => (o[ks[i]] = v, o), []), 'rw-limN');
+  // ── Auto ───────────────────────────────────────────────────────────────────
+  function autoPart(m) {
+    const box = el('div', 'rw-part');
+    if (m.mode !== 'auto' && can('vent_off_set')) {
+      const n = el('div', 'note warn rw-row'); n.append(el('span', null, m.mode === 'off' ? 'These windows are Off now.' : m.mode === 'over' ? 'An override is running now.' : 'Not every window is on Auto.'), el('div', 'spacer'), btn('Back to Auto', 'back', 'btn-primary', backToAuto));
+      box.append(n);
     }
-    if (H.speed) line(H.speed, 'rw-raw');
-    line(H.speed2, 'rw-spd');
-    svg.append(st(H.lab[k0] || '', { x: 36, y: 210 }, 'rw-rl'), st(H.lab[H.lab.length - 1] || '', { x: W - 24, y: 210, 'text-anchor': 'end' }, 'rw-rl'));
-    const box = el('div', 'rw-scroll'); box.append(svg);
-    card.append(box, el('div', 'hint', 'White: the 2-min wind (grey: the station each minute). Orange dashed: the south-slope limit; blue: the north-slope limit. Background: the wind\'s zone.'));
-    return card;
+    const temp = el('section', 'rw-sec rw-row'), t0 = el('div'), a = air();
+    t0.append(el('h4', null, 'Opening temperature'), el('div', 'hint', a === null ? 'Air not read' : `Air now ${n1(a)} °C`));
+    const fixed = mine().some(v => v.m.vent?.get('Ventilation Temp')?.DEN === true), mayT = can('climate_set') && !fixed && ed.t !== null;
+    const setT = x => { ed.t = Math.max(TEMP[0], Math.min(TEMP[1], x)); said = ''; draw(); };
+    temp.append(t0, el('div', 'spacer'), stepper(ed.t === null ? '—' : fmtNum(ed.t, 1) + ' °C', 't', mayT, () => setT(Math.ceil(ed.t * 2 - 1e-9) / 2 - 0.5), () => setT(Math.floor(ed.t * 2 + 1e-9) / 2 + 0.5), 'Opening temperature', 'rw-bigstep'));
+    box.append(temp);
+    if (fixed) box.append(el('div', 'hint', 'The opening temperature follows periods of the day: it is changed on FarmNet.'));
+    const oddT = M.commonOf(mine().map(v => ({ name: v.name, v: v.temp }))).odd;
+    if (oddT.length) box.append(el('div', 'note warn', `${oddT.join(', ')} open at another temperature. Saving a new one sets them all.`));
+    box.append(stormPart(), advancedPart(), footer());
+    return box;
+  }
+  function stepper(text, f, on, less, more, label, cls) {
+    const s = el('div', 'rw-stepper' + (cls ? ' ' + cls : '')), a = btn('−', f + '-', '', less), b = btn('+', f + '+', '', more);
+    a.setAttribute('aria-label', `${label}, lower`); b.setAttribute('aria-label', `${label}, higher`);
+    a.disabled = !on || !less; b.disabled = !on || !more;
+    s.append(a, el('b', null, text), b);
+    return s;
+  }
+  function stormPart() {
+    const box = el('section', 'rw-sec'), h = el('div', 'rw-row');
+    h.append(el('h4', null, 'Storm protection'), el('span', 'hint', `the whole roof: ${houses().join(', ')}`));
+    box.append(h);
+    const left = other(), L = liveSettings();
+    if (S.unread.length) box.append(el('div', 'note bad', `${S.unread.join(', ')}: the storm limits could not be read. The storm protection is not changed until they are.`));
+    if (S.design?.problems?.length) box.append(el('div', 'note warn', `The wind measures on FarmNet are not as this page sets them: ${S.design.problems.join('; ')}.`));
+    if (canStorm()) M.settingsChecks(L, L).warn.filter(t => t.startsWith('Cap steps')).forEach(t => box.append(el('div', 'note warn', t + '. Press − or + in that sector and save: the steps follow.')));
+    if (!ed.z) { box.append(el('div', 'note warn', 'The storm limits could not be read, or FarmNet holds another rule than the one known here: nothing is changed from this page.')); return box; }
+    if (left.length) box.append(el('div', 'note warn', `${left.map(v => v.name).join(', ')} follow another rule on FarmNet and are left as they are.`));
+    if (L.odd.length) {
+      const n = el('div', 'note warn rw-row');
+      n.append(el('span', null, `${ruled().filter(v => L.odd.includes(v.name)).map(v => `${v.name} ${lims(v)}`).join(', ')} m/s: not the ${n1(L.wind)} / ${n1(L.ridge)} / ${n1(L.calm)} of the others.`), el('div', 'spacer'));
+      if (canStorm() && !dirty()) { const b = tagCmd(btn('Set them like the others', 'alike', '', () => saveAll(true)), 'vent_storm_set'); b.disabled = sending; n.append(b); }
+      box.append(n);
+    }
+    const chips = el('div', 'rw-chips');
+    [['S', 'South windows'], ['N', 'North windows']].forEach(([k, t]) => { const b = btn(t, 's:' + k, 'rw-chip', () => { slope = k; draw(); }); b.setAttribute('aria-pressed', slope === k); chips.append(b); });
+    rose = sv('svg', { viewBox: '12 24 376 352', role: 'group', 'aria-label': 'Wind rose, turned like the greenhouse on the plan' }, 'rw-rose');
+    const cap = el('div', 'hint rw-cap');
+    box.append(chips, el('div', 'hint', 'The same numbers for both slopes; the picture is what the chosen one sees.'), rose, cap);
+    paintRose();
+    M.SECTORS.forEach(k => box.append(sectorPart(k)));
+    return box;
   }
 
-  function tilesCard(n, wins) {
-    const card = el('section', 'rw-card');
-    card.append(el('h3', null, 'The windows'));
-    const grid = el('div', 'rw-tiles');
-    wins.forEach(w => {
-      const t = el('div', 'rw-tile');
-      const head = el('div', 'rw-thead'); head.append(el('b', null, w.label === w.name ? w.name : `${w.label} · ${w.name}`), el('span', 'rw-tag rw-tag' + w.side, `${w.side === 'S' ? 'South' : 'North'} · ${w.lim.logic === 'new' ? 'new logic' : w.lim.logic === 'old' ? 'old logic' : 'rule not known here'}`));
-      const bar = el('div', 'rw-bar'), fill = el('div', 'rw-fill rw-fill' + w.side); fill.style.width = `${Math.max(0, Math.min(100, w.pos ?? 0))}%`;
-      const capm = el('div', 'rw-cap'); capm.style.left = `${Math.max(0, Math.min(100, w.cap ?? 100))}%`; bar.append(fill, capm);
-      const line = el('div', 'rw-tline'); line.append(el('span', null, `${w.pos === null ? '—' : Math.round(w.pos)} % open · cap ${w.cap === null ? '—' : Math.round(w.cap)} %`), el('span', null, `limit ${d1(w.limNow)} m/s`));
-      const r = M.reasonOf({ pos: w.pos, cap: w.cap, lim: w.limNow, sector: w.sector, storm: w.storm, timer: w.timer, release: w.release, over: w.over, overPos: w.overPos, overLeft: w.overLeft, logic: w.lim.logic, speed: n.sp2 });
-      t.append(head, bar, line, el('div', 'rw-why rw-' + r.kind, r.text));
-      grid.append(t);
+  const C = 200, K = 8.6, RIM = 17.5 * K;
+  const at = (b, r) => { const a = (turn + b) * Math.PI / 180; return [C + Math.cos(a) * r, C + Math.sin(a) * r]; };
+  const wedge = (a, b, r) => { const [x, y] = at(a, r), [u, w] = at(b, r); return `M${C} ${C}L${x.toFixed(1)} ${y.toFixed(1)}A${r} ${r} 0 ${((b - a) % 360 + 360) % 360 > 180 ? 1 : 0} 1 ${u.toFixed(1)} ${w.toFixed(1)}Z`; };
+  function paintRose() {
+    const fc = slope === 'S' ? face + 180 : face, half = 90 - ed.w, focus = document.activeElement?.classList?.contains('rw-knob'), out = [];
+    [['face', fc - half, fc + half], ['ridge', fc + half, fc + 180 - half], ['lee', fc + 180 - half, fc + 180 + half], ['ridge', fc + 180 + half, fc + 360 - half]].forEach(([k, a, b]) => {
+      out.push(sv('path', { d: wedge(a, b, ed.z[k].shut * K), opacity: 0.32 }, 'rw-c-' + k), sv('path', { d: wedge(a, b, ed.z[k].full * K), opacity: 0.85 }, 'rw-c-' + k));
     });
-    card.append(grid);
-    return card;
-  }
-
-  function forecastCard(n) {
-    const card = el('section', 'rw-card');
-    card.append(el('h3', null, 'Tomorrow · by hour'));
-    if (S.errors.fc) { card.append(el('div', 'hint', 'Forecast not read: ' + S.errors.fc)); return card; }
-    if (S.fc?.none) { card.append(el('div', 'hint', S.fc.none)); return card; }
-    const hrs = (S.fc?.hours || []).filter(h => h.day === 1);
-    if (!hrs.length) { card.append(el('div', 'hint', 'Reading the forecast…')); return card; }
-    const g = el('div', 'rw-fc');
-    hrs.forEach(h => {
-      const z = h.dir === null ? null : M.zoneOfBearing(h.dir, n.w, face);
-      const c = el('div', 'rw-fch'); c.title = `${String(h.h).padStart(2, '0')}:00 · ${d1(h.speed)} m/s from ${h.dir ?? '—'}°, gusts ${d1(h.gust)} · ${M.ZONE_NAME[z] || ''}`;
-      const col = el('div', 'rw-fcbar'), b = el('div', 'rw-fcv'); b.style.height = `${Math.max(3, Math.min(48, (h.speed ?? 0) * 5))}px`; b.style.background = z ? COL[z] : '#666'; col.append(b);
-      c.append(col, el('div', 'rw-fct', String(h.h).padStart(2, '0')), el('div', 'rw-fct', d1(h.speed)));
-      g.append(c);
-    });
-    card.append(g, el('div', 'hint', 'Open-Meteo, model wind at 10 m: the station read 0.9–2× it on 20–21 Dec. Colour: the zone it would fall in. Hover an hour for gusts.'));
-    return card;
-  }
-
-  function todayCard(wins) {
-    const card = el('section', 'rw-card');
-    card.append(el('h3', null, 'Today, per window'));
-    if (!S.today) { card.append(el('div', 'hint', S.errors.today ? 'Today\'s history not read.' : 'Reading today…')); return card; }
-    const tb = el('table', 'rw-table'), hd = el('tr');
-    ['Window', 'Open (min)', 'Storm shuts', 'Short cycles'].forEach(h => hd.append(el('th', null, h)));
-    tb.append(hd);
-    wins.forEach(w => {
-      const c = M.countsOf(S.today['pos:' + w.name] || [], S.today['act:' + w.name] || []);
-      const tr = el('tr');
-      [w.label === w.name ? w.name : w.label, c.open, c.shuts, c.short].forEach((x, i) => tr.append(el('td', i ? 'num' : null, String(x))));
-      tb.append(tr);
-    });
-    card.append(tb, el('div', 'hint', 'From FarmNet\'s calculated positions, one a minute since midnight. A short cycle: shut again by the storm less than 5 minutes after it reopened.'));
-    return card;
-  }
-
-  // ── override ───────────────────────────────────────────────────────────────
-  const ov = { scope: 'all', mode: 'close', value: 30, minutes: 60 };
-  function overrideCard(wins) {
-    const card = el('section', 'rw-card');
-    card.append(el('h3', null, 'Override'));
-    const on = wins.filter(w => w.over);
-    if (on.length) {
-      const n2 = el('div', 'note warn', `${on.map(w => w.name).join(', ')}: override on${on[0].overLeft ? ` · ${M.mmss(on[0].overLeft)} left` : ''}. Storm protection still wins (priority 1).`);
-      card.append(n2);
+    out.push(sv('circle', { cx: C, cy: C, r: RIM }, 'rw-rim'));
+    [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, b]) => { const [x, y] = at(b, 172); out.push(Object.assign(sv('text', { x: x.toFixed(1), y: (y + 5).toFixed(1), 'text-anchor': 'middle' }, 'rw-cp'), { textContent: t })); });
+    // the house as on the plan: its bays side by side, the slope chosen marked on each (south left, north right)
+    out.push(sv('rect', { x: 174, y: 186, width: 52, height: 28, rx: 2 }, 'rw-house'));
+    for (let i = 0; i < 8; i++) out.push(sv('rect', { x: (174 + 6.5 * i + (slope === 'S' ? 0.8 : 3.4)).toFixed(1), y: 189, width: 2.4, height: 22 }, 'rw-pane'));
+    const w = wind();
+    if (w.bearing !== null && w.speed !== null) {
+      const [x1, y1] = at(w.bearing, 184), [x2, y2] = at(w.bearing, Math.min(w.speed, 17) * K + 9), a = (turn + w.bearing + 180) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), f = x => x.toFixed(1);
+      out.push(sv('path', { d: `M${f(x1)} ${f(y1)}L${f(x2 - c * 10)} ${f(y2 - s * 10)}` }, 'rw-arrow'), sv('path', { d: `M${f(x2)} ${f(y2)}L${f(x2 - c * 17 - s * 9)} ${f(y2 - s * 17 + c * 9)}L${f(x2 - c * 17 + s * 9)} ${f(y2 - s * 17 - c * 9)}Z` }, 'rw-tip'));
     }
-    if (!S.may?.may) { card.append(el('div', 'hint', 'Auto is always on. An override is set by the farm\'s Admin or Farm manager.')); return card; }
-    if (!S.may.actions?.vent_override_set) { card.append(el('div', 'hint', 'Override from here needs the farmnet function with vent_override_set (not live yet).')); return card; }
-    const sel = (label, opts, key, cast = String) => {
-      const s = el('select'); opts.forEach(([v, t]) => { const o = el('option', null, t); o.value = v; if (String(ov[key]) === String(v)) o.selected = true; s.append(o); });
-      s.onchange = () => { ov[key] = cast(s.value); };
-      const l = el('label', 'rw-field'); l.append(el('span', null, label), s); return l;
+    [fc - half, fc + 180 - half, fc + 180 + half].forEach(b => { const [x, y] = at(b, RIM); out.push(sv('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }, 'rw-follow')); });
+    const [kx, ky] = at(fc + half, RIM);
+    if (canStorm()) {
+      const knob = sv('circle', { cx: kx.toFixed(1), cy: ky.toFixed(1), r: 15, tabindex: 0, role: 'slider', 'aria-label': 'Angle of the ridge sector', 'aria-valuemin': M.BOUNDS.w[0], 'aria-valuemax': M.BOUNDS.w[1], 'aria-valuenow': ed.w, 'aria-valuetext': `${ed.w} degrees either side of the ridge` }, 'rw-knob');
+      knob.addEventListener('pointerdown', e => { dragging = true; rose.setPointerCapture(e.pointerId); e.preventDefault(); });
+      knob.addEventListener('keydown', e => { const s = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (s) { e.preventDefault(); setW(ed.w + s); draw(); rose?.querySelector('.rw-knob')?.focus({ preventScroll: true }); } });
+      out.push(knob);
+    } else out.push(sv('circle', { cx: kx.toFixed(1), cy: ky.toFixed(1), r: 5 }, 'rw-follow'));
+    rose.onpointermove = e => {
+      if (!dragging) return;
+      const r = rose.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 376 + 12 - C, y = (e.clientY - r.top) / r.height * 352 + 24 - C, b = (Math.atan2(y, x) * 180 / Math.PI - turn + 720) % 360;
+      setW(90 - Math.min(angDist(b, face), angDist(b, (face + 180) % 360)));
+      paintRose();
     };
-    const bays = [...new Set(wins.map(w => w.bay).filter(x => x !== null))].sort((a, b) => a - b);
-    card.append(sel('Windows', [['all', `All ${wins.length}`], ['S', 'South slope'], ['N', 'North slope'], ...bays.map(b => ['bay' + b, `Bay ${b}`]), ...wins.map(w => ['w:' + w.name, w.name])], 'scope'),
-      sel('Action', [['close', 'Close'], ['hold', 'Hold at…']], 'mode'));
-    const pct = el('input'); pct.type = 'number'; pct.min = 0; pct.max = 100; pct.value = ov.value; pct.oninput = () => { ov.value = Number(pct.value); };
-    const pl = el('label', 'rw-field'); pl.append(el('span', null, 'Hold at (%)'), pct);
-    card.append(pl, sel('For', [[30, '30 min'], [60, '1 h'], [120, '2 h'], [240, '4 h']], 'minutes', Number));
-    card.append(el('div', 'hint', 'Priority 1: the storm limit still shuts a window held open. FarmNet ends it by itself at the time; Auto takes back over.'));
-    const go = el('button', 'btn btn-primary', 'Start override'); go.type = 'button';
-    go.onclick = () => startOverride(wins);
-    card.append(go);
-    if (on.length) { const stop = el('button', 'btn', 'End every override now'); stop.type = 'button'; stop.onclick = () => endOverride(on); card.append(stop); }
-    return card;
+    rose.onpointerup = rose.onpointercancel = () => { if (dragging) { dragging = false; draw(); } };
+    rose.replaceChildren(...out);
+    if (focus) rose.querySelector('.rw-knob')?.focus({ preventScroll: true });
+    const cap = rose.nextSibling;
+    if (cap) cap.textContent = `${w.speed === null ? 'Wind not read' : `Wind ${n1(w.speed)} m/s${w.bearing === null ? '' : ` from ${pointOf(w.bearing)}`}`}. Ridge sector ±${n1(ed.w)}°${canStorm() ? ': drag the blue point.' : '.'}`;
   }
-  const inScope = (w, s) => s === 'all' || s === w.side || s === 'bay' + w.bay || s === 'w:' + w.name;
-  async function sequence(title, steps, firstAsk) {
-    busy = true;
-    const done = [];
+  const setW = x => { ed.w = Math.max(M.BOUNDS.w[0], Math.min(M.BOUNDS.w[1], Math.round(x))); said = ''; };
+
+  function sectorPart(k) {
+    const q = ed.z[k], box = el('div', 'rw-sector'), h = el('div', 'rw-row'), here = el('span', 'rw-here', 'wind is here now');
+    h.append(el('i', 'rw-swatch rw-b-' + k), el('b', null, SECTOR_NAME[k]), here);
+    here.hidden = true; marks.push([k, here]);
+    const bar = el('div', 'rw-bar'), lab = el('div', 'rw-lab');
+    M.bandsOf(q).forEach(([a, b, p]) => {
+      const i = el('i', `rw-b-${k} is-${p}`, b - a >= 1.4 ? `${p} %` : String(p)); i.style.width = `${(b - a) / TOP * 100}%`; bar.append(i);
+      const t = el('span', null, n1(b)); t.style.left = `${b / TOP * 100}%`; lab.append(t);
+    });
+    bar.append(el('i', 'is-shut', 'closed'));
+    bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', M.bandsOf(q).map(([a, b, p]) => `${p} % from ${n1(a)} to ${n1(b)} m/s`).join(', ') + `, closed above ${n1(q.shut)} m/s`);
+    const set = el('div', 'rw-set'), on = canStorm();
+    [['full', 'Fully open to'], ['shut', 'Closed above']].forEach(([key, t]) => {
+      const go = s => { const x = M.nudge(q, key, s, base.z[k]); return x ? () => { ed.z[k] = x; said = ''; draw(); } : null; };
+      const f = el('div', 'rw-row'); f.append(el('span', null, t), stepper(n1(q[key]), `${k}.${key}`, on, go(-1), go(1), `${SECTOR_NAME[k]}, ${t.toLowerCase()}`), el('span', 'hint', 'm/s')); set.append(f);
+    });
+    box.append(h, bar, lab, set);
+    return box;
+  }
+
+  function advancedPart() {
+    const box = el('details', 'rw-adv'), tb = el('table', 'rw-table'), hd = el('tr');
+    box.open = advanced; box.ontoggle = () => { advanced = box.open; };
+    box.append(el('summary', null, 'Advanced, window by window'));
+    ['Window', 'Opens at', 'P / I', 'Fastest move', 'After a storm', ''].forEach(t => hd.append(el('th', null, t)));
+    tb.append(hd);
+    mine().forEach(v => {
+      const g = k => v.m.vent?.n(k) ?? null, tr = el('tr');
+      [v.name, `${n1(v.temp)} °C`, `${n1(g('Ventilation P'))} / ${n1(g('Ventilation I'))}`, `${n1(g(/^max\.? increment/i))} %/min`, v.release === null ? '—' : M.hoursOf(v.release)].forEach(t => tr.append(el('td', null, t)));
+      const td = el('td');
+      if (can('climate_set')) td.append(btn('Change…', 'w:' + v.name, 'btn-sm', () => changeOne(v)));
+      tr.append(td); tb.append(tr);
+    });
+    box.append(tb, el('div', 'hint', `Whole roof, set on FarmNet: a slope stays "wind on the window" for ${S.design?.hold == null ? '—' : M.hoursOf(S.design.hold)} after the wind turned away.`));
+    return box;
+  }
+  async function changeOne(v) {
+    const { openVentEdit } = await import('./ventedit.js');
+    const fresh = async () => { const vs = await readVents(ask, plan(), S.types, v.zone), x = vs.find(y => y.name === v.name); if (!x) throw new Error(`FarmNet sent no settings for ${v.name}`); const m = Object.assign(x.m, { ghId: x.ghId, typeId: x.typeId }), r = await diy(x, 'storm', 'Storm Wind Speed'); return { m, rule: r.v ? stormRule(r.v) : null, ruleErr: r.e || null, face }; };
+    openVentEdit(unit, { name: v.name, label: v.label, zone: v.zone, side: v.side }, fresh, { storm: can('vent_storm_set'), side: false, after: () => again(false) });
+  }
+
+  // what is changed, in words
+  function changes() {
+    const out = [];
+    if (ed.t !== base.t) out.push(`Opening temperature ${n1(base.t)} → ${n1(ed.t)} °C (${house})`);
+    if (ed.z && ed.w !== base.w) out.push(`Ridge sector ±${n1(base.w)} → ±${n1(ed.w)}°`);
+    if (ed.z) M.SECTORS.forEach(k => { const a = base.z[k], b = ed.z[k]; if (a.full !== b.full) out.push(`${SECTOR_NAME[k]}: fully open to ${n1(a.full)} → ${n1(b.full)} m/s`); if (a.shut !== b.shut) out.push(`${SECTOR_NAME[k]}: closed above ${n1(a.shut)} → ${n1(b.shut)} m/s`); if (a.full === b.full && a.shut === b.shut && a.mid !== b.mid) out.push(`${SECTOR_NAME[k]}: 75 % to ${n1(a.mid)} → ${n1(b.mid)} m/s`); });   // alone only after a save that stopped before the wind sectors
+    return out;
+  }
+  const stormTouched = () => !!ed.z && (ed.w !== base.w || JSON.stringify(ed.z) !== JSON.stringify(base.z));
+  function footer() {
+    const f = el('div', 'rw-foot'), list = changes(), st = stormTouched(), wrong = st && canStorm() ? M.simpleWrong(ed, liveSettings()) : [];   // half read: nothing to compare with, and Save is off
+    const box = el('div', 'rw-say');
+    wrong.forEach(t => box.append(el('div', 'note bad', t)));
+    if (list.length && said) box.append(saidBox());
+    if (list.length) box.append(el('div', 'hint', 'Changes: ' + list.join(' · ')));
+    else box.append(saidBox('No change yet.'));
+    f.append(box);
+    if (!S.may?.may || !list.length) return f;
+    if (list.length) f.append(btn('Undo', 'undo', '', () => { ed = structuredClone(base); said = ''; draw(); }));
+    const save = tagCmd(btn(sending ? 'Sending…' : st ? 'Save with my code' : 'Save', 'save', 'btn-primary', saveAll), st ? 'vent_storm_set' : 'climate_set');
+    save.disabled = sending || wrong.length > 0 || (st && !canStorm());
+    f.append(save);
+    return f;
+  }
+
+  // ── sending ────────────────────────────────────────────────────────────────
+  // what the page has to say, red when it stopped before the end
+  const saidBox = rest => el('div', said && /^(Stopped|Not sent|The storm protection could not)/.test(said) ? 'note bad rw-say' : 'hint rw-say', said || rest || '');
+  // one command after the other, each read back by the farmnet function; stops at the first that is refused or not confirmed
+  async function sequence(title, steps, stormBox) {
+    sending = true; draw();
+    const done = [], stop = (step, why) => {
+      const rest = steps.slice(done.length + 1).map(x => x.label);
+      said = `Stopped at ${step.label}: ${why} Done before it: ${done.join(', ') || 'nothing'}.${rest.length ? ` NOT done: ${rest.join(', ')}.` : ''}${step.risk ? ' ' + step.risk : ''}`;
+      toast(`Stopped at ${step.label}: ${why}`, 'bad'); return false;
+    };
     try {
-      for (let i = 0; i < steps.length; i++) {
-        const s = steps[i];
-        if (i === 1 && firstAsk && !(await confirmDrawer(title, `${done[0]} — sent and read back. Go on with the other ${steps.length - 1}?`, 'Go on'))) { toast(`Stopped after ${done.length}: ${done.join(', ')}`, 'warn'); return { done, ok: false }; }
+      for (const s of steps) {
+        said = `${title}: ${done.length + 1} of ${steps.length}, ${s.label}…`; draw();
         let r;
-        try { r = await runCommand(s.cmd, s.args, { ctx: { farm: unit } }); } catch (e) { toast(`${s.label}: ${e.message || e}. Sent before it: ${done.join(', ') || 'nothing'}.`, 'bad'); return { done, ok: false }; }
-        // sent, but FarmNet does not read back as asked: stop, and never call it confirmed
-        if (r?.warning) { toast(`${s.label}: sent, but ${r.warning}. Stopped here; check it on FarmNet.`, 'bad'); return { done, ok: false, warned: s.label }; }
+        try { r = await runCommand(s.cmd, s.args, { ctx: { farm: unit, ...(stormBox ? { stormBox } : {}) } }); } catch (e) { return stop(s, `${String(e.message || e).replace(/[.\s]*$/, '')}.`); }
+        if (r?.warning) return stop(s, `sent, but ${String(r.warning).replace(/[.\s]*$/, '')}.`);
         done.push(s.label);
       }
-      toast(`${title}: ${done.length} sent and read back`, 'good');
-      return { done, ok: true };
-    } finally { busy = false; S.rules = new Map(); await run(() => full(false)); await run(live); }
+      said = `${title}: done, and read back on FarmNet.`; toast(said, 'ok');
+      return true;
+    } finally { sending = false; await again(true); after?.(); }
   }
-  async function startOverride(wins) {
-    const list = wins.filter(w => inScope(w, ov.scope));
-    if (!list.length) return;
-    if (ov.mode === 'hold' && !(ov.value >= 0 && ov.value <= 100)) { toast('Hold at: 0 to 100 %', 'bad'); return; }
-    const what = ov.mode === 'close' ? 'closed' : `held at ${ov.value} %`;
-    if (!(await confirmDrawer('Override these windows on FarmNet?', `${list.map(w => w.name).join(', ')}: ${what} for ${ov.minutes} min, priority 1 (the storm limit still shuts them). FarmNet ends it by itself.`, 'Start override', ov.mode === 'hold'))) return;
-    await sequence('Override', list.map(w => ({ label: w.name, cmd: 'vent_override_set', args: { ghId: w.ghId, typeId: w.typeId, devId: w.devId, changes: { mode: ov.mode, ...(ov.mode === 'hold' ? { value: ov.value } : {}), minutes: ov.minutes } } })), list.length > 1);
-  }
-  async function endOverride(on) {
-    if (!(await confirmDrawer('End the override now?', `${on.map(w => w.name).join(', ')} go back to Auto.`, 'End it'))) return;
-    await sequence('End override', on.map(w => ({ label: w.name, cmd: 'vent_override_set', args: { ghId: w.ghId, typeId: w.typeId, devId: w.devId, changes: { mode: 'off' } } })), false);
-  }
+  async function again(all) { await full(all); await live(); if (closed) return; if (all || !dirty()) restart(); draw(); }
+  const ids = v => ({ ghId: v.ghId, typeId: v.typeId, devId: v.devId });
+  const noSide = ws => { const x = ws.filter(v => !v.side).map(v => v.name); if (x.length) toast(`The farm's plan does not say which slope ${x.join(', ')} is on: nothing is sent`, 'bad'); return x.length > 0; };
 
-  // ── settings ───────────────────────────────────────────────────────────────
-  function liveSettings(wins) {
-    const nw = wins.filter(w => w.lim.logic === 'new'), one = nw[0];
-    const D = S.design || {};
-    // a storm limit FarmNet shows rounded and the controller has not settled is not known: null, with what it may be (about)
-    const lim = k => (nw.length && nw.every(w => w.lim.sure?.[k] && w.lim[k] === one.lim[k]) ? one.lim[k] : null);
-    const about = Object.fromEntries(['wind', 'ridge', 'calm'].map(k => [k, one && Number.isFinite(one.lim[k]) ? `${one.lim[k] - 0.5}–${one.lim[k] + 0.5}` : null]));
-    return { w: D.w ?? null, minWind: D.minWind ?? null, hold: D.hold ?? null, steps: { exposed: D.steps?.exposed ?? null, ridge: D.steps?.ridge ?? null, sheltered: D.steps?.sheltered ?? null },
-      wind: lim('wind'), ridge: lim('ridge'), calm: lim('calm'), about, read: { wind: one?.lim.wind ?? null, ridge: one?.lim.ridge ?? null, calm: one?.lim.calm ?? null }, release: one?.release ?? null,
-      differ: nw.filter(w => w.lim.wind !== one.lim.wind || w.lim.ridge !== one.lim.ridge || w.lim.calm !== one.lim.calm || w.release !== one.release).map(w => w.name) };
-  }
-  function startEdit(wins) { const L = liveSettings(wins); const e = JSON.parse(JSON.stringify(L)); delete e.about; delete e.read; delete e.differ; return e; }
-  function editCard(n, wins) {
-    const card = el('section', 'rw-card rw-edit');
-    const L = liveSettings(wins), nw = wins.filter(w => w.lim.logic === 'new');
-    card.append(el('h3', null, 'Settings'));
-    if (!nw.length) { card.append(el('div', 'note warn', 'No window runs the new zone logic yet: nothing here would act. The rollout of a window is made on FarmNet (plan, P5).')); }
-    if (L.differ.length) card.append(el('div', 'note warn', `${L.differ.join(', ')} hold other limits or release than ${nw[0].name}: Save sets them all to the values below.`));
-    const cols = el('div', 'rw-editgrid');
-    // the rose with one handle: the N/E edge; the others follow
-    const roseBox = el('div', 'rw-col');
-    const svg = rose(ed.w, ed, { label: `Ridge band ±${ed.w ?? '—'}°` });
-    const E = M.edges(ed.w, face), handle = sv('circle', { r: 13, tabindex: 0, role: 'slider', 'aria-label': 'Ridge band half-width', 'aria-valuemin': M.BOUNDS.w[0], 'aria-valuemax': M.BOUNDS.w[1], 'aria-valuenow': ed.w }, 'rw-handle');
-    const place = () => { const [x, y] = P(M.edges(ed.w, face).ne, 175); handle.setAttribute('cx', x.toFixed(1)); handle.setAttribute('cy', y.toFixed(1)); };
-    [E.es, E.sw, E.wn].forEach(b => { const [x, y] = P(b, 175); svg.append(sv('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }, 'rw-follow')); });
-    const [ax1, ay1] = P(face, 200), [ax2, ay2] = P(face + 180, 200);
-    svg.append(sv('line', { x1: ax1.toFixed(1), y1: ay1.toFixed(1), x2: ax2.toFixed(1), y2: ay2.toFixed(1) }, 'rw-axis'));
-    place(); svg.append(handle);
-    const setW = x => { const v = Math.round(Math.min(M.BOUNDS.w[1], Math.max(M.BOUNDS.w[0], x)) * 2) / 2; if (v !== ed.w) { ed.w = v; replayOut = null; draw(); d.body.querySelector('.rw-handle')?.focus(); } };
-    let drag = false;
-    handle.addEventListener('pointerdown', e => { drag = true; handle.setPointerCapture(e.pointerId); e.preventDefault(); });
-    handle.addEventListener('pointerup', () => { drag = false; });
-    handle.addEventListener('pointermove', e => {
-      if (!drag) return;
-      const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 480 - 20 - 220, y = (e.clientY - r.top) / r.height * 460 - 10 - 220;
-      const b = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360;
-      ed.w = Math.round(Math.min(M.BOUNDS.w[1], Math.max(M.BOUNDS.w[0], 90 - angDist(b, face))) * 2) / 2; place();
-    });
-    handle.addEventListener('lostpointercapture', () => { drag = false; replayOut = null; draw(); });
-    handle.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); setW(ed.w + 0.5); } if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); setW(ed.w - 0.5); } });
-    roseBox.append(svg, el('div', 'hint', `One setting: the ridge band ±${ed.w ?? '—'}° (live ${L.w ?? '—'}°). Drag the white handle or use the arrow keys; the other three edges follow — north and south change together, east and west stay mirror images (what FarmNet can hold: the angle off the north face, 0–180°).`));
-    cols.append(roseBox);
-    const fields = el('div', 'rw-col');
-    const numIn = (label, key, step, unit, hint, sub = null) => {
-      const i = el('input'); i.type = 'number'; i.step = step; i.value = sub !== null ? ed.steps[key]?.[sub] ?? '' : ed[key] ?? '';
-      if (sub === null && L.about?.[key] && L[key] === null) { i.placeholder = L.about[key]; i.title = `FarmNet shows it rounded: ${L.about[key]} m/s. Leave it empty to keep it; type it to send the three limits.`; }
-      i.onchange = () => { const v = i.value === '' ? null : Number(i.value); if (sub !== null) { ed.steps[key] = [...(ed.steps[key] || [null, null])]; ed.steps[key][sub] = v; } else ed[key] = v; replayOut = null; draw(); };
-      const l = el('label', 'rw-field'); l.append(el('span', null, label), i, el('span', 'hint', unit)); if (hint) l.title = hint; return l;
-    };
-    fields.append(el('h4', null, 'Storm limits (2-min wind)'),
-      numIn('Wind on its slope', 'wind', 1, 'm/s', 'Exposed: the wind blows onto this slope, outside the ridge band'),
-      numIn('Along the ridge', 'ridge', 1, 'm/s', 'Both slopes, inside the ridge band'),
-      numIn('Other slope', 'calm', 1, 'm/s', 'Sheltered: the wind blows onto the other slope'),
-      numIn('Ridge band ±', 'w', 0.5, '°'),
-      el('h4', null, 'Timing'),
-      numIn('Time to release', 'release', 30, 's', 'The 2-min wind must stay under the limit this long before the window reopens'),
-      numIn('Minimum wind for a zone', 'minWind', 0.5, 'm/s', 'Under it no zone is taken: every window keeps the sheltered limit'),
-      numIn('Side hold', 'hold', 30, 's', 'The slope stays exposed this long after the wind turned away'),
-      el('h4', null, 'Opening cap before the storm (100 → 75 → 50 %)'));
-    [['exposed', 'Wind on its slope'], ['ridge', 'Along the ridge'], ['sheltered', 'Other slope']].forEach(([k, t]) => {
-      const r = el('div', 'rw-steprow'); r.append(el('span', null, t), numIn('75 % above', k, 0.25, 'm/s', null, 0), numIn('50 % above', k, 0.25, 'm/s', null, 1)); fields.append(r);
-    });
-    cols.append(fields);
-    const check = el('div', 'rw-col');
-    const diff = M.settingsDiff(L, ed), ck = M.settingsChecks(ed, L);
-    check.append(el('h4', null, `FarmNet writes (${diff.rows.length ? diff.rows.filter(r => !r.sub).length : 0})`));
-    if (!diff.rows.length) check.append(el('div', 'hint', 'No change from what FarmNet holds.'));
-    else {
-      const tb = el('table', 'rw-table');
-      diff.rows.forEach(r => { const tr = el('tr', r.sub ? 'rw-sub' : null); tr.append(el('td', null, r.what + (r.perWindow ? ` ×${nw.length}` : '')), el('td', 'num', `${r.from ?? '—'} → ${r.to ?? '—'} ${r.unit || ''}`)); tb.append(tr); });
-      check.append(tb);
-      if (diff.storm || diff.release) check.append(el('div', 'hint', `Per window: ${nw.map(w => w.name).join(', ')}.`));
+  // what a save is based on: the common values and every window's own limits, so that a change of one of them on FarmNet is seen too
+  const seen = () => JSON.stringify([base, ruled().map(v => [v.name, v.side, lims(v)]).sort(), other().map(v => v.name).sort()]);
+  // alike: no value changed, only the windows that differ get the limits of the others
+  async function saveAll(alike) {
+    alike = alike === true;
+    if (sending) return;
+    const want = structuredClone(ed), base0 = base, was = seen(), storm = alike || stormTouched(), list = changes(), steps = [];
+    sending = true; said = 'Reading FarmNet again…'; draw();
+    // read again just before: somebody may have changed it on FarmNet since the page was opened
+    try { await full(true, false); } finally { sending = false; }
+    if (closed) return;
+    restart();
+    if (storm && !S.errors.windows && (S.unread.length || S.design?.lost)) { ed = want; base = base0; said = `The storm protection could not be read whole (${S.unread.join(', ') || 'the wind measures'}): nothing was sent.`; toast(said, 'bad'); draw(); return; }
+    if (S.errors.windows || seen() !== was) { said = S.errors.windows ? 'FarmNet could not be read again: nothing was sent.' : 'FarmNet changed since this page was opened: nothing was sent. These are its values now.'; toast(said, 'bad'); draw(); return; }
+    ed = want;
+    if (ed.t !== base.t) {
+      const set = v => ({ funId: Number(v.m.vent.fun.id), devId: v.devId, param: 'Ventilation Temp', value: ed.t }), ws = mine().filter(v => v.temp !== ed.t && v.m.vent), one = ws[0];
+      if (one) steps.push({ label: `${one.name} temperature`, cmd: 'climate_set', args: { ghId: one.ghId, typeId: one.typeId, changes: [set(one)] } });
+      if (ws.length > 1) steps.push({ label: `the other ${ws.length - 1} temperatures`, cmd: 'climate_set', args: { ghId: one.ghId, typeId: one.typeId, changes: ws.slice(1).map(set) } });
     }
-    ck.bad.forEach(t => check.append(el('div', 'note bad', t)));
-    ck.warn.forEach(t => check.append(el('div', 'note warn', t)));
-    check.append(el('h4', null, 'Replay before Save'));
-    if (replayOut?.running) check.append(el('div', 'hint', 'Running the simulator…'));
-    else if (replayOut?.error) check.append(el('div', 'note bad', replayOut.error));
-    else if (replayOut?.rows) {
-      const tb = el('table', 'rw-table'), hd = el('tr'); ['', 'Live', 'Edited'].forEach(h => hd.append(el('th', null, h))); tb.append(hd);
-      replayOut.rows.forEach(r => { const tr = el('tr'), better = r.b === r.a ? '' : (r.better === 'less') === (r.b < r.a) ? ' is-better' : ' is-worse';
-        tr.append(el('td', null, r.what), el('td', 'num', `${r.a ?? '—'}${r.unit || ''}`), el('td', 'num' + better, `${r.b ?? '—'}${r.unit || ''}`)); tb.append(tr); });
-      check.append(el('div', 'hint', replayOut.note), tb);
-      if (replayOut.broken.length) replayOut.broken.forEach(b => check.append(el('div', 'note bad', 'Rule broken: ' + b)));
-      else check.append(el('div', 'note good', 'No hard rule broken in the replay.'));
-    } else check.append(el('div', 'hint', 'The last 24 h of the station and tomorrow\'s forecast through the simulator, live settings against these.'));
-    const rp = el('button', 'btn', replayOut?.rows ? 'Run the replay again' : 'Run the replay'); rp.type = 'button'; rp.disabled = !!ck.bad.length || replayOut?.running;
-    rp.onclick = () => doReplay(L);
-    const sendB = el('button', 'btn btn-primary', 'Save to FarmNet…'); sendB.type = 'button';
-    const need = [diff.storm && 'vent_storm_set', diff.release && 'climate_set', diff.zone && 'wind_zone_set'].filter(Boolean), missing = need.filter(a => !S.may?.actions?.[a]);
-    sendB.disabled = !diff.rows.length || !!ck.bad.length || !replayOut?.rows || replayOut.broken.length > 0 || missing.length > 0 || (diff.storm || diff.release) && !nw.length;
-    sendB.title = missing.length ? `Not available yet on the farmnet function: ${missing.join(', ')}` : !replayOut?.rows ? 'Run the replay first' : '';
-    sendB.onclick = () => save(L, diff, ck, nw);
-    const back = el('button', 'btn btn-ghost', 'Back to the live values'); back.type = 'button'; back.onclick = () => { ed = startEdit(wins); replayOut = null; draw(); };
-    const btns = el('div', 'rw-btns'); btns.append(rp, sendB, back);
-    check.append(btns);
-    if (missing.length) check.append(el('div', 'hint', `Save needs ${missing.join(', ')} on the farmnet function: not live yet.`));
-    cols.append(check);
-    card.append(cols);
-    return card;
+    let proof = '', harder = false;
+    if (storm) {
+      const L = liveSettings(), D = M.designFrom(ed, L), diff = M.settingsDiff(L, D), ck = M.settingsChecks(D, L);
+      const ws = ruled().filter(v => v.lim.wind !== D.wind || v.lim.ridge !== D.ridge || v.lim.calm !== D.calm);
+      if (ck.bad.length) { said = ck.bad.join(' '); toast(said, 'bad'); draw(); return; }
+      if (noSide(ws)) { draw(); return; }
+      if (S.design.problems.length && diff.zone) { said = 'The wind measures on FarmNet are not as this page sets them: put them right on FarmNet first.'; toast(said, 'bad'); draw(); return; }
+      // a window that differs now is named with its own limits: the checks above and the replay below start from the others'
+      const apart = ws.filter(v => v.lim.wind !== L.wind || v.lim.ridge !== L.ridge || v.lim.calm !== L.calm), looser = v => D.wind > v.lim.wind || D.ridge > v.lim.ridge || D.calm > v.lim.calm;
+      apart.forEach(v => list.push(`${v.name}: ${lims(v)} → ${n1(D.wind)} / ${n1(D.ridge)} / ${n1(D.calm)} m/s${looser(v) ? ' (open in MORE wind than now)' : ''}`));
+      harder = ck.warn.length > 0 || apart.some(looser);
+      said = 'Trying it on the wind of the last 24 hours…'; sending = true; draw();
+      const r = await soft(tryIt(L, D));
+      sending = false;
+      if (closed) return;
+      if (r.v?.broken.length) { said = `Not sent: on the wind of the last 24 hours it breaks a safety rule (${r.v.broken.join('; ')}).`; toast(said, 'bad'); draw(); return; }
+      proof = r.v ? `\n\nOn the wind of the last 24 hours: ${r.v.text}. No safety rule broken.` : `\n\nNOT tried on the last 24 hours of wind: ${r.e || 'they could not be read'}.`;
+      ck.warn.forEach(t => { proof += '\n' + t; });
+      ws.forEach(v => steps.push({ label: v.name, cmd: 'vent_storm_set', args: { ...ids(v), side: v.side, changes: { wind: D.wind, ridge: D.ridge, calm: D.calm } } }));
+      if (diff.zone) steps.push({ label: 'the wind sectors', cmd: 'wind_zone_set', args: { ids: Object.fromEntries(Object.entries(S.design.ids).filter(([, x]) => x)), changes: diff.zone } });
+    }
+    said = ''; draw();
+    if (!steps.length) { toast('Nothing to send'); return; }
+    if (!(await ask1(storm ? 'Change the storm protection of the whole roof?' : `Change the opening temperature of ${house}?`,
+      `${list.join('\n')}${storm ? `\n\nStorm protection: ${ruled().length} windows (${houses().join(', ')}), each with the rule of its own slope.${other().length ? ` NOT ${other().map(v => v.name).join(', ')}: another rule on FarmNet.` : ''}` : ''}\nOne window first, read back, then the others.${proof}`, storm ? 'Go on to my code' : 'Change it', harder))) return;
+    const box = {};
+    if (storm) { box.code = await codeFirst('This changes the storm protection of the whole roof.'); if (!box.code) return; }
+    const ok = await sequence(storm ? 'Storm protection' : 'Opening temperature', steps, storm ? box : null);
+    // stopped half-way: what was asked stays on the page, so that Save goes on with the rest and never puts back what is done
+    if (!ok && !closed && !alike) { ed = base.z && want.z ? want : { ...ed, t: want.t }; draw(); }
+  }
+  const ask1 = async (title, text, ok, danger) => { const p = confirmDrawer(title, text, ok, danger); [...document.querySelectorAll('.drawer')].pop()?.classList.add('rw-confirm'); return p; };
+  async function tryIt(L, D) {
+    const [a, b, rows] = await Promise.all([import('./windsim/presets.js'), import('./windsim/evaluate.js'), readHistory(24 * 60)]);
+    if (!rows?.some(r => r.speed !== null)) throw new Error('the wind record could not be read');
+    await new Promise(r => setTimeout(r, 0));
+    const release = Math.min(...ruled().map(v => v.release ?? 600));
+    const o = M.replay({ fb1Bay1: a.fb1Bay1, LIVE: a.LIVE, evaluate: b.evaluate, broken: b.broken }, { ...L, release }, { ...D, release }, [{ name: 'last 24 h', tr: M.traceOf(rows) }]);
+    const g = (w, x) => o.rows.find(r => r.what === `${w} windows · ${x}`) || {}, s = w => { const c = g(w, 'storm shuts'), t = g(w, 'time shut by storm'); return `${w.toLowerCase()} windows closed by storm ${c.a ?? '—'} → ${c.b ?? '—'} times, ${t.a ?? '—'} → ${t.b ?? '—'} % of the time`; };
+    return { broken: o.broken, text: `${s('South')}; ${s('North')}` };
   }
 
-  async function doReplay(L) {
-    replayOut = { running: true }; draw();
+  // ── Override ───────────────────────────────────────────────────────────────
+  const untilText = h => { const e = new Date(Date.now() + h * 3600000), day = x => x.toDateString(); return fmtTime(e) + (day(e) !== day(new Date()) ? ' tomorrow' : ''); };
+  function overPart(m) {
+    const box = el('div', 'rw-part'), on = mine().filter(v => v.over), may = can('vent_override_set') && !sending;
+    if (on.length) {
+      const n = el('div', 'note warn rw-row'); n.append(el('span', null, `Running${on.length < mine().length ? ` on ${on.map(v => v.name).join(', ')}` : ''}${on[0].overLeft ? `, ${M.hoursOf(on[0].overLeft)} left` : ''}.`), el('div', 'spacer'));
+      if (may) n.append(btn('End it now', 'end', 'btn-primary', () => endOver(on)));
+      box.append(n);
+    }
+    const slider = (title, f, min, max, step, value, text, set) => {
+      const s = el('section', 'rw-sec'), h = el('div', 'rw-row'), b = el('b', 'rw-bigval', text(value)), i = el('input', 'rw-range');
+      i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = value; i.disabled = !may; i.dataset.f = f; i.setAttribute('aria-label', title); i.setAttribute('aria-valuetext', text(value));
+      i.oninput = () => { set(Number(i.value)); b.textContent = text(Number(i.value)); i.setAttribute('aria-valuetext', text(Number(i.value))); tell(); };
+      h.append(el('h4', null, title), el('div', 'spacer'), b); s.append(h, i); return s;
+    };
+    const hText = h => (h < 1 ? '30 min' : `${n1(h)} h`), say = el('div', 'hint rw-say');
+    const tell = () => { say.textContent = `Until ${untilText(ov.hours)}, then ${m.mode === 'off' ? 'back to Auto' : 'Auto again'}. The storm protection still closes them.${ov.pos > 50 ? ' Above 50 % needs your code: an override does not follow the 75 and 50 % storm steps.' : ''}`; };
+    box.append(slider('Position', 'op', 0, 100, 5, ov.pos, x => (x === 0 ? 'Closed' : `${x} %`), x => { ov.pos = x; }), slider('For', 'ot', 0.5, 24, 0.5, ov.hours, hText, x => { ov.hours = x; }));
+    const chips = el('div', 'rw-chips');
+    [0.5, 1, 2, 4, 12, 24].forEach(h => { const b = btn(hText(h), 'oh' + h, 'rw-chip', () => { ov.hours = h; draw(); }); b.setAttribute('aria-pressed', ov.hours === h); b.disabled = !may; chips.append(b); });
+    box.lastChild.append(chips);
+    tell();
+    const f = el('div', 'rw-foot'); f.append(say);
+    if (S.may?.may) { const go = tagCmd(btn(on.length ? 'Start a new one' : 'Start override', 'go', on.length ? '' : 'btn-primary', startOver), 'vent_override_set'); go.disabled = !may; f.append(go); }
+    if (said) f.prepend(saidBox());
+    box.append(f);
+    return box;
+  }
+  async function startOver() {
+    const ws = mine(), { pos, hours } = ov, minutes = Math.round(hours * 60), code = pos > 50, off = ws.filter(v => v.off);
+    if (off.length && noSide(off)) return;
+    if (!(await ask1(`Override the windows of ${house}?`, `${ws.length} windows ${pos === 0 ? 'closed' : `at ${pos} %`} until ${untilText(hours)}, then Auto. The storm protection still closes them.`, code ? 'Go on to my code' : 'Start override', code))) return;
+    const box = {};
+    if (code) { box.code = await codeFirst('Above 50 % an override does not follow the 75 and 50 % storm steps.'); if (!box.code) return; }
+    // Off is left after the override has begun, so that a window never starts for its temperature in between
+    await sequence('Override', [...ws.map(v => ({ label: v.name, cmd: 'vent_override_set', args: { ...ids(v), changes: pos === 0 ? { mode: 'close', minutes } : { mode: 'hold', value: pos, minutes } } })),
+      ...off.map(v => ({ label: `${v.name} out of Off`, cmd: 'vent_off_set', args: { ...ids(v), side: v.side, changes: { off: false } } }))], code ? box : null);
+  }
+  const endSteps = ws => ws.map(v => ({ label: `${v.name} override ended`, cmd: 'vent_override_set', args: { ...ids(v), changes: { mode: 'off' } } }));
+  async function endOver(on) {
+    if (await ask1('End the override now?', `${on.map(v => v.name).join(', ')} go back to ${on.some(v => v.off) ? 'what they were on before' : 'Auto'}.`, 'End it')) await sequence('Override ended', endSteps(on));
+  }
+  async function backToAuto() {
+    const ws = mine(), over = ws.filter(v => v.over), off = ws.filter(v => v.off);
+    if (off.length && noSide(off)) return;
+    if (!(await ask1(`Put ${house} back to Auto?`, `The windows follow ${ed.t === null ? 'the temperature' : `${n1(base.t)} °C`} again and may start opening at once, within the storm protection.`, 'Back to Auto'))) return;
+    view = 'A';
+    await sequence('Back to Auto', [...off.map(v => ({ label: v.name, cmd: 'vent_off_set', args: { ...ids(v), side: v.side, changes: { off: false } } })), ...endSteps(over)]);
+  }
+
+  // ── Off ────────────────────────────────────────────────────────────────────
+  function offPart(m) {
+    const box = el('div', 'rw-part'), s = el('section', 'rw-sec'), f = el('div', 'rw-foot');
+    s.append(el('h4', null, 'Closed until you switch back to Auto'), el('div', 'hint', 'No time limit. The windows do not open for heat, whatever the temperature inside: the word on the house\'s card turns red once it is 3 °C over the opening temperature. Nobody is sent a message.'));
+    f.append(saidBox(m.mode === 'off' ? 'Off is on: the windows stay closed.' : ''));
+    if (S.may?.may && !can('vent_off_set')) f.append(el('div', 'hint', 'Off needs the new version of the farmnet function.'));
+    else if (S.may?.may) { const b = tagCmd(m.mode === 'off' ? btn('Back to Auto', 'off', 'btn-primary', backToAuto) : btn('Close and keep closed', 'off', 'btn-primary', goOff), 'vent_off_set'); b.disabled = sending; f.append(b); }
+    box.append(s, f);
+    return box;
+  }
+  async function goOff() {
+    const ws = mine().filter(v => !v.off || v.over), a = air();
+    if (noSide(ws)) return;
+    if (!(await ask1(`Close ${house} and keep it closed?`, `${ws.length} windows close and stay closed until somebody puts them back to Auto. They do not open for heat.${a === null ? '' : ` It is ${n1(a)} °C inside now.`}`, 'Close and keep closed', true))) return;
+    await sequence('Off', ws.flatMap(v => [...(v.over ? endSteps([v]) : []),   // window by window: never several on Auto in between
+      ...(v.off ? [] : [{ label: v.name, cmd: 'vent_off_set', args: { ...ids(v), side: v.side, changes: { off: true } }, risk: v.over ? `The override of ${v.name} is over and it is not Off: it follows the temperature now.` : '' }])]));
+  }
+
+  // ── running ────────────────────────────────────────────────────────────────
+  let reading = true;
+  // one clock for both readings: with two, the 30 s one fell on a 5 s one each time and was always skipped (22 Dec 2026)
+  let fullAt = Date.now();
+  timers.push(setInterval(async () => {
+    if (closed || reading || sending || dragging || document.hidden) return;
+    reading = true;
+    const all = Date.now() - fullAt >= FULL_EVERY - 100, gap = () => JSON.stringify([S.unread, !!S.design?.lost]), was = gap();
     try {
-      const [sim1, sim2, rows] = await Promise.all([import('./windsim/presets.js'), import('./windsim/evaluate.js'), readHistory(24 * 60, ['speed', 'dir'])]);
-      if (!rows?.speed?.length) throw new Error('the station\'s last 24 h could not be read');
-      const sim = { fb1Bay1: sim1.fb1Bay1, LIVE: sim1.LIVE, evaluate: sim2.evaluate, broken: sim2.broken };
-      const traces = [{ name: 'last 24 h', tr: M.traceOf(rows.speed.map((s, i) => ({ speed: s, dir: rows.dir?.[i] ?? null }))) }];
-      const fh = (S.fc?.hours || []).filter(h => h.day === 1);
-      if (fh.length) traces.push({ name: 'tomorrow (forecast ×1.3)', tr: M.traceOf(M.forecastRows(fh)) });
-      await new Promise(r => setTimeout(r, 0));
-      const out = M.replay(sim, { ...L, steps: { ...L.steps } }, ed, traces);
-      replayOut = { ...out, note: `${traces.map(t => t.name).join(' + ')} · ${out.hours ?? '—'} h simulated · bay 1's two windows (south, north). The station has one value a minute: gusts within a minute are made up.` };
-    } catch (e) { replayOut = { error: `Replay: ${e.message || e}` }; }
-    draw();
-  }
-
-  async function save(L, diff, ck, nw) {
-    const lines = diff.rows.filter(r => !r.sub).map(r => `${r.what}: ${r.from ?? '—'} → ${r.to} ${r.unit || ''}`);
-    const say = `${lines.join('\n')}\n\nWindows: ${nw.map(w => w.name).join(', ')}.${ck.warn.length ? '\n\n' + ck.warn.join('\n') : ''}\n\nOne window first; read back; then you are asked before the rest.`;
-    if (!(await confirmDrawer('Send these settings to FarmNet?', say, 'Send', ck.warn.length > 0))) return;
-    const steps = [];
-    // per window: its storm limits (all three, so the −8.5 is never taken from a rounded read), then its release delay
-    nw.forEach(w => {
-      if (diff.storm) steps.push({ label: `${w.name} storm limits`, cmd: 'vent_storm_set', args: { ghId: w.ghId, typeId: w.typeId, devId: w.devId, changes: { wind: ed.wind, ridge: ed.ridge, calm: ed.calm } } });
-      if (diff.release) steps.push({ label: `${w.name} release`, cmd: 'climate_set', args: { ghId: w.ghId, typeId: w.typeId, changes: [{ funId: 4, devId: w.devId, param: 'Release Delay', value: ed.release }] } });
-    });
-    if (diff.zone) steps.push({ label: 'zone measures', cmd: 'wind_zone_set', args: { ids: Object.fromEntries(Object.entries(S.design.ids).filter(([, x]) => x)), changes: diff.zone } });
-    // the first window's own steps alone first, then the question
-    const firstN = Math.max(1, steps.filter(s => s.label.startsWith(nw[0]?.name + ' ')).length);
-    const head = steps.slice(0, firstN), rest = steps.slice(firstN);
-    const first = await sequence('Settings', head, false);
-    if (!first.ok || !rest.length) { finishEdit(); return; }
-    if (!(await confirmDrawer('Settings', `${first.done.join(', ')} — sent and read back. Go on with ${rest.map(s => s.label).join(', ')}?`, 'Go on'))) { toast(`Stopped after ${first.done.join(', ')}`, 'warn'); finishEdit(); return; }
-    await sequence('Settings', rest, false);
-    finishEdit();
-  }
-  function finishEdit() { S.design = null; S.src = null; editing = false; ed = null; replayOut = null; run(() => full(false)); }
+      if (all) { fullAt = Date.now(); await full(false); }
+      await live();
+      if (closed || sending || dragging) return;
+      // the windows' own state; the page is redrawn only when nothing is being changed, or when what was missing has come
+      if (all && dirty() && was !== gap()) { if (/^The storm protection could not/.test(said)) said = ''; draw(); }
+      else if (all && !dirty() && !d.body.contains(document.activeElement?.closest?.('input'))) { restart(); draw(); } else paintNow();
+    } catch { /* each read keeps its own error */ } finally { reading = false; }
+  }, LIVE_EVERY));
+  (async () => {
+    try { await full(true); if (!houses().includes(house)) house = houses()[0] || null; await live(); if (S.vents.length) restart(); draw(); }
+    catch (e) { if (!closed) d.body.replaceChildren(el('div', 'note bad', `FarmNet: ${e.message || e}`)); }
+    finally { reading = false; }
+  })();
 }

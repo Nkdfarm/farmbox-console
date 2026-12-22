@@ -1,5 +1,5 @@
 {
-  "version": "0.48.02",
+  "version": "0.48.03",
   "released": "2026-12-22",
-  "note": "Irrigation opens on its live values"
+  "note": "Irrigation can be used sooner after it opens"
 }

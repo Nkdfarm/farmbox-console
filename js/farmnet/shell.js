@@ -186,7 +186,11 @@ function fnRead(body) {
 //     behind the page (stale while revalidate): those found in one draw go together as one batch, for the next beat to draw;
 //   * the page's first reading after it opened does the same with answers kept less than OPEN_MAX ago: it is live in
 //     about a second instead of ~25 s; an older copy, a Refresh by hand and the reading after a command ask everything.
-const OPEN_MAX = 10 * 60000, LIVE_REUSE_MS = 4000;
+// A page drawn again only because a part of its lists has come (ctx.waits, below) takes the last live values, up to PART_REUSE_MS
+// old: the beat reads them again in its own time, FarmNet is not asked once more for it
+const OPEN_MAX = 10 * 60000, LIVE_REUSE_MS = 4000, PART_REUSE_MS = 20000;
+let liveReuse = LIVE_REUSE_MS;
+const liveAt = new WeakMap();   // a live answer → when it came
 const liveFlying = new Map();   // key → { p, done }: a live read on its way, or answered less than LIVE_REUSE_MS ago
 let liveSeen = null;            // the live reads of the draw under way: { farm, action, args }
 const bgQueue = [], bgLogs = [], bgKeys = new Set(), bgDone = new Map();   // bgDone: key → when its last reading behind a page ended, answered or not
@@ -196,6 +200,13 @@ let bgBusy = false, bgRun = Promise.resolve();
 // start — the end of the draw of a page that opens on its live values (liveFirst): what it asks itself goes alone.
 const BG_AT_ONCE = 5, HOLD_MAX = 30000;
 let bgHold = null;
+// What a page can use first is read first: its parts in this order (opts.parts says which read is of which part; one it does not
+// name is of all of them, and first): the lists every program needs, each program's own (program:<its number>), the tanks', what
+// ran. onList: told of each list that has come, or failed
+const rankOf = p => ({ all: 0, programs: 1, tanks: 3, history: 4 })[p] ?? 2;
+const partOf = (parts, k) => { const [, action, args] = k.split('|'), p = parts?.[action]; return (typeof p === 'function' ? p(JSON.parse(args)) : p) || 'all'; };
+const needs = (p, x) => x === 'all' || x === p || (x === 'programs' && String(p).startsWith('program:'));   // does part p need a list of part x
+let onList = () => {};
 // A valve's log is asked when the one before has been answered, whoever asks (the draw or a refresh behind it): asked together,
 // FarmNet once answered one valve's question with another's list (16 Dec 2026)
 let valveLog = Promise.resolve();
@@ -208,7 +219,7 @@ async function bgWork() {
   try {
     await new Promise(r => setTimeout(r, 0));
     const held = async () => { while (bgHold) { const h = bgHold; await h; if (bgHold === h) bgHold = null; } };
-    const line = async (q, n) => { while (q.length) { await held(); await Promise.allSettled(q.splice(0, n).map(j => j())); } };
+    const line = async (q, n) => { while (q.length) { await held(); q.sort((a, b) => a.rank - b.rank); await Promise.allSettled(q.splice(0, n).map(j => j())); } };
     // held first: both lines are full once the draw that fills them has ended
     while (bgQueue.length || bgLogs.length) { await held(); await Promise.all([line(bgQueue, BG_AT_ONCE), line(bgLogs, 1)]); }
   } finally { bgBusy = false; }
@@ -220,8 +231,10 @@ function refreshBehind(k, load, log = false) {
   bgKeys.add(k);
   // an answer kept since this one was asked is newer (a command read everything again meanwhile): it stays
   let from = 0;
-  (log ? bgLogs : bgQueue).push(() => (from = Date.now(), load()).then(v => { if (!(keepGet(k)?.at > from)) keepPut(k, v); failedAt.delete(k); }, e => { failedAt.set(k, { at: Date.now(), e }); })
-    .finally(() => { bgKeys.delete(k); bgDone.set(k, Date.now()); }));
+  const job = () => (from = Date.now(), load()).then(v => { if (!(keepGet(k)?.at > from)) keepPut(k, v); failedAt.delete(k); }, e => { failedAt.set(k, { at: Date.now(), e }); })
+    .finally(() => { bgKeys.delete(k); bgDone.set(k, Date.now()); onList(k); });
+  job.rank = rankOf(partOf(lists?.parts, k));
+  (log ? bgLogs : bgQueue).push(job);
   bgPump();
 }
 // the kept answer to draw now, or null (then the network is asked): during a beat any age; at the opening a SLOW list under
@@ -229,8 +242,9 @@ function refreshBehind(k, load, log = false) {
 // the page failed lately counts as fallen back on (the badge says its age).
 // A page that opens on its live values (liveFirst, 22 Dec 2026: Irrigation waited for three rounds of reads, 5.4 s) draws every
 // list kept less than OPEN_MAX ago and reads it again behind; `lists` is told of each one still on its way (keptAtOf says its
-// age too), so the page says so and has nothing to press but Pause, Resume and Stop until they have come.
-let lists = null;   // the draw under way, when it may be drawn before its lists: { first, since: when the page opened, at: the oldest one still on its way }
+// age too), so the page says so and has nothing to press but Pause, Resume and Stop until they have come — each part as its own
+// lists come (opts.parts, ctx.waits), and what only shows what ran (history) keeps nothing locked.
+let lists = null;   // the draw under way, when it may be drawn before its lists: { first, since: when the page opened, at: the oldest one still on its way, parts, late: key → its part }
 function keptForNow(k, max, load, slow = false, log = false) {
   if (!autoRead || replaying) return null;
   const c = keepGet(k);
@@ -239,7 +253,7 @@ function keptForNow(k, max, load, slow = false, log = false) {
     refreshBehind(k, load, log);
     if (failedAt.has(k)) fellBack = Math.min(fellBack, c.at);
     // once an opening: a list too long to be kept would be on its way for ever
-    if (lists && bgKeys.has(k) && !(bgDone.get(k) >= lists.since)) { lists.at = Math.min(lists.at, c.at); fromKept(c); }
+    if (lists && bgKeys.has(k) && !(bgDone.get(k) >= lists.since)) { lists.at = Math.min(lists.at, c.at); lists.late.set(k, partOf(lists.parts, k)); fromKept(c); }
   }
   return c;
 }
@@ -256,7 +270,7 @@ export const ask = (farm, action, args = {}, now = false) => {
     if (liveSeen && !replaying) liveSeen.push({ farm, action, args });
     const f = liveFlying.get(k);
     // only a beat or an opening takes a read already on its way (the reading after a command asks FarmNet anew)
-    if (f && !replaying && autoRead && (!f.done || Date.now() - f.done < LIVE_REUSE_MS)) return sameLive(f.p);
+    if (f && !replaying && autoRead && (!f.done || Date.now() - f.done < liveReuse)) return sameLive(f.p);
   } else {
     const slow = SLOW.has(action) && !now;
     const c = keptForNow(k, slow ? SLOW_MAX : MID_MAX, load, slow, log);
@@ -273,7 +287,7 @@ export const ask = (farm, action, args = {}, now = false) => {
     const rec = { p, done: 0 };
     liveFlying.set(k, rec);
     // an answer that fell back on the kept copy is not one to share
-    p.then(v => { if (keptAtOf(v) !== null) { if (liveFlying.get(k) === rec) liveFlying.delete(k); } else rec.done = Date.now(); },
+    p.then(v => { if (keptAtOf(v) !== null) { if (liveFlying.get(k) === rec) liveFlying.delete(k); } else { rec.done = Date.now(); if (v && typeof v === 'object') liveAt.set(v, rec.done); } },
       () => { if (liveFlying.get(k) === rec) liveFlying.delete(k); });
   }
   return p;
@@ -470,8 +484,11 @@ export function fnBadge(refresh) {
 
 // the age of what a page shows, from its mount: fnAt (when FarmNet gave it), fnKept (drawn from the answers kept on this
 // computer), fnVia (the way the answer came), fnDown (the last read found FarmNet not answering), fnReading (a read under
-// way), fnLists (when the oldest list still on its way was read: a page opened on its live values). One clock a mount repaints it
+// way), fnLists (when the oldest list still on its way was read: a page opened on its live values), fnWaits (the first part of
+// the page still waiting for its lists). One clock a mount repaints it
 // every 5 s.
+const LATE = { programs: ['Its programs and runs are', ': only Pause, Resume and Stop until they have come.'], each: ['Its programs and runs are', ': each program can be used as soon as it has been read.'],
+  tanks: ['Its tanks, cleaning and runs are', ': the programs can be used, the rest in a moment.'], history: ['What ran is', '.'] };
 function paintAge(mount) {
   const box = mount._age;
   if (!box?.isConnected) return;
@@ -479,7 +496,7 @@ function paintAge(mount) {
   box.paint({ lists: !!behind,
     at: Number(d.fnAt) || 0, via: d.fnKept === '1' ? 'kept' : d.fnVia, down, reading: d.fnReading === '1',
     why: down ? (farmnetPaused() ? 'FarmNet has not answered several times in a row: it is tried again once a minute; Refresh tries now.' : 'FarmNet does not answer: it is asked again every 30 seconds.')
-      : behind ? `Its programs and runs are from ${when(behind)} and are being read again now: only Pause, Resume and Stop until they have come.`
+      : behind ? (LATE[d.fnWaits] || LATE.programs).join(` from ${when(behind)} and being read again now`)
       : 'Its live values are read again every 5 seconds while the page is open, the rest every 30 seconds.',
   });
 }
@@ -505,23 +522,27 @@ export function page(mount, farm, blurb, draw, opts = {}) {
   mount.dataset.fnReading = '1'; paintAge(mount);
   return run.finally(() => { if (my === token) { mount.dataset.fnReading = '0'; paintAge(mount); } });
 }
-// a page drawn before its lists: nothing in it takes a press, a key or a selection, except the head of its cards
-const lockLists = body => [...body.children].forEach(c => (c.classList.contains('fc-card')
-  ? [...c.children].forEach(x => { x.inert = !x.classList.contains('fc-head') || x.classList.contains('fc-subhead'); }) : c.inert = true));
+// a page drawn before its lists: nothing in it takes a press, a key or a selection, except the head of its cards and a block
+// that says which part it needs (data-fn-part), once that part has come
+const lockLists = (body, waits) => [...body.children].forEach(c => (c.classList.contains('fc-card')
+  ? [...c.children].forEach(x => { x.inert = (!x.classList.contains('fc-head') || x.classList.contains('fc-subhead')) && waits(x.dataset.fnPart); }) : c.inert = waits()));
 async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   const my = ++token;
   const every = opts.every ?? EVERY;
-  const started = Date.now();   // the next beat is every 5 s from this one's start, as FarmNet's web (not 5 s after its answer)
+  // the next beat is every 5 s from this one's start, as FarmNet's web (not 5 s after its answer); a draw for a part of the lists
+  // (opts.part) is no beat: it keeps the time of the one before it
+  const part = !!(opts.auto && opts.part), started = part ? opts.part : Date.now();
   // the first reading of a page just opened, or a beat: what kept answers may stand for (keptForNow); a Refresh by hand and the
   // reading after a command ask everything
   const mode = opts.auto ? 'beat' : !opts.quiet && !opts.noStale && !opts.byHand ? 'open' : false;
   // one request, at once; the draw that follows an opening's lists takes the live values just read (no more asked of FarmNet)
   const was = autoRead;
   if (mode === 'beat' && opts.partly) autoRead = mode;
+  liveReuse = part ? PART_REUSE_MS : LIVE_REUSE_MS;
   if (mode) (keepGet(liveKey(farm, blurb))?.v || []).forEach(r => ask(farm, r.action, r.args).catch(() => {}));
   autoRead = was;
   let partly = null;                        // drawn on its live values, its lists still on their way (liveFirst)
-  const again = (q, auto = false) => page(mount, farm, blurb, draw, { ...opts, quiet: q, auto, partly: auto && partly ? partly.since : 0 });
+  const again = (q, auto = false, forPart = false) => page(mount, farm, blurb, draw, { ...opts, quiet: q, auto, partly: auto && partly ? partly.since : 0, part: forPart ? started : 0 });
   const hello = helloOf(farm);              // FarmNet is asked at once, while the kept copy is drawn
   hello.catch(() => {});
   let staleBtn = null;                      // the Refresh of the kept copy on screen, to say when FarmNet did not answer
@@ -532,7 +553,8 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   const kh = !opts.quiet && !opts.noStale ? keepGet(helloKey(farm)) : null;
   if (kh?.v?.connected) {
     const h0 = kh.v;
-    const ctx0 = { farm, may: false, actions: h0.actions || {}, fresh: false, stale: true, live: () => mount.isConnected && my === token, redraw: () => {} };
+    const ctx0 = { farm, may: false, actions: h0.actions || {}, fresh: false, stale: true, waits: () => false, live: () => mount.isConnected && my === token, redraw: () => {} };
+    ctx0.programs = ctx0;
     const body0 = el('div', 'fn-page fn-stale');
     replaying = true; missed = false; oldest = Infinity;
     let ok = true;
@@ -561,12 +583,12 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
     const s = document.getSelection?.();
     return !!(s && !s.isCollapsed && s.anchorNode && mount.contains(s.anchorNode));
   };
-  const later = ms => {
+  const later = (ms, forPart = false) => {
     if (!ms) return;
     const tick = () => {
       if (!mount.isConnected || my !== token) return;
       if (document.visibilityState !== 'visible' || document.querySelector('aside.drawer, dialog.pop[open]') || busy()) { setTimeout(tick, EVERY); return; }
-      again(true, true);
+      again(true, true, forPart);
     };
     setTimeout(tick, ms * farmnetSlow());   // fewer re-reads while FarmNet's cloud is not answering
   };
@@ -614,18 +636,26 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
     return;
   }
   // what a person presses must be as FarmNet has it: while a list drawn is still being read again nothing can be pressed (ctx.may
-  // false, lockLists below) but what asks nothing of the lists — ctx.partly: Pause, Resume and Stop, sooner than before
-  const own = (mode === 'open' ? opts.liveFirst : mode === 'beat' && opts.partly) ? { first: mode === 'open', since: mode === 'open' ? started : opts.partly, at: Infinity } : null;
-  const ctx = {
-    farm, get may() { return !!h.may_control && !Number.isFinite(own?.at); }, get partly() { return !!h.may_control && Number.isFinite(own?.at); }, actions: h.actions || {}, fresh: !opts.quiet,
+  // false, lockLists below) but what asks nothing of the lists — ctx.partly: Pause, Resume and Stop, sooner than before.
+  // Part by part (22 Dec 2026): waits(part), that part's lists are not all here; waits(), those of any part a press is built on
+  // (history is only shown). ctx.programs: the same ctx, whose `may` waits only for the lists every program needs; a program's
+  // own reading is waits('program:<its number>')
+  const own = (mode === 'open' ? opts.liveFirst : mode === 'beat' && opts.partly) ? { first: mode === 'open', since: mode === 'open' ? started : opts.partly, at: Infinity, parts: opts.parts, late: new Map() } : null;
+  const waits = p => !!own && [...own.late.values()].some(x => (p ? needs(p, x) : x !== 'history'));
+  // its own members, none inherited: a command is run with a copy of it ({ ...ctx }, registry.js)
+  const ctxOf = part => ({
+    farm, get may() { return !!h.may_control && !waits(part); }, get partly() { return !!h.may_control && waits(); }, waits, actions: h.actions || {}, fresh: !opts.quiet,
     live: () => mount.isConnected && my === token,
     // after a command: in place, no "Asking…"; everything asked again (not an automatic re-read)
     redraw: () => { if (mount.isConnected) again(true, false); },
-  };
+  });
+  const ctx = ctxOf();
+  ctx.programs = ctxOf('programs');
   const body = el('div', 'fn-page');
   let failed = null;
   fellBack = Infinity;                        // the reads below that FarmNet did not answer, drawn from what was kept
   autoRead = mode;                            // kept answers stand for the non-live reads (keptForNow)
+  liveReuse = part ? PART_REUSE_MS : LIVE_REUSE_MS;
   lists = own;
   let drawn = () => {};
   if (own?.first) bgHold = Promise.race([new Promise(r => { drawn = r; }), new Promise(r => setTimeout(r, HOLD_MAX))]);
@@ -650,9 +680,11 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   const offline = Number.isFinite(fb);
   partly = own && Number.isFinite(own.at) ? own : null;
   mount.dataset.fnLists = partly ? String(partly.at) : '0';
-  if (partly) lockLists(body);
+  mount.dataset.fnWaits = waits('programs') ? 'programs' : own && [...own.late.values()].some(x => String(x).startsWith('program:')) ? 'each' : waits() ? 'tanks' : 'history';
+  if (partly) lockLists(body, waits);
   if (offline) body.prepend(offlineBadge(fb));
-  mount.dataset.fnAt = String(offline ? fb : Date.now());
+  // drawn for a part of its lists: its live values are those of the draw before
+  if (!part || offline || mount.dataset.fnKept === '1') mount.dataset.fnAt = String(offline ? fb : Date.now());
   mount.dataset.fnKept = offline ? '1' : '0';
   mount.dataset.fnDown = offline ? '1' : '0';
   mount.dataset.fnVia = lastVia || 'cloud';   // an answer with no `via` came the only way there is, the cloud
@@ -662,8 +694,16 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   mount.replaceChildren(headOf(opts.commands && !h.may_control ? READ_ONLY : null, ageBox(mount, refresh)), body);
   paintAge(mount);
   later(offline ? Math.max(every, RETRY) : every && Math.max(1000, every - (Date.now() - started)));
-  // the lists have come: drawn at once, the live values just read taken as they are (LIVE_REUSE_MS); the beat, if it is first
-  if (partly && every) bgRun.then(() => later(1));
+  // the lists have come, or all those of a part something can be pressed in: drawn at once, the live values just read taken as
+  // they are (PART_REUSE_MS); the beat, if it is first
+  if (partly && every) {
+    const left = new Map([...partly.late].filter(([k]) => bgKeys.has(k)));
+    // does part p, now here, free something: the tanks only once nothing but what ran is still on its way
+    const here = p => p !== 'history' && ![...left.values()].some(x => (p === 'tanks' ? x !== 'history' : needs(p, x) || (p === 'all' && x === 'programs')));
+    onList = k => { const p = left.get(k); if (left.delete(k) && my === token && here(p)) later(1, true); };
+    if ([...new Set(partly.late.values())].some(here)) later(1, true);
+    bgRun.then(() => later(1, true));
+  }
 }
 
 // ── small pieces ────────────────────────────────────────────────────────────
@@ -747,6 +787,7 @@ export async function centres(farm) {
   const cs = await ask(farm, 'centres') || [];
   const det = await Promise.all(cs.map(c => soft(ask(farm, 'irrigation_detail', { id: c.id }))));
   const now = Date.now();
-  // statusAt: when FarmNet gave the status (its runList's countdowns count from then): now, or a kept copy's time
-  return cs.map((c, i) => ({ ...c, status: det[i], statusAt: keptAtOf(det[i]?.v) ?? now }));
+  // statusAt: when FarmNet gave the status (its runList's countdowns count from then): now, or the time of a kept copy or of a
+  // live answer taken again (liveReuse)
+  return cs.map((c, i) => ({ ...c, status: det[i], statusAt: keptAtOf(det[i]?.v) ?? liveAt.get(det[i]?.v) ?? now }));
 }

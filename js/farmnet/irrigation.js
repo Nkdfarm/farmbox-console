@@ -60,7 +60,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
     const { at, seg } = spanPicker('fbc_fn_irr_span', DAY_SPANS, go);
     const [cl, cmds] = await Promise.all([centres(farm), soft(refillLog(farm))]);
     const log = { ...cmds, v: (cmds.v || []).slice(0, 10) };
-    const refills = ctx.refills = refillsOf(cmds.v);      // refill mode (19 Dec 2026): the mixers paused to refill the tanks
+    const refills = ctx.refills = ctx.programs.refills = refillsOf(cmds.v);      // refill mode (19 Dec 2026): the mixers paused to refill the tanks
     if (!cl.length) { body.append(el('div', 'note', 'FarmNet lists no fertigation centre.')); return; }
     // what the centre's status does not say, read from its signal sources: the mixer's water temperature, the day tank's oxygen, the chiller's routes, the sump
     // (of a farm with one disinfector: with two, whose routes they are would be a guess)
@@ -131,6 +131,13 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
     const live = (await extra).v || { temp: null, chiller: null, routes: null, level: null, sump: null, probe: null, airPump: null };
     if (!ctx.live()) return;
 
+    // the page opens before its lists (shell.js liveFirst): Start a program can be used once the lists every program needs are here
+    // (px.may), a program's row once it has itself been read too (ready), the tanks, cleaning and recipes once all that is here
+    // (ctx.may); what ran keeps nothing locked
+    const px = ctx.programs, ready = id => !ctx.waits(`program:${id}`);
+    // each line of the clock waits for what it is drawn from: a program for its own reading, a tank's filling (mix-…) and the
+    // disinfectors' for theirs
+    const gate = box => { if (ctx.waits()) box.querySelectorAll('.ir-row').forEach(row => { row.inert = !(/^\d+$/.test(row.dataset.pid ?? '') && ready(row.dataset.pid)); }); };
     cl.forEach((c, i) => {
       const { programs, manual, formulas, records, params, mixProgs, mixPars, mixers, fillRecs, cleaners, suns, valveRecs } = per[i];
       const s = c.status.v || {};
@@ -172,7 +179,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const refillInfo = { refills, pars: mixPars.map(x => x.par).filter(Boolean),
         programs: (programs.v || []).map((p, j) => ({ p, par: params[j]?.v || null, on: programOn(params[j]?.v || null, suns[j]) })) };
       // not from a list that was not read: it might hide a program or a refill already open
-      const k = card(`${c.name} — irrigation`, ...(ctx.may ? [...(programs.e || cmds.e ? [] : refillButtons(ctx, c, refillInfo)), ...centreButtons(ctx, c)] : ctx.partly ? urgentButtons(ctx, c) : []));
+      const k = card(`${c.name} — irrigation`, ...(ctx.may && !programs.e && !cmds.e ? refillButtons(ctx, c, refillInfo) : []), ...(px.may ? centreButtons(px, c) : ctx.partly ? urgentButtons(ctx, c) : []));
       refills.filter(r => r.centre === Number(c.id)).forEach(r => k.append(refillPanel(ctx, c, r, refillInfo)));
       if (c.status.e) k.append(bad(c.status.e));
       // the tanks a mixing program fills (19 Dec 2026): a press or a dropped recipe changes it
@@ -226,12 +233,13 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const todayBox = () => {
         const box = clock(programs.v || [], params, suns, valveRecs, (records.v?.record || []), colourOf, recipeOfProgram, fromDay, valvesOf,
           (p, at) => (isSunCycle(parOf(p.ID))
-            ? openSunCycle(ctx, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
-            : openProgram(ctx, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })),
+            ? openSunCycle(px, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
+            : openProgram(px, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })),
           { runList: s.valve?.runList, at: c.statusAt }, fillRows(), cleanRows());
-        if (ctx.may) box.querySelectorAll('.ir-row.is-open[data-pid]').forEach(row => {
+        gate(box);
+        if (px.may) box.querySelectorAll('.ir-row.is-open[data-pid]').forEach(row => {
           const p = (programs.v || []).find(x => String(x.ID) === row.dataset.pid);
-          if (!p) return;
+          if (!p || !ready(p.ID)) return;
           const par = parOf(p.ID);
           // the ✕: the same blocks as Delete… (switched on, running), said before anything is sent
           tagCmd(row, 'program_set', p.ID);   // the row opens the program (Save… there), and takes a dropped recipe
@@ -241,11 +249,11 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
           // one EN, as its switch and its row show; only a period list that could not be read counts as "on" (unknown)
           const sun = suns[(programs.v || []).indexOf(p)];
           const on = programOn(par, sun);
-          x.onclick = e => { e.stopPropagation(); quickDelete(ctx, c, 'program', p, { on, running: running.has(String(p.NM).trim()) }); };
+          x.onclick = e => { e.stopPropagation(); quickDelete(px, c, 'program', p, { on, running: running.has(String(p.NM).trim()) }); };
           x.onkeydown = e => e.stopPropagation();
           row.querySelector('.ir-label')?.append(x);
           // On / Off and Water now (owner, 15 Dec 2026)
-          row.querySelector('.ir-label')?.append(programControls(ctx, c, p, par, { manual: manual.v, running, after: ctx.redraw, sunEn: sun?.en, sunErr: !!sun?.e }));
+          row.querySelector('.ir-label')?.append(programControls(px, c, p, par, { manual: manual.v, running, after: ctx.redraw, sunEn: sun?.en, sunErr: !!sun?.e }));
           // a recipe dropped on the row
           row.ondragover = e => { if (e.dataTransfer?.types?.includes('text/x-fn-recipe')) { e.preventDefault(); row.classList.add('is-drop'); } };
           row.ondragleave = () => row.classList.remove('is-drop');
@@ -255,7 +263,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
             const r = recipes.find(y => String(y.ID) === rid);
             if (!r) return;
             e.preventDefault();
-            assignRecipe(ctx, c, p, par, r, recipes);
+            assignRecipe(px, c, p, par, r, recipes);
           };
         });
         sortable(box, `fbc_fn_irr_order_${farm.id}_${c.id}`);
@@ -266,11 +274,12 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       else {
         if (!days.has(c.id)) days.set(c.id, { day: null, month: null, read: new Map(), reading: new Map() });
         const st = days.get(c.id), slot = el('div', 'ir-slot');
+        slot.dataset.fnPart = 'programs';
         const say2 = t => { hint.textContent = t; hint.title = t; };
         const showDay = async () => {
           const day = st.day, done = node => { slot.classList.remove('is-reading'); slot.replaceChildren(node); };
           if (!day) {
-            say2(`${ctx.may ? 'Press a program to see it in full and change it.' : 'Press a program to see it in full.'} Drag it up or down to change the order shown.`);
+            say2(`${px.may ? 'Press a program to see it in full and change it.' : 'Press a program to see it in full.'} Drag it up or down to change the order shown.`);
             done(todayBox()); return;
           }
           const kept = st.read.get(day);
@@ -302,10 +311,11 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
           const box = dayClock({ current: programs.v || [], data, day, fills: fillRows({ data, day }), cleans: cleanRows({ data, day }),
             colourFor: par => colourOf((Array.isArray(par.SRC) ? par.SRC : []).map(x => recipes.find(y => Number(y.ID) === Number(x?.FID))?.NM).find(Boolean)),
             open: p => (isSunCycle(parOf(p.ID))
-              ? openSunCycle(ctx, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
-              : openProgram(ctx, c, p, recipes, undefined, undefined, { records: records.v?.record || [], programs: programs.v || [] })) });
+              ? openSunCycle(px, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
+              : openProgram(px, c, p, recipes, undefined, undefined, { records: records.v?.record || [], programs: programs.v || [] })) });
           sortable(box, `fbc_fn_irr_order_${farm.id}_${c.id}`, true);
           foldOff(box, 'fbc_fn_irr_idle', data.plan === 'known' ? 'Not planned, did not run' : 'Did not run');
+          gate(box);
           slot.classList.remove('is-reading'); slot.replaceChildren(box);
         };
         th.append(dayNav(st, showDay));
@@ -417,8 +427,12 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
     inner.querySelector('.fc-head')?.remove();
     lc.append(ls, ...inner.childNodes);
     body.append(lc);
-  }, { commands: true, quiet, liveFirst: true });
+  }, { commands: true, quiet, liveFirst: true, parts: PARTS });
 }
+// which part of the page each list is for (shell.js, opts.parts); one not named here is for every part
+const PARTS = { irrigation_programs: 'programs', irrigation_manual: 'programs', formulas: 'programs', program_param: a => `program:${a.proId}`, diy_get: a => `program:${a.proId}`,
+  fert_programs: 'tanks', mix_param: 'tanks', disi_programs: 'tanks', disi_param: 'tanks', valve_groups: 'tanks',
+  irrigation_records: 'history', fert_records: 'history', disi_records: 'history', source_history: 'history' };
 
 // is a program on? programOn (windows-plan.js): one rule for the clock row, the ✕ and Farm view's irrigation boxes
 const mins = s => { const n = num(s); return n === null ? '' : n >= 60 ? `${Math.round(n / 6) / 10} min` : `${n} s`; };

@@ -9,6 +9,7 @@ import { BAY_W } from '../site/fb1.js';
 import { AIR_PUMP, recipeWord, routeOf } from '../farmnet/irrigation-records.js';
 import { hit, openDevice, openSetpoints } from './device.js';   // the device windows (read only; 12 Dec 2026)
 import { hasWind } from './wind.js';
+import { LIGHT_TIP, WM2, isKlux, toWm2 } from '../farmnet/light.js';
 
 // ASSUMED bands (no console page reads the metric_limit table for a zone yet; Devices & API › Limits holds the farm's own,
 // per metric, and is not read here). ok = inside OK, watch = inside WATCH, else alarm. Change here when the owner says.
@@ -328,8 +329,11 @@ export function drawClimate(slot, fv) {
     const bit = (lab, text, unit, st) => { const s = el('span', 'fvc-av is-' + st); s.append(el('b', null, text), el('small', null, ' ' + unit)); const w = el('span', 'fvc-ai'); w.append(el('small', 'fvc-al', lab + ' '), s); return w; };
     line.append(bit('T', fmt(t, 0), '°C', tState(t)), bit('RH', fmt(rh), '%', rhState(rh)), bit('VPD', fmt(vpd, 2), 'kPa', vpdState(vpd)));
     const lightRow = row('Light'), light = val('Light');
-    wx.now.replaceChildren(el('div', 'fvc-wxh', 'Outside'), line,
-      el('div', 'fvc-light', lightRow ? `Light ${fmt(light, lightRow[2] ?? 0)} ${lightRow[1]?.unit || ''}`.trim() : ''));
+    // in W/m², FarmNet's own Klux in the tooltip
+    const klux = isKlux(lightRow?.[1]?.unit), raw1 = lightRow ? `${fmt(light, lightRow[2] ?? 0)} ${lightRow[1]?.unit || ''}`.trim() : '';
+    const lightEl = el('div', 'fvc-light', !lightRow ? '' : klux ? `Light ${fmt(light == null ? null : toWm2(light))} ${WM2}` : `Light ${raw1}`);
+    if (klux) lightEl.title = `${LIGHT_TIP}. FarmNet: ${raw1}`;
+    wx.now.replaceChildren(el('div', 'fvc-wxh', 'Outside'), line, lightEl);
   };
 
   const paintZone = (zc, state) => {

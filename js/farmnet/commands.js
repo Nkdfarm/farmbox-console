@@ -1,8 +1,9 @@
 // FarmNet commands: run, start irrigation / mixing, pause, resume, stop, setpoints
 import { el, drawer, field, selectBox, toast, busy, confirmDrawer, loading, emptyState } from '../ui.js';
-import { ask, bad, num, secs, show } from './shell.js';
+import { NO_SENSOR, ask, bad, num, secs, show } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { heldByRefill } from './refill.js';
+import { WM2, isKlux, toWm2 } from './light.js';
 
 // ═══ Commands to FarmNet ════════════════════════════════════════════════════
 // each one a command of the registry (registry.js, console 0.18.00): checked, run, and heard by the operation log (P4)
@@ -150,7 +151,7 @@ export async function setpoints(ctx, z, st, first = null) {
         const editable = ctx.may && p.EEN !== false;
         if (!editable) {
           const opt = (p.CLT || []).find(o => String(o.V) === String(num(p.V)));
-          row.append(el('b', null, opt ? opt.N : show(p.V, p.U)));
+          row.append(el('b', null, opt ? opt.N : show(p.V, p.U) + (isKlux(p.U) && num(p.V) !== null && !NO_SENSOR(num(p.V)) ? ` ≈ ${Math.round(toWm2(num(p.V)))} ${WM2}` : '')));
         } else if ((p.CLT || []).length) {
           const s = selectBox(p.CLT.map(o => [String(o.V), o.N]), String(num(p.V)));
           // a list that did not hold FarmNet's value shows its first option: left alone it is unchanged, not that option; once the
@@ -162,7 +163,10 @@ export async function setpoints(ctx, z, st, first = null) {
           const i = el('input', 'input'); i.type = 'number';
           i.value = String(num(p.V) ?? ''); if (num(p.L) !== null) i.min = String(num(p.L)); if (num(p.H) !== null) i.max = String(num(p.H));
           i.step = Number.isInteger(p.D) && p.D > 0 ? String(10 ** -p.D) : '1';
-          const u = el('span', 'hint', `${p.U || ''} (${num(p.L) ?? '…'} – ${num(p.H) ?? '…'})`);
+          const u = el('span', 'hint'), lit = isKlux(p.U);
+          // light is typed in FarmNet's Klux; what it is in W/m² follows as it is typed
+          const says = () => { const x = i.value.trim() === '' ? num(p.V) : Number(i.value); u.textContent = `${p.U || ''} (${num(p.L) ?? '…'} – ${num(p.H) ?? '…'})${lit && x !== null && Number.isFinite(x) ? ` ≈ ${Math.round(toWm2(x))} ${WM2}` : ''}`; };
+          says(); if (lit) i.addEventListener('input', says);
           inputs.push({ fun, dev, p, read: () => (i.value.trim() === '' ? num(p.V) : Number(i.value)) });   // emptied = unchanged, not 0
           row.append(i, u);
         }

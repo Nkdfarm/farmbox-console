@@ -11,6 +11,7 @@ import { deviceOf, typeByName, typeOfDevice, val, optName, isDiy, hms } from './
 import { readWind, windSection, hasWind } from './wind.js';
 import { stormRule, isTrial, NORTH_FACE } from './windmath.js';
 import { openVentEdit } from './ventedit.js';
+import { WM2, isKlux, toWm2 } from '../farmnet/light.js';
 
 const EVERY = 30000;
 const DIY_TEXT = 'DIY: FarmNet varies it by periods or influences';
@@ -86,6 +87,8 @@ function pshow(p) {
   const x = val(p.V);
   // no reading (65535, also sent as "65535.00"): a dash alone; only a text that is not a number is shown as it came
   if (x === null) return p.V === undefined || p.V === null || p.V === '' || Number.isFinite(Number(p.V)) ? '—' : String(p.V);
+  // a light level in W/m², with FarmNet's own number beside it: that is the one set there
+  if (isKlux(p.U)) return `${fmtNum(toWm2(x), 0)} ${WM2} (${num2(x, p)} ${p.U})`;
   return num2(x, p) + (p.U ? ' ' + p.U : '');
 }
 const onoff = p => { const x = p ? val(p.V) : null; return x === null ? '—' : x > 0 ? 'ON' : 'OFF'; };

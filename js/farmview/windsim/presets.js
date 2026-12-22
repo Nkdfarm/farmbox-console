@@ -12,10 +12,12 @@ export const IDS = { speed2: 1082, angle: 1105, angle2: 1106, oldS: 1107, oldN: 
 // ridgeMode 'both': the ridge limit on both slopes inside the band (live). 'own': only on the slope the wind comes from
 // (up to `edge` degrees past the ridge line); the other slope keeps the sheltered limit — never stricter than the old logic.
 // releaseDelay: Storm Limit's release delay (FarmNet's own, per window), s.
+const STEPS_21DEC = { exposed: [4.25, 4.75], ridge: [4.875, 6.625], sheltered: [11.5, 14.5] };
 export const LIVE = { hw: 30, exposed: 5, ridge: 8, sheltered: 16, minWind: 4, sideHold: 420, ridgeOnly: true, ridgeMode: 'both', edge: 5, ridgeHold: 0, releaseDelay: 600,   // 600 on the trial windows since 21 Dec 18:09
   pre: 0, preLimit: 6, preHold: 420, avgAngle: 120, avgSpeed: 120,
   leeLinear: null,   // e.g. [10, 16, 50]: on the sheltered side the cap falls linearly by 50 points from 10 to 16 m/s (instead of the sheltered steps)   // pre > 0: the outer `pre` degrees of the band on a slope's own side get preLimit (the wind may turn onto it)
-  steps: { exposed: [4.25, 4.75], ridge: [4.875, 6.625], sheltered: [11.5, 14.5] }, capStep: 25, capHold: 300 };
+  steps: { exposed: [0.5, 0.6],   // facing side: 50 % as long as its signal is on (above 4 m/s, held 7 min), since 22 Dec 11:47; was [4.25, 4.75]
+    ridge: [4.875, 6.625], sheltered: [11.5, 14.5] }, capStep: 25, capHold: 300 };
 
 const step = x => `Min(Max(10*A-${+(10 * x).toFixed(4)},0),1)`;       // 0 → 1 between x and x + 0.1 m/s
 const twoSteps = ([a, b]) => `${step(a)}+${step(b)}`;
@@ -85,8 +87,8 @@ export function fb1Bay1(p = LIVE, options = {}) {
 
 export const PRESETS = {
   live: () => fb1Bay1(LIVE),
-  'trial25-bug': () => fb1Bay1({ ...LIVE, hw: 25, ridge: 7.5, ridgeOnly: false, releaseDelay: 300 }),   // as built 21 Dec 15:55–16:50: limit −3.5 when two signals overlap
-  'trial25-fixed': () => fb1Bay1({ ...LIVE, hw: 25, ridge: 7.5, releaseDelay: 300 }),
+  'trial25-bug': () => fb1Bay1({ ...LIVE, hw: 25, ridge: 7.5, ridgeOnly: false, releaseDelay: 300, steps: STEPS_21DEC }),   // as built 21 Dec 15:55–16:50: limit −3.5 when two signals overlap
+  'trial25-fixed': () => fb1Bay1({ ...LIVE, hw: 25, ridge: 7.5, releaseDelay: 300, steps: STEPS_21DEC }),
 };
 
 // the measures and DIYs as they are typed on FarmNet's own pages

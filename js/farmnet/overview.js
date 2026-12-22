@@ -3,6 +3,7 @@ import { lineChart } from '../connect.js';
 import { el, fmtNum } from '../ui.js';
 import { pause, resume, startIrrigation, startMixing, stop } from './commands.js';
 import { tagCmd } from '../registry.js';
+import { LIGHT_TIP, WM2, isKlux, toWm2 } from './light.js';
 import { GROUPS, NO_SENSOR, ask, bad, btn, colour, isReplay, fnTime, nowLocal, num } from './shell.js';
 
 // live values of any number of sources: the function takes 2000 characters of ids a call, so several calls when needed
@@ -115,10 +116,11 @@ export function liveVals(list, real) {
   list.forEach(p => {
     const r = real.find(x => x.id === p.id);
     const n = num(r?.value);
-    const s = n === null || NO_SENSOR(n) ? '—' : fmtNum(n, Math.min(Math.max(p.dec, 0), 3));
+    const unit = r?.unit || p.unit, lit = isKlux(unit), dec = Math.min(Math.max(p.dec, 0), 3);
+    const s = n === null || NO_SENSOR(n) ? '—' : lit ? fmtNum(toWm2(n), 0) : fmtNum(n, dec);
     const v = el('div', 'cx-val');
-    v.title = [GROUPS[p.group], ...p.path, p.label].filter(Boolean).join(' › ');
-    v.append(el('span', 'cx-v', s), el('span', 'cx-u', s === '—' ? '' : (r?.unit || p.unit)), el('span', 'cx-l', `${p.label} · ${p.path[p.path.length - 1] || ''}`));
+    v.title = [GROUPS[p.group], ...p.path, p.label].filter(Boolean).join(' › ') + (lit ? ` · ${LIGHT_TIP}${s === '—' ? '' : `. FarmNet: ${fmtNum(n, dec)} ${unit}`}` : '');
+    v.append(el('span', 'cx-v', s), el('span', 'cx-u', s === '—' ? '' : lit ? WM2 : unit), el('span', 'cx-l', `${p.label} · ${p.path[p.path.length - 1] || ''}`));
     row.append(v);
   });
   return row;
@@ -144,13 +146,13 @@ export async function history(farm, pins, minutes, charts) {
     let d;
     try { d = await m.p; } catch (e) { return bad(`History (${g.unit}): ${e.message}`); }
     const order = (d?.idList || []).map(x => x.id);
-    const rows = d?.dataList || [];
+    const rows = d?.dataList || [], lit = isKlux(g.unit);
     const series = g.list.map((p, i) => {
       const col = order.indexOf(p.id);
-      const pts = col < 0 ? [] : rows.map(r => [fnTime(r[0]), num(r[col + 1])]).filter(([t, v]) => t !== null && v !== null && !NO_SENSOR(v));
+      const pts = col < 0 ? [] : rows.map(r => [fnTime(r[0]), num(r[col + 1])]).filter(([t, v]) => t !== null && v !== null && !NO_SENSOR(v)).map(([t, v]) => [t, lit ? toWm2(v) : v]);
       return { name: `${p.label} · ${p.path[p.path.length - 1] || ''}`, colour: colour(i + gi * 3), pts };
     });
-    return lineChart(series, {}, `${g.unit} · last ${span}`, Math.min(Math.max(g.list[0].dec, 0), 2));
+    return lineChart(series, {}, `${lit ? WM2 : g.unit} · last ${span}`, lit ? 0 : Math.min(Math.max(g.list[0].dec, 0), 2));
   }));
 }
 

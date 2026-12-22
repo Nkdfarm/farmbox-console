@@ -1,5 +1,6 @@
 // FarmNet Sensors and Alarms pages, the Commands page, the command log card
 import { el, toast, icon, pref, emptyState } from '../ui.js';
+import { WM2, isKlux } from './light.js';
 import { history, liveVals } from './overview.js';
 import { GROUPS, MAX_PINS, ask, bad, card, fnTime, nice, page, pinsOf, range, secs, setPins, soft, sourcesOf, spanPicker, table } from './shell.js';
 
@@ -66,7 +67,7 @@ export async function renderFnSensors(mount, farm, _app, quiet) {
     const paint = () => {
       list.textContent = '';
       const words = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      const hit = s => !words.length || words.every(w => `${GROUPS[s.group]} ${s.path.join(' ')} ${s.label} ${s.unit}`.toLowerCase().includes(w));
+      const hit = s => !words.length || words.every(w => `${GROUPS[s.group]} ${s.path.join(' ')} ${s.label} ${s.unit} ${isKlux(s.unit) ? WM2 : ''}`.toLowerCase().includes(w));
       Object.keys(GROUPS).forEach(g => {
         const mine = all.filter(s => s.group === g && hit(s));
         if (!mine.length) return;
@@ -87,7 +88,7 @@ export async function renderFnSensors(mount, farm, _app, quiet) {
               setPins(farm, [...picked].map(i => all.find(x => x.id === i)).filter(Boolean));
               go();
             };
-            l.append(c, el('span', null, s.label), el('span', 'hint', s.unit));
+            l.append(c, el('span', null, s.label), el('span', 'hint', isKlux(s.unit) ? WM2 : s.unit));
             dv.append(l);
           });
           box.append(dv);

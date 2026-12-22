@@ -1,5 +1,5 @@
 {
-  "version": "0.48.01",
+  "version": "0.48.02",
   "released": "2026-12-22",
-  "note": "Faster history, right FarmNet times, plainer messages"
+  "note": "Irrigation opens on its live values"
 }

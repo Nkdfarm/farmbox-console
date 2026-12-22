@@ -25,7 +25,7 @@
 // The commands (start a program, pause, resume, stop) stay in the card's head, as before.
 // Each program's row also has its On / Off switch and ▶ Water now (owner, 15 Dec 2026; irrigation-actions.js).
 import { el, drawer, field, pref, toast, fmtNum } from '../ui.js';
-import { centreButtons } from './overview.js';
+import { centreButtons, urgentButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, chanLabel, EC_SCALE, PH_SCALE, TEMP_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
@@ -172,7 +172,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const refillInfo = { refills, pars: mixPars.map(x => x.par).filter(Boolean),
         programs: (programs.v || []).map((p, j) => ({ p, par: params[j]?.v || null, on: programOn(params[j]?.v || null, suns[j]) })) };
       // not from a list that was not read: it might hide a program or a refill already open
-      const k = card(`${c.name} — irrigation`, ...(ctx.may ? [...(programs.e || cmds.e ? [] : refillButtons(ctx, c, refillInfo)), ...centreButtons(ctx, c)] : []));
+      const k = card(`${c.name} — irrigation`, ...(ctx.may ? [...(programs.e || cmds.e ? [] : refillButtons(ctx, c, refillInfo)), ...centreButtons(ctx, c)] : ctx.partly ? urgentButtons(ctx, c) : []));
       refills.filter(r => r.centre === Number(c.id)).forEach(r => k.append(refillPanel(ctx, c, r, refillInfo)));
       if (c.status.e) k.append(bad(c.status.e));
       // the tanks a mixing program fills (19 Dec 2026): a press or a dropped recipe changes it
@@ -417,7 +417,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
     inner.querySelector('.fc-head')?.remove();
     lc.append(ls, ...inner.childNodes);
     body.append(lc);
-  }, { commands: true, quiet });
+  }, { commands: true, quiet, liveFirst: true });
 }
 
 // is a program on? programOn (windows-plan.js): one rule for the clock row, the ✕ and Farm view's irrigation boxes

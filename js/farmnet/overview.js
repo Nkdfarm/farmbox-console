@@ -160,6 +160,8 @@ export const centreButtons = (ctx, c) => [
   tagCmd(btn('Pause…', () => pause(ctx, c, null)), 'irrigation_pause'),
   tagCmd(btn('Resume', () => resume(ctx, c, null)), 'irrigation_resume'),
   tagCmd(btn('Stop the run', () => stop(ctx, c, null), 'btn btn-sm btn-danger'), 'irrigation_stop')];
+// what a page drawn before its lists still offers (shell.js, ctx.partly): these ask nothing of the lists
+export const urgentButtons = (ctx, c) => centreButtons(ctx, c).slice(1);
 export const mixerButtons = (ctx, c, f) => [
   tagCmd(btn('Start mixing…', () => startMixing(ctx, c, f)), 'fert_program_start'), tagCmd(btn('Pause…', () => pause(ctx, c, f)), 'fert_pause'),
   tagCmd(btn('Resume', () => resume(ctx, c, f)), 'fert_resume'), tagCmd(btn('Stop', () => stop(ctx, c, f), 'btn btn-sm btn-danger'), 'fert_stop')];

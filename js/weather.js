@@ -112,13 +112,16 @@ export function weatherTile(farm) {
   }
   // a tile left open (the Farm view on a wall screen) read its forecast once and kept it all day: read again every
   // FRESH_MS while it is on screen, and stop when its page has gone (heart-test 17 Dec 2026)
-  let seen = false, idle = 0;
+  // Whether it is still there is asked every half minute: this timer holds the tile and, through it, the whole page it was
+  // on. Asked only every FRESH_MS, a page left early stayed in memory for an hour, once a visit (stress test 22 Dec 2026)
+  let gone = 0, due = Date.now() + FRESH_MS;
   const timer = setInterval(() => {
-    if (tile.isConnected) { seen = true; idle = 0; }
-    else if (seen || ++idle > 3) { clearInterval(timer); return; }
-    if (!tile.isConnected || document.hidden || tile.querySelector('.wx-picker')) return;   // not while the town picker is open
+    if (tile.isConnected) gone = 0;
+    else { if (++gone > 2) clearInterval(timer); return; }
+    if (Date.now() < due || document.hidden || tile.querySelector('.wx-picker')) return;   // not while the town picker is open
+    due = Date.now() + FRESH_MS;
     load(tile, farm, true).catch(() => {});
-  }, FRESH_MS);
+  }, 30_000);
   return tile;
 }
 

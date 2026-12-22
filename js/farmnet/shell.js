@@ -1,6 +1,6 @@
 // FarmNet pages: the shared frame (ask/send, readings helpers, kept answers, pins, page, card, table, centres)
 import { fn, rpc } from '../api.js';
-import { el, pageHead, toast, loading, farmDate, farmLocal, pref, addDays, ymd, icon } from '../ui.js';
+import { el, pageHead, toast, loading, farmDate, farmLocal, farmMs, pref, addDays, ymd, icon } from '../ui.js';
 
 const FN = 'farmnet';
 // ── the last answers, kept on this computer (stale while revalidate) ────────
@@ -294,7 +294,8 @@ export const show = (v, u) => {
 export const secs = s => { const n = Number(s) || 0; const m = Math.round(n / 60); return n >= 3600 ? `${Math.floor(m / 60)} h ${m % 60} min` : n >= 60 ? `${m} min` : `${n} s`; };   // (heart-test 17 Dec 2026: 7199 s was "1 h 60 min")
 export const nice = s => s ? farmLocal(s).replace('T', ' ').slice(5) : '—';   // the farm's clock, "11-05 17:26" like FarmNet's own times
 // FarmNet's own times are the farm's wall clock, "2026-11-05 08:00[:00]"
-export const fnTime = s => { const t = s ? new Date(String(s).replace(' ', 'T')).getTime() : NaN; return Number.isFinite(t) ? t : null; };
+// FarmNet writes the farm's clock: read as this computer's, a graph opened from another time zone was hours off (stress test 22 Dec 2026)
+export const fnTime = s => farmMs(s);
 export const short = s => s ? String(s).slice(5, 16) : '—';        // "11-05 08:00"
 export const nowLocal = (minusMin = 0) => farmLocal(new Date(Date.now() - minusMin * 60000).toISOString()).replace('T', ' ');
 const HUES = [205, 28, 145, 285, 350, 55, 180, 320];

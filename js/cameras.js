@@ -120,10 +120,13 @@ function tile(c) {
   watch.onclick = () => { wanted = true; start(); };
 
   const seen = () => {
-    if (!t.isConnected) { document.removeEventListener('visibilitychange', seen); return; }
+    if (!t.isConnected) { document.removeEventListener('visibilitychange', seen); window.removeEventListener('hashchange', left); return; }
     if (document.hidden) stop(); else if (wanted) start();
   };
+  // the page left: let go of the tile now, not when the window is next hidden (it held its whole page, stress test 22 Dec 2026)
+  const left = () => setTimeout(() => { if (!t.isConnected) seen(); }, 0);
   document.addEventListener('visibilitychange', seen);
+  window.addEventListener('hashchange', left);
   // once in the page: play, unless another camera tile already does (both units on screen)
   requestAnimationFrame(() => {
     if (!t.isConnected || playing()) return;

@@ -34,8 +34,10 @@ import { installUndo } from './undo.js';          // Saved · Undo for 10 s (D5,
 class PageLoadError extends Error {}
 const lazy = (load, name) => {
   const draw = async (...a) => {
-    let m;
-    try { m = await load(); } catch (err) { throw new PageLoadError(err?.message || String(err)); }
+    let m, wait = null;
+    // the first visit on a slow line: the page's code is still on its way, and an empty page says nothing (stress test 22 Dec 2026)
+    const box = a[0], late = setTimeout(() => { if (box?.isConnected && !box.childNodes.length) box.append(wait = loading('Opening the page…')); }, 300);
+    try { m = await load(); } catch (err) { throw new PageLoadError(err?.message || String(err)); } finally { clearTimeout(late); wait?.remove(); }
     return m[name](...a);
   };
   draw.load = load;

@@ -125,9 +125,12 @@ function draw(view, farm, ctx, d) {
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(at - 1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); go(at + 1); }
   };
-  function cleanup() { stop(); document.removeEventListener('visibilitychange', seen); document.removeEventListener('keydown', keys); if (view._camCleanup === cleanup) view._camCleanup = null; }
+  function cleanup() { stop(); document.removeEventListener('visibilitychange', seen); document.removeEventListener('keydown', keys); window.removeEventListener('hashchange', left); if (view._camCleanup === cleanup) view._camCleanup = null; }
   document.addEventListener('visibilitychange', seen);
   document.addEventListener('keydown', keys);
+  // the page left: let go of it now, not at the next key or when the window is next hidden (stress test 22 Dec 2026)
+  const left = () => setTimeout(() => { if (!view.isConnected) cleanup(); }, 0);
+  window.addEventListener('hashchange', left);
   view._camCleanup = cleanup;   // drawn again (an assignment, a fresher answer): the old listeners go
 
   const go = i => {

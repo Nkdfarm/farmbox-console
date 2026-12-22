@@ -84,6 +84,36 @@ export const setKioskTicket = async t => {
 };
 const ticketFor = path => kioskTicket && /^\/(rest|functions)\/v1\//.test(path) ? { 'x-kiosk-ticket': kioskTicket } : {};
 
+// The database's own words, said as a person would (stress test 22 Dec 2026: a device code used twice answered "duplicate key
+// value violates unique constraint device_farm_code", a figure too long "numeric field overflow"). Only Postgres' own
+// sentences: a refusal our functions word themselves, under the same codes, goes as it came. The answer as it was stays in
+// ApiError.body; a statement timeout keeps its words, rpc() reads them to ask again.
+export function plainRefusal(body) {
+  const m = String(body?.message || '');
+  if (/^duplicate key value violates/.test(m)) {
+    // "Key (COALESCE(farm_id, '0…'::uuid), lower(code))=(7e27…, p1) already exists.": the code or the name is said, only when the
+    // key can be told apart for certain; anything else gets the general sentence
+    const [, key, val] = String(body.details || '').match(/^Key \((.+)\)=\((.*)\) already exists/) || [];
+    let depth = 0; const cols = [''];
+    for (const c of key || '') { if (c === '(') depth++; if (c === ')') depth--; if (c === ',' && !depth) cols.push(''); else cols[cols.length - 1] += c; }
+    const vals = (val || '').split(', '), at = cols.findIndex(c => /^(lower\()?(\(?(TRIM\(BOTH FROM )?)?(code|name|slug|email|title)\b[^,]*$/i.test(c.trim()));
+    const word = at < 0 ? '' : cols[at].match(/code|name|slug|email|title/i)[0].toLowerCase(), v = vals[at];
+    return word && vals.length === cols.length && v && v.length < 60 ? `The ${word} "${v}" is already used: choose another.` : 'This is already there: the same code, name or day is used once.';
+  }
+  if (/^numeric field overflow|out of range for type|^(integer|bigint|smallint) out of range/.test(m)) return 'A number is too large: check the figures.';
+  if (/^date\/time field value out of range|^(date|timestamp) out of range/.test(m)) return 'A date is not possible: check the dates.';
+  const bad = m.match(/^invalid input syntax for type ([a-z ]+)(?:: "([\s\S]*)")?/);
+  if (bad) {
+    const kind = /^(integer|bigint|smallint)/.test(bad[1]) ? 'a whole number' : /numeric|double|real/.test(bad[1]) ? 'a number' : /date|time/.test(bad[1]) ? 'a date or a time' : 'a value that can be used here';
+    return bad[2] ? `"${bad[2].slice(0, 40)}" is not ${kind}.` : `A field is empty or is not ${kind}.`;
+  }
+  const empty = m.match(/^null value in column "([a-z_0-9]+)"/);
+  if (empty) return `Something is missing: ${empty[1].replace(/_id$/, '').replace(/_/g, ' ')}.`;
+  if (/violates check constraint/.test(m)) return 'A value is not allowed here: check the figures and the choices.';
+  if (/violates foreign key constraint/.test(m)) return /^update or delete/.test(m) ? 'Something else still uses this, so it stays.' : 'Something chosen here no longer exists: open the page again.';
+  return null;
+}
+
 async function raw(path, opts = {}, token) {
   const res = await fetch(URL_BASE + path, {
     ...opts,
@@ -99,7 +129,7 @@ async function raw(path, opts = {}, token) {
   let body = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
   if (!res.ok) {
-    const msg = body?.error_description || body?.error?.message || body?.error ||
+    const msg = plainRefusal(body) || body?.error_description || body?.error?.message || body?.error ||
                 body?.message || body?.msg || `request failed (${res.status})`;
     throw new ApiError(String(msg), res.status, body);
   }

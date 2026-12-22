@@ -135,7 +135,7 @@ export function openRoofWind(fv, getState) {
   async function hist() { const r = await soft(readHistory(30, ['speed', 'dir', 'speed2', 'angle2', 'south', 'north', 'ridgeOnlyS', 'ridgeOnlyN'])); S.errors.hist = r.e || null; if (r.v) S.hist = r.v; }
   async function today() {
     const keys = S.vents.flatMap(v => ['pos:' + v.name, 'act:' + v.name]);
-    const mins = Math.max(10, Math.round((Date.now() - new Date(nowLocal(0).slice(0, 10) + 'T00:00:00').getTime()) / 60000));
+    const mins = Math.max(10, Math.round((Date.now() - fnTime(nowLocal(0).slice(0, 10) + ' 00:00')) / 60000));
     const r = await soft(readHistory(mins, keys)); S.errors.today = r.e || null; if (r.v) S.today = r.v;
   }
   async function fc() { const r = await soft(readForecast()); S.errors.fc = r.e || null; if (r.v) S.fc = r.v; }
@@ -459,7 +459,7 @@ export function openRoofWind(fv, getState) {
     const cols = el('div', 'rw-editgrid');
     // the rose with one handle: the N/E edge; the others follow
     const roseBox = el('div', 'rw-col');
-    const svg = rose(ed.w, ed, { label: `Ridge band ±${ed.w}°` });
+    const svg = rose(ed.w, ed, { label: `Ridge band ±${ed.w ?? '—'}°` });
     const E = M.edges(ed.w, face), handle = sv('circle', { r: 13, tabindex: 0, role: 'slider', 'aria-label': 'Ridge band half-width', 'aria-valuemin': M.BOUNDS.w[0], 'aria-valuemax': M.BOUNDS.w[1], 'aria-valuenow': ed.w }, 'rw-handle');
     const place = () => { const [x, y] = P(M.edges(ed.w, face).ne, 175); handle.setAttribute('cx', x.toFixed(1)); handle.setAttribute('cy', y.toFixed(1)); };
     [E.es, E.sw, E.wn].forEach(b => { const [x, y] = P(b, 175); svg.append(sv('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }, 'rw-follow')); });
@@ -478,7 +478,7 @@ export function openRoofWind(fv, getState) {
     });
     handle.addEventListener('lostpointercapture', () => { drag = false; replayOut = null; draw(); });
     handle.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); setW(ed.w + 0.5); } if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); setW(ed.w - 0.5); } });
-    roseBox.append(svg, el('div', 'hint', `One setting: the ridge band ±${ed.w}° (live ${L.w ?? '—'}°). Drag the white handle or use the arrow keys; the other three edges follow — north and south change together, east and west stay mirror images (what FarmNet can hold: the angle off the north face, 0–180°).`));
+    roseBox.append(svg, el('div', 'hint', `One setting: the ridge band ±${ed.w ?? '—'}° (live ${L.w ?? '—'}°). Drag the white handle or use the arrow keys; the other three edges follow — north and south change together, east and west stay mirror images (what FarmNet can hold: the angle off the north face, 0–180°).`));
     cols.append(roseBox);
     const fields = el('div', 'rw-col');
     const numIn = (label, key, step, unit, hint, sub = null) => {

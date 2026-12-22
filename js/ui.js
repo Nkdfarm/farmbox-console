@@ -329,6 +329,22 @@ export const farmInstant = (local, tz = farmTz) => {
   const asUtc = new Date(guess.toLocaleString('en-US', { timeZone: 'UTC' }));
   return new Date(guess.getTime() - (asTz - asUtc)).toISOString();
 };
+// the farm's wall clock as FarmNet writes it ("2026-12-22 08:30:00") → milliseconds, whatever this computer's own clock is set
+// to; null when it is no time. A graph has thousands of them, so the zone's offset is worked out once an hour of the farm's
+const zoneOffset = new Map();
+export const farmMs = (s, tz = farmTz) => {
+  if (!s) return null;
+  const local = String(s).trim().replace(' ', 'T');
+  const t = Date.parse(local.length === 10 ? local + 'T00:00:00Z' : local + 'Z');
+  if (!Number.isFinite(t)) return null;
+  const hour = local.slice(0, 13), key = tz + hour;
+  if (!zoneOffset.has(key)) {
+    if (zoneOffset.size > 5000) zoneOffset.clear();
+    const h = hour.length === 13 ? hour + ':00' : hour + 'T00:00';
+    zoneOffset.set(key, Date.parse(h + 'Z') - Date.parse(farmInstant(h, tz)));
+  }
+  return t - zoneOffset.get(key);
+};
 // an instant → the farm's wall clock for a datetime-local field
 export const farmLocal = (iso, tz = farmTz) => {
   if (!iso) return '';

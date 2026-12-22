@@ -103,6 +103,7 @@ let autoRead = false;          // false, 'beat' (the re-read every 5 s) or 'open
 // (resumeFarmnet). Commands (send) and the platform's own hello are never held back.
 const PAUSE_AFTER = 3, PAUSE_MS = 60000;
 let misses = 0, pausedUntil = 0, probing = false;
+let answered = 0;   // the reads FarmNet has answered in this tab: a draw that had some and missed others says so
 // which way the last answer came (the function's `via`, 17 Dec 2026): 'farm' (FarmNet's local server at the farm) or
 // 'cloud'; null after a read FarmNet did not answer (the badge then keeps the way of what is on screen, fnVia)
 let lastVia = null;
@@ -113,7 +114,22 @@ export const farmnetVia = () => lastVia;
 let cloudDownAt = 0;
 const SLOW_DOWN = 3, DOWN_KEEP = 120000;
 export const farmnetSlow = () => (Date.now() - cloudDownAt < DOWN_KEEP ? SLOW_DOWN : 1);
-const sawCloud = r => { if (r?.cloud === 'down') cloudDownAt = Date.now(); return r; };
+// Which link is broken (owner, 22 Dec 2026: "a message that names the problem"): the function says it beside its answers and
+// its refusals (`link`, route.ts linkOf); null: none, or not known — an older function, or this computer's own network
+let broken = null, brokenAt = 0;
+const LINKS = {
+  pc_off: { short: 'FarmNet PC offline', long: 'The FarmNet PC at the farm is offline: check its network' },
+  pc_slow: { short: 'FarmNet PC slow', long: 'The FarmNet PC at the farm is answering slowly: check its network' },
+  cloud_only: { short: 'FarmNet cloud down', long: 'FarmNet\'s cloud is not answering; the FarmNet PC at the farm is fine' },
+  cloud: { short: 'FarmNet cloud down', long: 'FarmNet\'s cloud is not answering' },
+};
+const sawLink = l => { broken = Object.hasOwn(LINKS, l ?? '') ? l : null; brokenAt = Date.now(); };
+// → { short, long } of what is broken as last heard (2 minutes at most), null when it is not known
+// (nor while this computer itself is offline: then nothing is known of the farm)
+export const farmnetLink = () => (broken && globalThis.navigator?.onLine !== false && Date.now() - brokenAt < DOWN_KEEP ? LINKS[broken] : null);
+const didNot = () => farmnetLink()?.long ?? 'FarmNet did not answer';
+const sawCloud = r => { if (r?.cloud === 'down') cloudDownAt = Date.now(); sawLink(r?.link); return r; };
+const sawNone = e => { sawLink(e?.body?.link); throw e; };
 // The function shares an answer among every viewer for up to 20 s (60 s while the cloud is down, 0313). A read that must
 // be FarmNet itself says `fresh`: what an editor builds a change on (askNow), and every read of FRESH_MS after a Refresh by
 // hand.
@@ -122,14 +138,14 @@ let freshUntil = 0;
 export const farmnetPaused = () => misses >= PAUSE_AFTER;
 // by hand: every read of the page goes to FarmNet again (if it is still quiet, that one wait, then the pause again)
 export const resumeFarmnet = () => { misses = 0; pausedUntil = 0; probing = false; freshUntil = Date.now() + FRESH_MS; };
-const heldBack = () => Object.assign(new Error('FarmNet did not answer in time (not asked again yet: it has not answered several times in a row)'), { status: 504 });
+const heldBack = () => Object.assign(new Error(`FarmNet did not answer in time${farmnetLink() ? ': ' + farmnetLink().long.replace(/^The /, 'the ') : ''} (not asked again yet: it has not answered several times in a row)`), { status: 504 });
 // Reads asked together go together (owner, 17 Dec 2026): the reads a page asks in the same moment (a Promise.all) are sent
 // as one request, the function's `batch` (at most BATCH reads a request; more go as several requests at once), instead of one
 // request each. Each read still gets its own answer or its own error, as if it had gone alone. A function that does not
 // know `batch` yet (400 "unknown action batch") is asked one by one from then on.
 const BATCH = 10;
 let waiting = null, batchOff = false;
-const oneByOne = body => fn(FN, body, { quiet: true }).then(sawCloud);
+const oneByOne = body => fn(FN, body, { quiet: true }).then(sawCloud, sawNone);
 function fnAsk(body) {
   if (batchOff) return oneByOne(body);
   return new Promise((resolve, reject) => {
@@ -157,7 +173,7 @@ function sendWaiting() {
       if (Number(e?.status) === 400 && /unknown action batch/.test(e?.message || '')) {
         batchOff = true;
         part.forEach(w => oneByOne(w.body).then(w.resolve, w.reject));
-      } else part.forEach(w => w.reject(e));
+      } else { sawLink(e?.body?.link); part.forEach(w => w.reject(e)); }
     });
   }
 }
@@ -169,7 +185,7 @@ function fnRead(body) {
     probing = probe = true;
   }
   const done = () => { if (probe) probing = false; };
-  return fnAsk(body).then(r => { done(); misses = 0; pausedUntil = 0; lastVia = r?.via ?? null; return r; }, e => {
+  return fnAsk(body).then(r => { done(); answered++; misses = 0; pausedUntil = 0; lastVia = r?.via ?? null; return r; }, e => {
     done();
     if (unreached(e)) lastVia = null;
     if (unreached(e) && ++misses >= PAUSE_AFTER) pausedUntil = Date.now() + PAUSE_MS;
@@ -426,10 +442,12 @@ const EVERY = 5000;
 const RETRY = 30000;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = at => { const s = farmLocal(new Date(at).toISOString()); return `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(11, 16)}`; };
-function offlineBadge(at) {
+// some: FarmNet answered part of the page; what it did not is as old as `at` at most
+function offlineBadge(at, some = false) {
   const b = el('div', 'fn-offline'); b.setAttribute('role', 'status');
   const x = el('span', 'fn-offline-x', '✕'); x.setAttribute('aria-hidden', 'true');
-  b.append(x, el('span', null, at ? `Not connected to FarmNet · last update ${when(at)}` : 'Not connected to FarmNet · nothing kept on this computer yet'));
+  const l = farmnetLink()?.long, head = l ?? (some ? 'FarmNet did not answer everything' : 'Not connected to FarmNet');
+  b.append(x, el('span', null, `${head} · ${!at ? 'nothing kept on this computer yet' : some ? `some values are from ${when(at)}` : `last update ${when(at)}`}`));
   b.title = farmnetPaused() ? 'FarmNet has not answered several times in a row. It is tried again once a minute; Refresh tries now.'
     : 'FarmNet did not answer. It is asked again every 30 seconds.';
   return b;
@@ -475,9 +493,10 @@ export function fnBadge(refresh) {
     const via = FROM[st.via] ? st.via : 'cloud';
     const sign = icon(via === 'kept' ? 'monitor' : via);
     sign.classList.add('fn-via', 'is-' + via);
-    readAt.replaceChildren(sign, 'FarmNet ' + stampOf(at) + (st.lists ? ' · updating' : ''));
-    readAt.title = `Read from FarmNet on ${when(at)}, ${ageText(age)} ago, through ${FROM[via]}.${st.why ? ' ' + st.why : ''}`;
-    say(st.aloud ?? (down ? 'FarmNet not answering' : warn ? (via === 'kept' ? 'FarmNet: kept copy, not updated' : 'FarmNet: not updated') : ''));
+    const l = down ? farmnetLink() : null;     // which link is broken, when it is known
+    readAt.replaceChildren(sign, (l ? l.short + ' · ' : 'FarmNet ') + stampOf(at) + (st.lists ? ' · updating' : ''));
+    readAt.title = `${l ? l.long + '. ' : ''}Read from FarmNet on ${when(at)}, ${ageText(age)} ago, through ${FROM[via]}.${st.why ? ' ' + st.why : ''}`;
+    say(st.aloud ?? (down ? (l?.long ?? 'FarmNet not answering') : warn ? (via === 'kept' ? 'FarmNet: kept copy, not updated' : 'FarmNet: not updated') : ''));
   };
   return box;
 }
@@ -598,8 +617,10 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
       const at = Number(mount.dataset.fnAt) || Date.now();
       mount.querySelectorAll('.fn-page.fn-stale').forEach(p => p.classList.remove('fn-stale'));
       const pg = mount.querySelector('.fn-page');
-      if (pg && !pg.querySelector(':scope > .fn-offline')) pg.prepend(offlineBadge(at));
-      if (staleBtn) staleBtn.title = `Refresh · FarmNet did not answer: last update ${when(at)}`;
+      // written again each time: the link that is broken may not be the one of the last reading
+      pg?.querySelector(':scope > .fn-offline')?.remove();
+      pg?.prepend(offlineBadge(at));
+      if (staleBtn) staleBtn.title = `Refresh · ${didNot()} · last update ${when(at)}`;
       mount.dataset.fnDown = '1'; paintAge(mount);
       later(Math.max(every, RETRY));
       return;
@@ -653,6 +674,7 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   ctx.programs = ctxOf('programs');
   const body = el('div', 'fn-page');
   let failed = null;
+  const had = answered;
   fellBack = Infinity;                        // the reads below that FarmNet did not answer, drawn from what was kept
   autoRead = mode;                            // kept answers stand for the non-live reads (keptForNow)
   liveReuse = part ? PART_REUSE_MS : LIVE_REUSE_MS;
@@ -682,14 +704,14 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   mount.dataset.fnLists = partly ? String(partly.at) : '0';
   mount.dataset.fnWaits = waits('programs') ? 'programs' : own && [...own.late.values()].some(x => String(x).startsWith('program:')) ? 'each' : waits() ? 'tanks' : 'history';
   if (partly) lockLists(body, waits);
-  if (offline) body.prepend(offlineBadge(fb));
+  if (offline) body.prepend(offlineBadge(fb, answered > had));
   // drawn for a part of its lists: its live values are those of the draw before
   if (!part || offline || mount.dataset.fnKept === '1') mount.dataset.fnAt = String(offline ? fb : Date.now());
   mount.dataset.fnKept = offline ? '1' : '0';
   mount.dataset.fnDown = offline ? '1' : '0';
   mount.dataset.fnVia = lastVia || 'cloud';   // an answer with no `via` came the only way there is, the cloud
   const refresh = refreshButton(() => page(mount, farm, blurb, draw, { ...opts, quiet: false, auto: false, byHand: true }), offline
-    ? `Refresh · FarmNet did not answer: last update ${when(fb)} · asked again by itself`
+    ? `Refresh · ${didNot()} · last update ${when(fb)} · asked again by itself`
     : `Refresh · read ${farmLocal(new Date().toISOString()).slice(11)}${every ? ' · live values again every 5 s' : ''}`);
   mount.replaceChildren(headOf(opts.commands && !h.may_control ? READ_ONLY : null, ageBox(mount, refresh)), body);
   paintAge(mount);

@@ -10,7 +10,7 @@ import { AIR_PUMP, recipeWord, routeOf } from '../farmnet/irrigation-records.js'
 import { hit, openDevice, openSetpoints } from './device.js';   // the device windows (read only; 12 Dec 2026)
 import { hasWind } from './wind.js';
 import { readVents, wordOf } from './ventmode.js';
-import { ask as askFn } from '../farmnet/shell.js';
+import { ask as askFn, farmnetLink } from '../farmnet/shell.js';
 import { LIGHT_TIP, WM2, isKlux, toWm2 } from '../farmnet/light.js';
 
 // ASSUMED bands (no console page reads the metric_limit table for a zone yet; Devices & API › Limits holds the farm's own,
@@ -279,7 +279,7 @@ export function drawClimate(slot, fv) {
     wordsAt = Date.now();
     const state = last, vents = await readVents((action, args) => askFn(fv.farm, action, args), state.plan, types).catch(() => null);
     // FarmNet did not answer: the last word stays, faded, and says so
-    if (!vents) { zoneBoxes.forEach(({ word }) => { word.classList.add('is-old'); word.title = 'Not read again: FarmNet did not answer. Open to look'; }); return; }
+    if (!vents) { zoneBoxes.forEach(({ word }) => { word.classList.add('is-old'); word.title = `Not read again: ${farmnetLink()?.long ?? 'FarmNet did not answer'}. Open to look`; }); return; }
     zoneBoxes.forEach(({ fn, word }) => {
       const mine = vents.filter(v => v.zone === fn), zone = state.plan.zones.find(z => z.fn === fn);
       const q = state.plan.bays.filter(b => b.zone === zone).flatMap(b => b.sensors).find(x => x.t), w = wordOf(mine, q ? state.v(q.t) : null);

@@ -156,7 +156,10 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
     if (closed) return;
     const top = d.body.scrollTop, had = document.activeElement?.dataset?.f, nodes = [];
     marks = []; rose = null;
-    Object.entries(S.errors).forEach(([k, e]) => { if (e) nodes.push(el('div', 'note bad', `FarmNet (${k}): ${e}`)); });
+    // one line for one reason, however many readings it stopped
+    const why = new Map();
+    Object.entries(S.errors).forEach(([k, e]) => { if (e) why.set(e, [...(why.get(e) || []), k]); });
+    why.forEach((ks, e) => nodes.push(el('div', 'note bad', `FarmNet (${ks.join(', ')}): ${e}`)));
     if (!S.vents.length) { d.body.replaceChildren(...nodes, el('div', 'note', S.errors.windows ? 'The windows could not be read.' : 'FarmNet has no roof window on this farm.')); return; }
     const m = mode();
     if (!view) view = m.mode === 'over' ? 'O' : m.mode === 'off' ? 'X' : 'A';

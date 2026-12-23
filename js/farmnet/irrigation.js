@@ -867,7 +867,17 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
       const row = (live?.runList || []).find(x => String(x?.PN ?? '').trim() === String(p.NM ?? '').trim());
       const tm = row ? tod(row.TM) : null, age = live?.at ? (Date.now() - live.at) / 1000 : Infinity;
       const countdown = tm !== null && age >= 0 && age < 600 ? { next: nowS - age + tm * 60, running: Number(row.VID) >= 0 } : null;
-      const seen = cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }) || [];
+      // a manual run (Water now) of the program does not reset its cycle: FarmNet keeps the cycle's own countdown (owner,
+      // 23 Dec 2026: NFT new, a 17:46 Water now; its cycle still shot at 17:58, 15 min after the 17:43 end, and the bar
+      // was missing). So the planned shots are chained from the cycle's shots only; the manual one is drawn as done.
+      const manual = records.filter(r => r.NM === p.NM && String(r.MD || '') === 'Manual' && !refused(r)
+        && (String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today) || !r.ET)).map(r => {
+        const a = String(r.ST || '').startsWith(today) ? tod(r.ST) : 0;
+        const b = !r.ET ? now : String(r.ET).startsWith(today) ? tod(r.ET) : 1440;
+        return a === null || b === null ? null : [a - 1, b];
+      }).filter(Boolean);
+      const seen = (cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }) || [])
+        .filter(x => !manual.some(([a, b]) => x.a >= a && x.a <= b));
       return { now: nowS, countdown, shots: seen.map(x => ({ a: x.a * 60, end: x.a * 60 + x.secs })) };
     };
     const scDay = scSun ? simulate(planFromFarmnet(p, par, { cst: sc.cst, en: sc.en, isDrain: () => false, isWeather: () => false }), scSun, scOpts()) : null;

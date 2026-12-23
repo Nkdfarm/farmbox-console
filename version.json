@@ -1,5 +1,5 @@
 {
-  "version": "0.50.02",
+  "version": "0.50.03",
   "released": "2026-12-23",
-  "note": "Strawberry lift: a shorter window"
+  "note": "Irrigation clock: Water now keeps the cycle's plan"
 }

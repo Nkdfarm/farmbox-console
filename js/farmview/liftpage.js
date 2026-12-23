@@ -5,7 +5,6 @@
 //   Override  a height for 30 min to 24 h, FarmNet's Override Ctrl at priority 1 (lift_override_set); FarmNet ends it itself
 //   Advanced  every other setting of the motor as FarmNet holds it, changed in the Setpoints editor
 // No storm code: the code is the roof windows'. Reads through askNow (never a kept copy shown as fresh).
-// Seen on FarmNet, 23 Dec 2026 11:01: Calculated Position is where it is sent (0), Actual Position where it is on its way (34 %).
 import { el, drawer, toast, confirmDrawer, fmtTime } from '../ui.js';
 import { askNow, soft, mayChange, farmnetSlow } from '../farmnet/shell.js';
 import { runCommand, tagCmd } from '../registry.js';
@@ -21,11 +20,9 @@ const pct = x => (x === null || x === undefined ? '—' : `${n1(x)} %`);
 // what the page shows, from the parameters of the motor (no page, no network)
 export function liftState(m) {
   const n = (b, k) => m[b]?.n(k) ?? null, s = stateOf(m), p = m.custom?.get('Position') || null, en = m.custom?.get('Enable') || null;
-  const to = n('status', 'Calculated Position'), real = n('status', 'Actual Position');
-  return { over: s.over, overPos: s.overPos, overLeft: s.overLeft, to, at: real ?? to,
+  return { over: s.over, overPos: s.overPos, overLeft: s.overLeft,
     moving: (n('status', 'Open Drive Status') ?? 0) > 0 || (n('status', 'Close Drive Status') ?? 0) > 0,
     auto: p ? val(p.V) : null, autoOn: en ? (val(en.V) ?? 0) > 0 : null, onValue: en ? val(en.H) : null, diy: isDiy(p),
-    why: m.status?.get('Activation Condition') ? optName(m.status.get('Activation Condition')) : null,
     held: ['storm', 'rain', 'frost'].find(k => (n(k, 'Active') ?? 0) > 0) || null };
 }
 // a setting in words: on/off and times carry no unit on FarmNet, only their bounds tell them
@@ -84,21 +81,18 @@ export function openLift(fv, { dev, zone }, { after } = {}) {
   // ── drawing ────────────────────────────────────────────────────────────────
   const btn = (text, f, cls, on) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; if (f) b.dataset.f = f; b.onclick = on; return b; };
   const saidBox = rest => el('div', (/^(Stopped|Not sent)/.test(said) ? 'note bad' : 'hint') + ' rw-say', said || rest || '');
-  // what moves by itself: the two tiles, the time of the reading and its error. Drawn at every reading, also under somebody's hand
-  let nowBox = null, errBox = null;
+  // what changes by itself: the time of the reading and its error. Drawn at every reading, also under somebody's hand
+  // (the tiles "Height now" and "Sent to" were removed on 23 Dec 2026, owner)
+  let errBox = null;
   function paintNow() {
     if (closed) return;
     stamp.textContent = at ? `Read ${fmtTime(at)}` : 'Not read yet';
     if (errBox) { errBox.hidden = !error; errBox.textContent = error ? `FarmNet: ${error}` : ''; }
-    if (!nowBox || !S) return;
-    const tile = (a, b, c) => { const t = el('div'); t.append(el('span', 'hint', a), el('b', null, b), el('span', 'hint', c)); return t; };
-    nowBox.replaceChildren(tile('Height now', pct(S.at), S.moving ? 'moving' : 'not moving'),
-      tile('Sent to', pct(S.to), S.held ? `held by the ${S.held} protection` : S.over ? `override${S.overLeft ? `, ${hoursOf(S.overLeft)} left` : ''}` : S.autoOn ? 'Auto' : S.why || 'nothing moves it'));
   }
   function draw() {
     if (closed) return;
     const top = d.body.scrollTop, had = document.activeElement?.dataset?.f, nodes = [];
-    errBox = el('div', 'note bad'); nowBox = null; nodes.push(errBox);
+    errBox = el('div', 'note bad'); nodes.push(errBox);
     if (!S) { d.body.replaceChildren(...nodes); paintNow(); return; }
     if (!view) view = S.over ? 'O' : 'A';
     const head = el('div', 'rw-head'), names = el('div');
@@ -106,8 +100,8 @@ export function openLift(fv, { dev, zone }, { after } = {}) {
     head.append(names, el('div', 'spacer'), el('span', 'rw-word is-' + (S.over ? 'over' : S.autoOn ? 'auto' : 'off'), S.over ? `OVR ${pct(S.overPos)}` : S.autoOn ? `AUTO ${pct(S.auto)}` : 'AUTO off'));
     const sw = el('div', 'rw-switch is-two'); sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', 'Auto or override');
     [['A', 'Auto'], ['O', 'Override']].forEach(([k, t]) => { const b = btn(t, 'v:' + k, 'is-' + k, () => { view = k; said = ''; draw(); }); b.setAttribute('aria-pressed', view === k); sw.append(b); });
-    nowBox = el('div', 'rw-now');
-    nodes.push(head, sw, nowBox);
+    nodes.push(head, sw);
+    if (S.held) nodes.push(el('div', 'note warn', `The ${S.held} protection is holding the lift.`));
     if (may?.may && !may.actions?.lift_override_set) nodes.push(el('div', 'note warn', 'The override needs the new version of the farmnet function.'));
     if (may && !may.may) nodes.push(el('div', 'hint', 'To read. The farm\'s Admin and Farm manager change it.'));
     nodes.push(view === 'A' ? autoPart() : overPart(), advancedPart());

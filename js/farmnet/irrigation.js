@@ -40,8 +40,8 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, kindIcon, kindKey, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, sumpId, sumpLevel, tankProbe, tankProbeIds, tod, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
-import { DAY_SPANS, NO_SENSOR, ask, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
+import { WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, sumpId, sumpLevel, tankProbe, tankProbeIds, tod, unlisted, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
+import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
 const T = { RAW: 4, DAY: 5, DISINFECTED: 6, NOT_DISINFECTED: 7, ACID: 8 };
@@ -236,6 +236,8 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
             ? openSunCycle(px, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
             : openProgram(px, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })),
           { runList: s.valve?.runList, at: c.statusAt }, fillRows(), cleanRows());
+        // of a kept copy it would say what ran then, not now
+        if (fresh) sayUnlisted(farm, c, box, s.valve?.runList, programs.v);
         gate(box);
         if (px.may) box.querySelectorAll('.ir-row.is-open[data-pid]').forEach(row => {
           const p = (programs.v || []).find(x => String(x.ID) === row.dataset.pid);
@@ -692,6 +694,32 @@ function running(rc, name, rest, fresh) {
   const r = el('div', 'ir-now-recipe'); r.style.setProperty('--rc', rc);
   r.append(el('span', `ir-dot${fresh ? ' is-live' : ''}`), el('b', null, name), el('span', 'hint', rest.filter(Boolean).join(' · ')));
   return r;
+}
+
+// The list may be minutes older than the status (shell.js SLOW): a program just added or renamed on FarmNet is in the status only. So
+// the list is read again before a program is called gone, at most once in 5 min for the same names; not read: nothing is said
+const askedLists = new Map();   // farm|centre → { at, names, list }
+function sayUnlisted(farm, c, box, runList, listed) {
+  const out = unlisted(runList, listed), key = `${farm.id}|${c.id}`;
+  const put = xs => box.prepend(...xs.map(x => unlistedRow(x, c.statusAt)));
+  const gone = out.filter(x => !x.hand), names = gone.map(x => x.name).sort().join('|');
+  put(out.filter(x => x.hand));
+  if (!gone.length) return;
+  const had = askedLists.get(key), still = list => put(unlisted(runList, list).filter(x => gone.some(g => g.name === x.name)));
+  if (had && had.names === names && Date.now() - had.at < 5 * 60000) { if (had.list) still(had.list); else had.wait?.then(still, () => {}); return; }
+  const mine = { at: Date.now(), names, list: null };
+  mine.wait = askNow(farm, 'irrigation_programs', { id: c.id }).then(list => { if (!Array.isArray(list) || !list.length) throw new Error('no list'); mine.list = list; return list; });
+  askedLists.set(key, mine);
+  mine.wait.then(still, () => { if (askedLists.get(key) === mine) askedLists.delete(key); });
+}
+// what the controller runs that is not in FarmNet's program list: said over the programs, to read (irrigation-records.js unlisted)
+function unlistedRow(x, at) {
+  const n = el('div', 'note ' + (x.hand ? '' : 'warn') + ' ir-unlisted'), m = tod(x.tm);
+  const clock2 = m === null || !at ? '' : new Date(at + m * 60000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Johannesburg' });
+  const when = x.open ? `watering now${clock2 ? `, until about ${clock2}` : ''}` : /interval|间隔/i.test(x.state) ? `between two irrigations${clock2 ? `, its countdown ends about ${clock2}` : ''}` : /paus|stop|暂停|停止/i.test(x.state) ? x.state.toLowerCase() : 'waiting for its turn';
+  n.append(el('b', null, x.name), document.createTextNode(` · ${[x.hand ? 'started by hand' : '', when, x.valves.join(', ')].filter(Boolean).join(' · ')}`));
+  if (!x.hand) n.append(el('div', 'hint', 'FarmNet is still running this program, but it is no longer in its program list (deleted or renamed there), so it cannot be changed here. Stop it on FarmNet before you add it again, or the two may both water.'));
+  return n;
 }
 
 // the valves open now, nothing while all are closed (owner, 20 Dec 2026): what waits is told by the programs below

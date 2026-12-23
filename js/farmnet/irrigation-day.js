@@ -9,7 +9,7 @@ import { el, addDays, farmToday, fmtDate, fmtLocalDay, fmtNum, parseYmd, ymd } f
 import { rpc } from '../api.js';
 import { askPast } from './shell.js';
 import { DAYS_BEFORE, dayOfRecords, isCycle, kindOf, valveIdsOf, valvesToRead } from './irrigation-records.js';
-import { plannedOn, programsOn, sunOnDay } from './irrigation-schedule.js';
+import { offSpans, plannedOn, programsOn, sunOnDay } from './irrigation-schedule.js';
 import { dayOf, programOn, sunOf } from './windows-plan.js';
 
 // what starts a program, an icon before its name (owner, 20 Dec 2026); its words in the tooltip and for a screen reader
@@ -195,6 +195,8 @@ export function dayClock({ current, data, day, colourFor, open, fills = [], clea
     const p = prog && !prog.gone ? current.find(q => Number(q.ID) === Number(x.id)) : null;
     const shots = [...(before.find(y => y.id !== null && y.id === x.id)?.bars || []).map(s => ({ ...s, a: s.a - 1440 })), ...x.bars].filter(s => s.kind === 'shot');
     const set = prog ? plannedOn(prog, data.sun, shots, day) : { marks: [], bands: [], unknown: false };
+    // a cycle program plans nothing while its run records show it off (irrigation-schedule.js offSpans)
+    if (prog?.cycle) { const off = offSpans(data.records, prog.names, day); set.marks = set.marks.filter(s => !off.some(([a, b]) => s.a >= a && s.a < b)); }
     planned = planned || set.marks.length > 0; cycles = cycles || set.bands.length > 0;
     const row = el('div', 'ir-row is-open' + (p ? '' : ' is-gone') + (x.bars.length || set.marks.length || set.unknown ? '' : ' is-off'));
     const par = prog ? [...prog.parts].reverse().find(q => q.par)?.par || prog.par : null;
@@ -213,12 +215,19 @@ export function dayClock({ current, data, day, colourFor, open, fills = [], clea
     const of = prog && !prog.cycle && x.runs && set.marks.length > x.runs ? ` of ${set.marks.length} planned` : '';
     const kind = par ? kindOf(par) : p ? kindOf(null, p.MD) : null, title = el('b', null, x.name || '—');
     if (kind) { kinds.add(kind); title.prepend(kindIcon(kind)); }
+    // a program FarmNet no longer has (deleted, or a name no program carries now) is marked old (owner, 23 Dec 2026)
+    const old = !p && !(x.id === null && x.manual);
+    if (old) {
+      const t = el('span', 'pill ir-old', 'old');
+      t.title = x.id === null ? 'No program on FarmNet has this name now: deleted, or renamed where Naked Heart did not see it' : 'Deleted on FarmNet since';
+      title.append(t);
+    }
     lab.append(title,
       el('span', 'hint', x.runs ? [`${x.runs} × water${of}`, `${long(x.secs)} in all`, x.volume > 0 ? `${fmtNum(x.volume, 2)} m³` : ''].filter(Boolean).join(' · ')
         : x.bars.length ? 'was on, no shot listed' : set.marks.length ? 'planned, did not run' : 'did not run'),
       el('span', 'hint', x.runs > 1 ? `first ${hm(first.a)}, last ${hm(last.a)}` : x.runs ? `at ${hm(first.a)}` : ''));
-    let note = x.id === null ? (x.manual ? 'started by hand' : 'no program has this name now')
-      : !p ? 'deleted since' : String(p.NM ?? '').trim() !== x.name ? `now "${p.NM}"` : x.ranAs.length ? `ran as "${x.ranAs.join('", "')}"` : '';
+    let note = x.id === null ? (x.manual ? 'started by hand' : '')
+      : !p ? '' : String(p.NM ?? '').trim() !== x.name ? `now "${p.NM}"` : x.ranAs.length ? `ran as "${x.ranAs.join('", "')}"` : '';
     if (set.unknown) note = [note, prog.parts.some(q => !q.unknown) ? 'plan known for part of the day' : 'plan not known'].filter(Boolean).join(' · ');
     if (note) { const n = el('span', 'hint', note); n.title = note; lab.append(n); }
     const tr = el('div', 'ir-track');

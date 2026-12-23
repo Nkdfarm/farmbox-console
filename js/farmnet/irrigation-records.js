@@ -79,7 +79,7 @@ export function fillsOn(records, name, day) {
 // also while a crop program waters through that mixer: that row is not a run (owner, 19 Dec 2026: "the day tank recipe looks
 // running all the time"). A crop program's recipe is in the valves' list; it is said of a mixer only when one alone can be
 // the one (mixer null: not known which)
-const atRest = s => /^\s*$|^wait(ing)?\s*run$|queue|retry|interval|等待运行|排队|重试|间隔/i.test(String(s ?? '').trim());
+const atRest = s => /^\s*$|^wait(ing)?\s*run$|queu|retry|interval|等待运行|排队|重试|间隔/i.test(String(s ?? '').trim());
 const aRecipe = s => !/^(-+|none|)$/i.test(String(s ?? '').trim());
 export function mixingNow(status) {
   const mixers = Array.isArray(status?.fertList) ? status.fertList : [];
@@ -90,6 +90,26 @@ export function mixingNow(status) {
   const crops = !free.length ? [] : (status?.valve?.runList || []).filter(x => aRecipe(x?.FA) && num(x.VID) !== -1 && !atRest(x.ST))
     .map(x => ({ mixer: free.length === 1 ? free[0].id : null, recipe: x.FA, to: x.VN || x.PN || '', state: x.ST, left: x.TM || '', on: true }));
   return [...fills, ...crops];
+}
+// What the controller runs or holds that FarmNet's own program list does not have (23 Dec 2026: EBB New, deleted on FarmNet, went on
+// with its cycle and no page showed it) → [{ name, hand: a valve or program run by hand, open: watering now, valves, tm, state }],
+// one a name (a run may open several valves: a row each). A program switched off is in the list too, so it is never one of these.
+// programs null or empty: not read, or an answer FarmNet gave empty — nothing can be said
+export function unlisted(runList, programs) {
+  if (!Array.isArray(runList) || !Array.isArray(programs) || !programs.length) return [];
+  const word = s => String(s ?? '').replace(/\s+/g, ' ').trim(), known = s => (/^-*$/.test(word(s)) ? '' : word(s));
+  const listed = new Set(programs.map(p => word(p?.NM))), out = new Map();
+  runList.forEach(x => {
+    const name = known(x?.PN);
+    if (!name || listed.has(name)) return;
+    const o = out.get(name) || { name, hand: /manual|手动/i.test(known(x.MD) || name), open: false, valves: [], tm: null, state: word(x.ST) };
+    const open = openValve(x);
+    if (o.tm === null || (open && !o.open)) { o.tm = known(x.TM) || o.tm; o.state = word(x.ST); }
+    o.open ||= open;
+    if (known(x.VN) && !o.valves.includes(known(x.VN))) o.valves.push(known(x.VN));
+    out.set(name, o);
+  });
+  return [...out.values()];
 }
 // the fillings a mixer holds for later
 export const mixingLater = f => (f?.runList || []).filter(x => aRecipe(x?.FA) && atRest(x.ST));

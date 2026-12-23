@@ -1796,6 +1796,7 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 }
 .ir-slot.is-reading { opacity: .45; pointer-events: none; }
 .ir-row.is-gone { cursor: default; }
+.ir-label .ir-old { margin-left: 6px; padding: 0 6px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; vertical-align: 2px; }
 .ir-clock.is-day .ir-label .hint { padding-right: 4px; }   /* no switch in the corner on a past day */
 /* the clock */
 /* compact rows (owner, 16 Dec 2026): each program a block, its band as tall as the block, the two almost touching */

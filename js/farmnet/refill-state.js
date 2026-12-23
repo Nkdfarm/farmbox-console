@@ -47,7 +47,7 @@ export function refillsOf(rows, now = Date.now()) {
 export const refillAt = (refills, centre) => (refills || []).find(r => Number(r.centre) === Number(centre)) || null;
 
 const noRecipe = s => /^(-+|none|)$/i.test(String(s ?? '').trim());
-const waiting = s => /queue|wait|retry|interval|排队|等待|间隔/i.test(String(s ?? ''));
+const waiting = s => /queu|wait|retry|interval|排队|等待|间隔/i.test(String(s ?? ''));
 // a program in full whose water goes through the mixer: one of its water sources has a recipe
 export const takesRecipe = par => Array.isArray(par?.SRC) && par.SRC.some(s => (numOf(s?.FID) ?? -1) >= 0);
 
@@ -66,7 +66,7 @@ export function lookAt(refill, { detail, at = null, pars = [], now = Date.now() 
     if (!paused) warns.push({ key: 'notpaused', bad: true, text: `FarmNet does not show ${mixer} as paused: it may start at any moment` });
     const list = (detail.valve?.runList || []).filter(x => !noRecipe(x?.FA));
     const names = xs => [...new Set(xs.map(x => String(x.PN || 'a program').trim()))].join(', ');
-    const open = list.filter(x => numOf(x.VID) !== -1 && !waiting(x.ST) && !waiting(x.VST)), queued = list.filter(x => !open.includes(x) && /queue|retry|排队|重试/i.test(`${x.ST} ${x.VST}`));
+    const open = list.filter(x => numOf(x.VID) !== -1 && !waiting(x.ST) && !waiting(x.VST)), queued = list.filter(x => !open.includes(x) && /queu|retry|排队|重试/i.test(`${x.ST} ${x.VST}`));
     feeding = open.length > 0;
     if (feeding) warns.push({ key: `feeding:${names(open)}`, bad: true, text: `${names(open)} is watering while ${mixer} is paused: it may be getting water without feed` });
     if (queued.length) warns.push({ key: `queued:${names(queued)}`, bad: false, text: `${names(queued)} waits for ${mixer}` });

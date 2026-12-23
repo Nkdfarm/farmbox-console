@@ -100,6 +100,29 @@ export function windowShots(par, x, shot) {
   return out;
 }
 
+// When a cycle program was surely off that day: [[a, b]] in minutes. FarmNet keeps one run record (MD "Cycle") open while a
+// cycle program is on, so a record that starts that day marks a switch-on and one that ends that day a switch-off (owner,
+// 23 Dec 2026, Mon 21 Dec: NFT new drawn planned from 00:00, its record began at 14:01:48 — switched on then, on FarmNet's
+// own screen, so no copy said so). FarmNet closes those records just before midnight and opens them again soon after it
+// (23:59:02, 00:10:40): an end after 23:55 or a start before 00:15 is not a switch. No record of that day: nothing is
+// known, nothing is taken away. records: FarmNet's run records; names: every name the program's runs may carry.
+export function offSpans(records, names, day) {
+  const mine = new Set((names || []).map(n => String(n ?? '').trim()).filter(Boolean));
+  const ons = (records || []).filter(r => String(r?.MD || '') === 'Cycle' && mine.has(String(r?.NM ?? '').trim()))
+    .map(r => {
+      const st = String(r.ST || ''), et = String(r.ET || '');
+      const a = st.startsWith(day) ? tod(st) : st < day ? 0 : null;
+      const b = !et ? 1440 : et.startsWith(day) ? tod(et) : et > day ? 1440 : null;
+      return a === null || b === null || b < a ? null : [a < 15 ? 0 : a, b > 1435 ? 1440 : b];
+    }).filter(Boolean).sort((x, y) => x[0] - y[0]);
+  if (!ons.length) return [];
+  const out = [];
+  let from = 0;
+  ons.forEach(([a, b]) => { if (a - from > 1) out.push([from, a - 1]); from = Math.max(from, b); });
+  if (1440 - from > 1) out.push([from, 1440]);
+  return out;
+}
+
 // What a program was set to do that day: { marks: [{ a, secs, why }], bands: [{ plan, a, b }], unknown: a part of the day
 // whose settings are not known }. shots: what its valves did, [{ a, secs }] in minutes of the day (the day before: negative):
 // a sun cycle's next shot is counted from the end of the real one before it, as FarmNet does and as today's clock draws it.

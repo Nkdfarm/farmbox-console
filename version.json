@@ -1,5 +1,5 @@
 {
-  "version": "0.50.03",
+  "version": "0.50.04",
   "released": "2026-12-23",
-  "note": "Irrigation clock: Water now keeps the cycle's plan"
+  "note": "Irrigation: a deleted program that still runs is shown"
 }

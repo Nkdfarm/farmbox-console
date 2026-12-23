@@ -350,6 +350,15 @@ const FARMNET = [
       minutes: { type: 'int', min: 10, max: 1440, unit: 'min', label: 'how long (close and hold)' } } } },
     hint: 'A person only: a timed override of one roof window at priority 1 — storm, rain and frost protection still win; Auto is never switched off.',
     preview: a => a.changes?.mode === 'off' ? 'End the override of a window' : `Override a window: ${a.changes?.mode === 'hold' ? `hold at ${a.changes?.value ?? '…'} %` : 'closed'} for ${a.changes?.minutes ?? '…'} min` },
+  // the strawberry lift, the same way (owner, 23 Dec 2026; farmview/liftpage.js). A person's: it moves over people's heads
+  { name: 'lift_override_set', family: 'climate', label: 'Move the strawberry lift for a time', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
+    args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
+            devId: { type: 'int', required: true, min: 0, label: 'The lift' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
+      mode: { type: 'string', required: true, enum: ['close', 'hold', 'off'], label: 'to 0 %, hold it at a height, or end the override' },
+      value: { type: 'number', min: 0, max: 100, unit: '%', label: 'the height held (hold only)' },
+      minutes: { type: 'int', min: 10, max: 1440, unit: 'min', label: 'how long (close and hold)' } } } },
+    hint: 'A person only: a timed override of the lift at priority 1; its Auto height is not changed and comes back at the end.',
+    preview: a => a.changes?.mode === 'off' ? 'End the override of the strawberry lift' : `Strawberry lift at ${a.changes?.mode === 'hold' ? a.changes?.value ?? '…' : 0} % for ${a.changes?.minutes ?? '…'} min` },
   // a roof window kept closed with no end, or back to Auto (owner, 22 Dec 2026). A person's: the AI never proposes it
   { name: 'vent_off_set', family: 'climate', label: 'Keep a roof window closed, or put it back to Auto', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
     args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },

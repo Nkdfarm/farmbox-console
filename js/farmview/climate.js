@@ -268,6 +268,8 @@ export function drawClimate(slot, fv) {
   let last = null;
   // the device window (device.js) reads FarmNet itself and again every 30 s while it is open; nothing here is written
   const openSpec = spec => openDevice(fv, spec, () => last);
+  // the strawberry lift has a page of its own, like the roof windows' (owner, 23 Dec 2026)
+  const openLift = spec => import('./liftpage.js').then(m => m.openLift(fv, spec));
   // Roof windows (roofwind.js): from a house's word, its house; from the rose, the first one with a choice
   const openRoof = zone => import('./roofwind.js').then(m => m.openRoofWind(fv, () => last, zone, { after: () => { wordsAt = 0; words(); } }));
   // what each house's roof windows are on, at the top right of its card: AUTO 24° · OVR 50 % · OFF (owner, 22 Dec 2026). Read once a
@@ -397,7 +399,7 @@ export function drawClimate(slot, fv) {
     const r3 = el('div', 'fvc-row fvc-r-dev');
     const cellsRow = el('div', 'fvc-devs');
     KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v, undefined, openSpec, zone.fn)));
-    if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS, name: zone.liftS?.path?.[1] }, openSpec, zone.fn));
+    if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS, name: zone.liftS?.path?.[1] }, openLift, zone.fn));
     const routes = devs.filter(d => routeOf(d.name)).sort((x, y) => routeOf(y.name).localeCompare(routeOf(x.name)));   // B first: its window opens first
     if (routes.length) cellsRow.append(deviceCell('chiller', 'Water chiller', routes, v, undefined, openSpec, zone.fn));
     // the air pump: a cell of its own, like the chiller, only where the zone has one (owner, 21 Dec 2026; it was a chip)

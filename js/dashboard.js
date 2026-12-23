@@ -92,9 +92,8 @@ function tiles() {
   return wrap;
 }
 
-// the dashboard's KPI tiles from app.dashboard's answer, in their order; Farm view draws the same ones over its modules
-// (owner, 9 Dec 2026), with `always` so that "To order" keeps its place when nothing waits
-export function kpiTiles(d, { always = false } = {}) {
+// the dashboard's KPI tiles from app.dashboard's answer, in their order (Farm view drew them too until 23 Dec 2026)
+function kpiTiles(d) {
   const out = [];
   const t = d.tasks, o = d.occupancy, h = d.harvests,
         i = d.issues, p = d.purchasing, l = d.labour;
@@ -165,14 +164,14 @@ export function kpiTiles(d, { always = false } = {}) {
     go: '#/week',
   }));
 
-  if (p.waiting || always) {
+  if (p.waiting) {
     out.push(tile({
       label: 'To order',
       icon: 'cart',
-      value: p.waiting || 0,
-      tone: p.late ? 'bad' : p.waiting ? 'warn' : 'ok',
+      value: p.waiting,
+      tone: p.late ? 'bad' : 'warn',
       sub: p.late ? `${p.late} already past the order-by date`
-         : p.waiting ? `next order by ${p.next_order_by ? shortDate(p.next_order_by) : '—'}` : 'nothing waiting',
+         : `next order by ${p.next_order_by ? shortDate(p.next_order_by) : '—'}`,
       go: '#/office/buy',
     }));
   }

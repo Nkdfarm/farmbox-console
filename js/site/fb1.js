@@ -79,7 +79,7 @@ export const SITE = {
     { key: 'bay8', name: 'Bay 8 · Strawberries', s0: 7 * BAY_W, s1: W, fn: 'Strawberries' },
   ],
   // the board's ten modules of 9.6 m (owner's sketch, 9 Dec 2026): FB Tech 1, FB Tech 2, Bays 1–8. Each strip is cut
-  // into a set of them, fv.columns(slot, set): the KPI tiles one a module, the climate one box a FarmNet zone (the
+  // into a set of them, fv.columns(slot, set): the climate one box a FarmNet zone (the
   // weather over both Tech modules), the cameras D1–D3 two modules each, the singles one
   sets: {
     modules: [

@@ -3596,21 +3596,9 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-col { min-width: 0; padding: 0 5px; }
 [data-go] { cursor: pointer; }
 
-/* ── today strip (kpis.js) ──────────────────────────────────────── */
-/* fv-kpis:start */
-/* Farm view's top row: the Dashboard's own tiles (dashboard.js tile), one over each module; stacked (icon over the
-   value) to fit a module's width, all the row's tiles the same height */
-.fv-kpi-row { padding: var(--space-3) 0; }
-.fv-kpi-row .fv-col { display: flex; }
-.fv-kpi-row .tile { flex: 1; flex-direction: column; gap: 10px; padding: 14px; }
-.fv-kpi-row .tile-body { width: 100%; }
-.fv-kpi-row .tile-value { font-size: 2.1rem; white-space: nowrap; }
-.fv-kpi-row .tile-label { font-size: var(--text-base); font-weight: 600; color: var(--text); }
-.fv-kpi-row .tile-sub { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fv-kpi-row .tile-list li { font-size: var(--text-sm); }
-.fv-kpi-row .tile.is-wait .tile-value { color: var(--text-muted); }
-.fv-kpi-row .tile.bad { background: color-mix(in srgb, var(--error-bg) 60%, var(--surface)); }
-/* fv-kpis:end */
+/* ── the weather tile on top, on a site without FarmNet (index.js) ── */
+.fv-weather { padding: 0 5px; }
+.fv-weather .tile { max-width: 560px; }
 
 /* ── plan 2D (plan2d.js) ────────────────────────────────────────── */
 /* fv-plan:start */
@@ -3974,10 +3962,6 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underl
 .fv-page .fv-cols { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 10px; }
 .fv-page .fv-col { padding: 0; width: 100%; grid-column: auto !important; }
 .fv-page .fv-col:empty { display: none; }
-.fv-page .fv-kpi-row.fv-cols { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important; padding: 0; }
-.fv-page .fv-kpi-row .tile { padding: 10px 12px; gap: 6px; }
-.fv-page .fv-kpi-row .tile-value { font-size: 1.6rem; }
-.fv-page .fv-kpi-row .tile-list { display: none; }
 .fv-page .fv-cams.fv-cols { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important; }
 .fv-dots { position: sticky; bottom: var(--bbar, 0px); z-index: 6; display: flex; justify-content: center; gap: 6px;
   margin-top: 6px; padding: 4px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(6px); }

@@ -1,10 +1,10 @@
 // Dashboard › Farm view (owner's sketch, 8 Dec 2026): the farm on one big board for a wall screen, and the way into
-// the other pages. Top to bottom: the today strip, the plan of the farm to scale (2D, or the model in 3D), the climate
+// the other pages. The strip of ten KPI tiles on top was removed on 23 Dec 2026 (owner). Then: the plan of the farm to scale (2D, or the model in 3D), the climate
 // strip and the camera strip. The strips are cut into the plan's own columns, so each block sits under its part of the
 // house (weather under FB Tech 1, the NFT and E&B zone under Bays 1–4, …). Scrolls both ways; zoom, 2D/3D, layers and
 // full screen in the top right corner. Plan: docs/plan-farm-view-2026-12-08.md.
 // Three sizes (13 Dec 2026, docs/plan-responsive-kiosk-2026-12-13.md, screen.js). Tablet (14 Dec 2026, mostly upright):
-// three pages picked by three dots — Climate (KPIs, weather, zones, irrigation), Plan, Cams. Desktop and wall: the stacked
+// three pages picked by three dots — Climate (weather, zones, irrigation), Plan, Cams. Desktop and wall: the stacked
 // board. Fit: Page (all of it on the screen) or Width, on every size. Touch: pinch to zoom, one or two fingers to move.
 // Kiosk (the entrance screen, hung upright): the page alone over the whole screen at Fit page, no edit controls, back
 // to it after two minutes untouched (screen.js brings it back to Overview).
@@ -15,11 +15,11 @@ import { el, pref, farmLocal, emptyState, icon } from '../ui.js';
 import { SITES } from '../site/fb1.js';
 import { fnRead, fnLive } from './data.js';
 import { replay, takeFellBack, farmnetSlow, fnBadge, farmnetVia } from '../farmnet/shell.js';
-import { drawKpis } from './kpis.js';
 import { drawPlan } from './plan2d.js';
 import { drawClimate } from './climate.js';
 import { drawCamStrip } from './camstrip.js';
 import { decideStrip } from '../dashboard.js';
+import { weatherTile } from '../weather.js';
 import { isTablet, onSize, kioskOn, wallZoom } from '../screen.js';
 import { openPinPad, kioskActing } from '../kiosk.js';
 
@@ -68,13 +68,13 @@ export async function renderFarmView(view, farm) {
   const board = el('div', 'fv-board');
   board.style.width = width + 'px';
   board.style.setProperty('--fv-k', String(K));
-  const slots = { kpis: el('section', 'fv-block fv-kpis'), plan: el('section', 'fv-block fv-plan'), climate: el('section', 'fv-block fv-climate'), cams: el('section', 'fv-block fv-cams') };
+  const slots = { weather: el('section', 'fv-block fv-weather'), plan: el('section', 'fv-block fv-plan'), climate: el('section', 'fv-block fv-climate'), cams: el('section', 'fv-block fv-cams') };
   slots.plan.style.height = planHeight + 'px';
-  // KPI, climate and irrigation, the plan, the cameras: one above the other on the same ten modules (owner, 9 Dec 2026).
-  // A site without FarmNet (FarmLab's draft, 10 Dec 2026) has no climate strip and reads nothing from FarmNet.
+  // Climate and irrigation, the plan, the cameras: one above the other on the same ten modules (owner, 9 Dec 2026).
+  // A site without FarmNet (FarmLab's draft, 10 Dec 2026) has no climate strip and reads nothing from FarmNet: the weather tile stands alone on top.
   const hasFn = site.farmnet !== false;
   // tablet (owner, 14 Dec 2026, mostly held upright): three pages, one at a time, picked by three dots at the bottom —
-  // Climate (the "To decide" strip, the KPI tiles, weather, zones, irrigation), Plan (the board with the plan alone, where
+  // Climate (the "To decide" strip, weather, zones, irrigation), Plan (the board with the plan alone, where
   // crop management will go), Cams. arrange(), below, moves the blocks; they are never drawn twice.
   const PAGE_KEY = 'fbc_fv_page';
   const PAGES = [['climate', hasFn ? 'Climate' : 'Today'], ['plan', 'Plan'], ['cams', 'Cams']];
@@ -151,7 +151,7 @@ export async function renderFarmView(view, farm) {
     tablet = t;
     view.classList.toggle('is-tablet', t);
     if (t) {
-      pageBox.climate.replaceChildren(decide, slots.kpis, ...(hasFn ? [slots.climate] : []));
+      pageBox.climate.replaceChildren(decide, hasFn ? slots.climate : slots.weather);
       pageBox.plan.replaceChildren(scroller);
       board.replaceChildren(slots.plan);
       pageBox.cams.replaceChildren(slots.cams);
@@ -159,7 +159,7 @@ export async function renderFarmView(view, farm) {
       showPage(page);
     } else {
       bar.prepend(decide);
-      board.replaceChildren(...(hasFn ? [slots.kpis, slots.climate, slots.plan, slots.cams] : [slots.kpis, slots.plan, slots.cams]));
+      board.replaceChildren(...[hasFn ? slots.climate : slots.weather, slots.plan, slots.cams]);
       view.replaceChildren(bar, scroller);
     }
   };
@@ -351,7 +351,7 @@ export async function renderFarmView(view, farm) {
   arrange();
   // ── the blocks
   const safe = (name, fn) => { try { return fn(); } catch (err) { console.warn('Farm view ' + name, err); return null; } };
-  safe('kpis', () => drawKpis(slots.kpis, fv));
+  if (!hasFn) safe('weather', () => slots.weather.append(weatherTile(unit)));
   showPlan().catch(err => { slots.plan.replaceChildren(el('div', 'note bad', 'Plan: ' + err.message)); });
   if (hasFn) safe('climate', () => drawClimate(slots.climate, fv));
   safe('cameras', () => drawCamStrip(slots.cams, fv));

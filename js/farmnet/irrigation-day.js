@@ -3,13 +3,14 @@
 //   dayNav      ‹ Today ▾ ›, at the right end of the programs' line; its calendar opens over the page
 //   readDay     a past day's records from FarmNet (the runs, then their valves' openings) and, from the copies Naked Heart
 //               keeps before every change, how the programs were set that day (irrigation-schedule.js)
-//   dayClock    that day on the 24-hour clock: what was planned and, on top of it, what ran. A row opens its program as it
-//               is set now; On/Off and Water now are not there, they act now.
+//   programsNow, dayClock   any day, today too, on the same 24-hour clock (owner, 24 Dec 2026): on each program's line the whole
+//               day its last saved settings make, and over it the real shots: its own, those started by hand, and what another
+//               program gave through its valves. The two are never bent to each other. A row opens its program as it is set now
 import { el, addDays, farmToday, fmtDate, fmtLocalDay, fmtNum, parseYmd, ymd } from '../ui.js';
 import { rpc } from '../api.js';
 import { askPast } from './shell.js';
-import { DAYS_BEFORE, dayOfRecords, isCycle, kindOf, valveIdsOf, valvesToRead } from './irrigation-records.js';
-import { offSpans, plannedOn, programsOn, sunOnDay } from './irrigation-schedule.js';
+import { DAYS_BEFORE, dayOfRecords, isCycle, kindOf, logOf, valveIdsOf, valvesToRead } from './irrigation-records.js';
+import { plannedOn, programsOn, sunOnDay } from './irrigation-schedule.js';
 import { dayOf, programOn, sunOf } from './windows-plan.js';
 
 // what starts a program, an icon before its name (owner, 20 Dec 2026); its words in the tooltip and for a screen reader
@@ -32,7 +33,7 @@ export function kindIcon(kind) {
   return n;
 }
 // the icons of the rows on show, said once at the foot of the clock
-export const kindKey = kinds => Object.keys(KINDS).filter(k => kinds.has(k)).map(k => { const s = el('span'); s.append(kindIcon(k), KINDS[k][0]); return s; });
+const kindKey = kinds => Object.keys(KINDS).filter(k => kinds.has(k)).map(k => { const s = el('span'); s.append(kindIcon(k), KINDS[k][0]); return s; });
 
 const shift = (day, n) => ymd(addDays(parseYmd(day), n));
 export const dayName = day => fmtDate(day, { weekday: 'short' });
@@ -41,7 +42,7 @@ const long = s => (s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
 export const pct = m => `${(Math.max(0, Math.min(1440, m)) / 1440) * 100}%`;
 
 // the clock's head: the hours, one label every three
-export function hoursRow() {
+function hoursRow() {
   const axis = el('div', 'ir-row ir-axis');
   axis.append(el('div', 'ir-label'));
   const ax = el('div', 'ir-track');
@@ -104,12 +105,11 @@ export function dayNav(st, onPick) {
 }
 
 // a sun-cycle program's three periods behind its shots: P1 sunrise ± its shift → 12:00, P2 → sunset ± its shift, P3 → the
-// next P1; a period set to no irrigation is marked off (owner, 16 Dec 2026). from, to: the part of the day it was set so
-export function periodBands(tr, plan, sun, from = 0, to = 1440) {
+// next P1; a period set to no irrigation is marked off (owner, 16 Dec 2026)
+function periodBands(tr, plan, sun) {
   (dayOf(plan, sun)?.periods || []).forEach((q, k) => {
     const a = q.start / 60, b = q.end / 60, off = plan.periods[k].off === null;
-    const band = (x0, y0, label) => {
-      const x = Math.max(x0, from), y = Math.min(y0, to);
+    const band = (x, y, label) => {
       if (y <= x) return;
       const n = el('div', `ir-period is-p${k + 1}${off ? ' is-off' : ''}`);
       n.style.left = pct(x); n.style.width = `calc(${pct(y)} - ${pct(x)})`;
@@ -124,7 +124,7 @@ export function periodBands(tr, plan, sun, from = 0, to = 1440) {
 }
 // the farm's sunrise and sunset as FarmNet holds them: a line each across every row, and their times in the clock's head
 // (owner, 16 Dec 2026)
-export function sunLines(tr, sun) {
+function sunLines(tr, sun) {
   if (!sun) return;
   [['rise', sun.rise], ['set', sun.set]].forEach(([k, t]) => {
     const l = el('div', `ir-sunline is-${k}`);
@@ -132,7 +132,7 @@ export function sunLines(tr, sun) {
     tr.append(l);
   });
 }
-export function sunHours(ax, sun, when) {
+function sunHours(ax, sun, when) {
   if (!sun) return;
   [['rise', '☀', sun.rise], ['set', '☾', sun.set]].forEach(([k, g, t]) => {
     const h = el('span', `ir-hour ir-sunhour is-${k}`, `${g} ${hm(t / 60)}`);
@@ -141,128 +141,138 @@ export function sunHours(ax, sun, when) {
   });
 }
 
+// the programs as FarmNet gives them now, in the form of irrigation-schedule.js programsOn's; since: when each was switched on
+// today, minutes by program number (irrigation-records.js switchedOnToday)
+export const programsNow = ({ programs, params, suns }, since = {}) => programs.map((p, i) => ({ ID: p.ID, NM: String(p.NM ?? '').trim(),
+  valves: valveIdsOf(params[i]), cycle: isCycle(params[i]), on: programOn(params[i] || null, suns[i]), since: since[p.ID] ?? null, until: null,
+  set: { par: params[i] || null, cst: suns[i]?.cst, en: suns[i]?.en, unknown: !params[i] || !!suns[i]?.e } }));
+
 // now: { programs, params, suns, mixers, cleaners: their ids } as FarmNet gives them at this moment → { records, valveRecs,
-// fillRecs: the tanks' fillings by mixer, cleanRecs: the disinfectors' runs, missed: the names of what
-// FarmNet did not give, programs: those of that day (irrigation-schedule.js), sun, plan: 'known' | 'before' (no copy that
-// old; since: the day of the first) | 'unread' }; throws when the runs themselves were not given.
-// Asked of FarmNet every time (the page remembers the days it read): a past day is not kept on this computer.
-export async function readDay(farm, centre, now, day) {
+// fillRecs: the tanks' fillings by mixer, cleanRecs: the disinfectors' runs, unread: the valves not given, missed: is anything
+// missing, programs: those of that day (irrigation-schedule.js), sun, plan: 'known' | 'before' (no copy that old; since: the day
+// of the first) | 'unread' }; throws when the runs themselves were not given. had: the same day as read before: what FarmNet does
+// not give this time is taken from there. Not kept on this computer: the page remembers the days it read.
+export async function readDay(farm, centre, now, day, had = null) {
   const [runs, kept] = await Promise.all([
     askPast(farm, 'irrigation_records', { id: centre, type: 0, start: shift(day, -DAYS_BEFORE), stop: day }),
     rpc('farmnet_schedule_copies', { p_farm: farm.id, p_centre: centre, p_day: day }, { quiet: true }).catch(() => null)]);
-  const records = runs?.record || [], valveRecs = {}, missed = [];
+  const records = runs?.record || [];
   const plan = !kept ? 'unread' : !kept.since || day < kept.since ? 'before' : 'known';
+  const madeLater = new Set((kept?.made || []).filter(m => m.at.slice(0, 10) > day).map(m => Number(m.object_id)));
   const programs = plan === 'known' ? programsOn({ day, kept, ...now })
-    : now.programs.map((p, i) => ({ ID: p.ID, NM: String(p.NM ?? '').trim(), valves: valveIdsOf(now.params[i]), cycle: isCycle(now.params[i]),
-      on: programOn(now.params[i] || null, now.suns[i]), parts: [], par: now.params[i] || null }));
+    : programsNow(now).filter(p => !madeLater.has(Number(p.ID))).map(p => ({ ...p, set: { par: p.set.par, unknown: true } }));
   const sunNow = now.suns.map(x => (x && !x.e ? sunOf(x.cst, x.en) : null)).find(Boolean);
   const sun = plan === 'known' ? sunOnDay(day, [...(kept.sun || []), ...(sunNow ? [{ at: farmToday(), ...sunNow }] : [])]) : null;
-  // one valve after another: asked together, FarmNet once answered one valve's question with another's list (16 Dec 2026).
-  // With the day before: a sun cycle's first shot of a day is counted from its last one
-  for (const d of valvesToRead(programs, [], records, day)) {
-    try { valveRecs[d] = (await askPast(farm, 'irrigation_records', { id: centre, type: 1, devId: d, start: shift(day, -1), stop: day }))?.record || []; }
-    catch { missed.push(d); }
-  }
-  const fillRecs = {};
-  for (const d of now.mixers || []) {
-    try { fillRecs[d] = (await askPast(farm, 'fert_records', { id: centre, devId: d, start: shift(day, -1), stop: day }))?.record || []; }
-    catch { missed.push(`mixer ${d}`); }
-  }
-  const cleanRecs = {};
-  for (const d of now.cleaners || []) {
-    try { cleanRecs[d] = (await askPast(farm, 'disi_records', { id: centre, devId: d, start: shift(day, -1), stop: day }))?.record || []; }
-    catch { missed.push(`disinfector ${d}`); }
-  }
-  return { records, valveRecs, fillRecs, cleanRecs, missed, programs, sun, plan, since: kept?.since || null };
+  // a program whose settings FarmNet did not give: its valves are not known, nor its shots
+  let missed = programs.some(p => !p.set.par) || now.suns.some(x => x?.e);
+  // one after another: asked together, FarmNet once answered one valve's question with another's list (16 Dec 2026)
+  const each = async (ids, before, get) => {
+    const out = {};
+    for (const d of ids) {
+      const v = await get(d).catch(() => null) ?? before?.[d];
+      if (v) out[d] = v; else missed = true;
+    }
+    return out;
+  };
+  const listOf = action => async d => (await askPast(farm, action, { id: centre, devId: d, start: shift(day, -1), stop: day }))?.record || [];
+  const valves = valvesToRead(programs, [], records, day, programs.map(p => p.on));
+  const valveRecs = await each(valves, had?.valveRecs, async d => logOf(await askPast(farm, 'irrigation_records', { id: centre, type: 1, devId: d, start: day, stop: day }), d));
+  const fillRecs = await each(now.mixers, had?.fillRecs, listOf('fert_records'));
+  const cleanRecs = await each(now.cleaners, had?.cleanRecs, listOf('disi_records'));
+  return { records, valveRecs, fillRecs, cleanRecs, unread: valves.filter(d => !valveRecs[d]), missed, programs, sun, plan, since: kept?.since || null };
 }
 
-// data: readDay's. current: FarmNet's programs now; colourFor(a program in full) its recipe's colour; open(program) opens it
+// data: readDay's, or today's in the same form: { records, valveRecs, unread, programs: programsNow's, sun, missed: false, plan:
+// 'known', hands, open: as dayOfRecords asks, noRuns: the runs were not given }. now: minutes, today only. current: FarmNet's programs now; colourFor(a program in
+// full, or null, its row of current) its recipe's colour; open(program, the minute pressed, today only) opens it; words(program) →
+// { what: its recipe and valves, next }, today only.
 // fills: the lines of the tanks' fillings (mixing.js fillRow), each a function given what every line's track carries; cleans: the
 // disinfector's, under all the others (cleaning.js cleanRow)
-export function dayClock({ current, data, day, colourFor, open, fills = [], cleans = [] }) {
-  const box = el('div', 'ir-clock is-day');
-  const { axis, ax } = hoursRow();
-  sunHours(ax, data.sun, 'that day');
+export function dayClock({ current, data, day, now = null, colourFor, open, words, fills = [], cleans = [] }) {
+  const box = el('div', 'ir-clock' + (now === null ? ' is-day' : '')), { axis, ax } = hoursRow(), kinds = new Set(), shown = new Set();
+  sunHours(ax, data.sun, now === null ? 'that day' : 'today');
   box.append(axis);
+  const over = tr => {
+    sunLines(tr, data.sun);
+    if (now !== null) { const n = el('div', 'ir-now'); n.style.left = pct(now); n.title = `now, ${hm(now)}`; tr.append(n); }
+  };
+  const lines = draws => draws.forEach(draw => { const r = draw(over); kinds.add(r.dataset.kind); box.append(r); });
   const progs = data.programs;
-  const read = d => dayOfRecords({ programs: progs, params: [], ons: progs.map(p => p.on), records: data.records, valveRecs: data.valveRecs, day: d });
-  const rows = read(day), before = read(shift(day, -1));
-  let planned = false, cycles = false;
-  const kinds = new Set();
-  fills.forEach(draw => { const r = draw(tr => sunLines(tr, data.sun)); kinds.add(r.dataset.kind); box.append(r); });
+  const rows = dayOfRecords({ programs: progs, params: [], ons: progs.map(p => p.on), records: data.records, valveRecs: data.valveRecs, day, now, hands: data.hands, open: data.open });
+  lines(fills);
   rows.forEach(x => {
     const prog = x.id === null ? null : progs.find(q => q.ID === x.id);
     const p = prog && !prog.gone ? current.find(q => Number(q.ID) === Number(x.id)) : null;
-    const shots = [...(before.find(y => y.id !== null && y.id === x.id)?.bars || []).map(s => ({ ...s, a: s.a - 1440 })), ...x.bars].filter(s => s.kind === 'shot');
-    const set = prog ? plannedOn(prog, data.sun, shots, day) : { marks: [], bands: [], unknown: false };
-    // a cycle program plans nothing while its run records show it off (irrigation-schedule.js offSpans)
-    if (prog?.cycle) { const off = offSpans(data.records, prog.names, day); set.marks = set.marks.filter(s => !off.some(([a, b]) => s.a >= a && s.a < b)); }
-    planned = planned || set.marks.length > 0; cycles = cycles || set.bands.length > 0;
-    const row = el('div', 'ir-row is-open' + (p ? '' : ' is-gone') + (x.bars.length || set.marks.length || set.unknown ? '' : ' is-off'));
-    const par = prog ? [...prog.parts].reverse().find(q => q.par)?.par || prog.par : null;
-    const c = par ? colourFor(par) : 'var(--text-faint)';
+    const set = prog ? plannedOn(prog, data.sun, day) : { marks: [], plan: null, unknown: false }, par = prog?.set.par || null;
+    const unread = !!prog && (!par || prog.valves.some(v => data.unread.includes(v)) || (!!data.noRuns && !prog.cycle));
+    // under the others, folded: today a program that is off, a past day one with nothing to show
+    const idle = now !== null ? !!prog && !prog.on : !x.bars.length && !set.marks.length && !unread && !(set.unknown && data.plan === 'known');
+    const row = el('div', 'ir-row is-open' + (p ? '' : ' is-gone') + (idle ? ' is-off' : ''));
+    const c = colourFor(par, p), kind = par || p ? kindOf(par, p?.MD) : null, tr = el('div', 'ir-track');
     row.style.setProperty('--rc', c);
+    // what was watered stands out: its recipe's colour, or the accent for a program with no recipe (owner, 16 Dec 2026)
     row.style.setProperty('--rc-done', c === 'var(--text-faint)' ? 'var(--accent)' : c);
     if (p) {
       row.dataset.pid = String(p.ID);
-      row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-label', `${x.name}: see it in full, as it is set now`);
-      row.onclick = () => open(p);
+      row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-label', `${x.name}: see it in full${now === null ? ', as it is set now' : ''}`);
+      // today the time pressed on the clock is offered for a new start
+      row.onclick = e => { const r = tr.getBoundingClientRect(); open(p, now !== null && r.width && e.clientX >= r.left && e.clientX <= r.right ? ((e.clientX - r.left) / r.width) * 1440 : undefined); };
       row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(p); } };
     }
-    const lab = el('div', 'ir-label');
-    const water = x.bars.filter(s => s.kind !== 'on'), first = water[0], last = water[water.length - 1];
-    // a timer program's starts are fixed: fewer runs than starts is said; a cycle's depend on the shots before
-    const of = prog && !prog.cycle && x.runs && set.marks.length > x.runs ? ` of ${set.marks.length} planned` : '';
-    const kind = par ? kindOf(par) : p ? kindOf(null, p.MD) : null, title = el('b', null, x.name || '—');
+    const lab = el('div', 'ir-label'), title = el('b', null, x.name || '—');
+    title.title = x.name;
     if (kind) { kinds.add(kind); title.prepend(kindIcon(kind)); }
     // a program FarmNet no longer has (deleted, or a name no program carries now) is marked old (owner, 23 Dec 2026)
-    const old = !p && !(x.id === null && x.manual);
-    if (old) {
+    if (!p && !x.manual) {
       const t = el('span', 'pill ir-old', 'old');
       t.title = x.id === null ? 'No program on FarmNet has this name now: deleted, or renamed where Naked Heart did not see it' : 'Deleted on FarmNet since';
       title.append(t);
     }
-    lab.append(title,
-      el('span', 'hint', x.runs ? [`${x.runs} × water${of}`, `${long(x.secs)} in all`, x.volume > 0 ? `${fmtNum(x.volume, 2)} m³` : ''].filter(Boolean).join(' · ')
-        : x.bars.length ? 'was on, no shot listed' : set.marks.length ? 'planned, did not run' : 'did not run'),
-      el('span', 'hint', x.runs > 1 ? `first ${hm(first.a)}, last ${hm(last.a)}` : x.runs ? `at ${hm(first.a)}` : ''));
-    let note = x.id === null ? (x.manual ? 'started by hand' : '')
-      : !p ? '' : String(p.NM ?? '').trim() !== x.name ? `now "${p.NM}"` : x.ranAs.length ? `ran as "${x.ranAs.join('", "')}"` : '';
-    if (set.unknown) note = [note, prog.parts.some(q => !q.unknown) ? 'plan known for part of the day' : 'plan not known'].filter(Boolean).join(' · ');
-    if (note) { const n = el('span', 'hint', note); n.title = note; lab.append(n); }
-    const tr = el('div', 'ir-track');
-    if (data.sun) set.bands.forEach(b => periodBands(tr, b.plan, data.sun, b.a, b.b));
-    set.marks.forEach(s => {
-      const d = el('div', 'ir-plan');
-      d.style.left = pct(s.a); d.style.width = `max(4px, calc(${pct(s.a + s.secs / 60)} - ${pct(s.a)}))`;
-      d.title = `planned ${hm(s.a)} · ${long(s.secs)}${s.why ? ` · ${s.why}` : ''}`;
-      tr.append(d);
-    });
-    x.bars.forEach(s => {
-      const d = el('div', s.kind === 'on' ? 'ir-plan' : 'ir-done');
-      d.style.left = pct(s.a); d.style.width = s.kind === 'on' ? '3px' : `max(3px, calc(${pct(s.b)} - ${pct(s.a)}))`;
-      const vol = s.vol > 0 ? ` · ${fmtNum(s.vol, 2)} m³` : '';
-      d.title = s.kind === 'run' ? `ran ${hm(s.a)}–${hm(s.b)} · ${long(s.secs)}${vol}`
-        : s.kind === 'shot' ? `shot ${hm(s.a)} · ${Math.round(s.secs)} s · ${s.valves.join(', ') || 'valve'}`
-          : `the program was on ${hm(s.a)}–${hm(s.b)}${vol}; FarmNet lists none of its shots`;
-      tr.append(d);
-    });
-    sunLines(tr, data.sun);
+    const w = now !== null && p ? words(p) : null, ran = ranOf(x, prog, set, { unread, past: now === null });
+    const switched = [prog?.since != null ? `switched on ${hm(prog.since)}` : '', prog?.until != null ? `switched off ${hm(prog.until)}` : ''].filter(Boolean).join(', ');
+    lab.append(title, ...(w ? [w.what, ran, [set.unknown ? 'plan not known' : '', w.next].filter(Boolean).join(' · ')] : [ran, [switched, set.unknown ? 'plan not known' : ''].filter(Boolean).join(' · '), nameNow(x, p)]).filter(Boolean).map(t => { const n = el('span', 'hint', t); n.title = t; return n; }));
+
+    if (set.plan) { periodBands(tr, set.plan, data.sun); shown.add('period'); }
+    const put = (cls, a, b, least, say) => { const d = el('div', cls); d.style.left = pct(a); d.style.width = `max(${least}px, calc(${pct(b)} - ${pct(a)}))`; d.title = say; tr.append(d); };
+    set.marks.forEach(s => { shown.add('plan'); put('ir-plan', s.a, Math.min(1440, s.a + s.secs / 60), 3, `planned ${hm(s.a)} · ${long(s.secs)}${s.why ? ` · ${s.why}` : ''}`); });
+    const shot = (s, other) => {
+      const how = s.hand ? 'hand' : other ? 'other' : '';
+      shown.add(how || 'done');
+      s.pieces.forEach(([a, b]) => put(`ir-done${how ? ` is-${how}` : ''}`, a, b, 5, [`watered ${hm(a)}–${hm(b)}`, `${s.signal ? 'about ' : ''}${long((b - a) * 60)}`, s.vol > 0 ? `${fmtNum(s.vol, 2)} m³` : '', s.valves.join(', '),
+        s.hand ? 'started by hand' : '', other ? (s.by ? `by "${s.by}"` : 'FarmNet does not say by which program') : ''].filter(Boolean).join(' · ')));
+    };
+    x.others.forEach(s => shot(s, true));
+    x.bars.forEach(s => shot(s, false));
+    over(tr);
     row.append(lab, tr);
     box.append(row);
   });
-  cleans.forEach(draw => { const r = draw(tr => sunLines(tr, data.sun)); kinds.add(r.dataset.kind); box.append(r); });
+  lines(cleans);
+
+  const key = el('div', 'ir-key hint');
+  [['plan', 'ir-plan', 'planned, as last saved'], ['done', 'ir-done', 'watered'], ['hand', 'ir-done is-hand', 'started by hand'], ['other', 'ir-done is-other', 'its valve, by another program'],
+    ['period', 'ir-period', 'P1 · P2 · P3 (sun cycle)']].forEach(([k, cls, t]) => { if (shown.has(k)) { const n = el('span'); n.append(el('i', cls), t); key.append(n); } });
+  key.append(...kindKey(kinds));
+  box.append(key);
   const say = t => box.append(el('div', 'hint', t));
-  if (!rows.some(x => x.bars.length)) say(`FarmNet lists no irrigation on ${dayName(day)}.`);
-  if (data.missed.length) say('FarmNet did not give every record of this day: some shots, fillings or cleanings may be missing.');
+  if (now !== null && !current.length) say('FarmNet lists no irrigation program.');
+  if (now === null && !rows.some(x => x.bars.length)) say(data.missed ? `No irrigation read on ${dayName(day)}.` : `FarmNet lists no irrigation on ${dayName(day)}.`);
+  if (data.missed) say('FarmNet did not give every record of this day: some shots, fillings or cleanings may be missing.');
   if (data.plan === 'unread') say('What was planned that day could not be read: only what ran is shown.');
   if (data.plan === 'before') say(data.since ? `What was planned is known from ${dayName(data.since)} on, when Naked Heart began to keep it.` : 'Naked Heart has kept no copy of these programs yet: what was planned that day is not known.');
-  const key = el('div', 'ir-key hint'), sw = (cls, t) => { const s = el('span'); s.append(el('i', cls), t); return s; };
-  if (planned) key.append(sw('ir-plan', 'planned, as it was set that day'));
-  key.append(sw('ir-done', 'watered (FarmNet\'s records)'), ...kindKey(kinds));
-  if (cycles) key.append(sw('ir-period', 'P1 · P2 · P3 (sun cycle)'));
-  if (data.sun) key.append(sw('ir-sunline', 'sunrise · sunset'));
-  if (planned) key.append(el('span', null, 'A change made on FarmNet\'s own screen is not known here.'));
-  box.append(key);
   return box;
 }
+
+// what a program watered, in one line. x: its row of dayOfRecords; set: its planned day
+function ranOf(x, prog, set, { unread, past }) {
+  const own = x.runs - x.byHand;
+  // a timer program's starts are fixed: fewer runs than starts is said once the day is over; a cycle's depend on the shots before
+  const of = past && prog && !prog.cycle && own && set.marks.length > own ? ` of ${set.marks.length}` : '';
+  const since = !past && prog?.since != null ? ` since ${hm(prog.since)}` : '';
+  // (today a cycle's water is not known yet: FarmNet gives it when the run closes)
+  if (x.runs) return [[own ? `${own}${of} ×` : '', x.byHand ? `${x.byHand} by hand` : ''].filter(Boolean).join(' + ') + since, long(x.secs), x.volume > 0 && (past || !x.cycle) ? `${fmtNum(x.volume, 2)} m³` : ''].filter(Boolean).join(' · ');
+  if (unread) return 'its shots could not be read';
+  if (x.bars.length) return prog?.valves.length ? 'was on, no shot listed' : 'was on, its valves are not known';
+  return past ? (set.marks.length ? 'planned, did not run' : 'did not run') : prog && !prog.on ? 'no water today' : `no water yet${since || ' today'}`;
+}
+const nameNow = (x, p) => (x.id === null ? (x.manual ? 'started by hand' : '') : p && String(p.NM ?? '').trim() !== x.name ? `now "${p.NM}"` : x.ranAs.length ? `ran as "${x.ranAs.join('", "')}"` : '');

@@ -123,7 +123,7 @@ export function fillRow(ctx, c, { p, par, dev }, recipes, { records, unread, day
     if (bars.length || filling) tr.title = say; else tr.append(el('span', 'ir-fill-note hint', say));
   }
   // water alone never starts by itself: it sits among the programs off, with its ▶ (owner, 21 Dec 2026)
-  if (past ? !bars.length : on === false || water) row.classList.add('is-off');
+  if (past ? !bars.length && !unread : on === false || water) row.classList.add('is-off');
   if (ctx.may && !past) {
     if (!water) tagCmd(row, 'mix_set', p.ID);
     const ctl = el('div', 'ir-ctl');

@@ -139,7 +139,7 @@ export function cleanRow(ctx, c, d, x, { records, unread, day, past, stale, open
   if (run && now !== null) piece('ir-done is-now', since ?? now, now, `cleaning now${since === null ? '' : ` since ${hhmm(since * 60)}`}${left ? ` · ${left} left` : ''}. FarmNet lists a run once it has ended`);
   decorate(tr);
   if (unread) { const n = el('span', 'ir-fill-note hint', 'its runs could not be read'); if (tr.querySelector('.ir-plan, .ir-done')) tr.title = n.textContent; else tr.append(n); }
-  if (past ? !bars.length : was?.on === false) row.classList.add('is-off');
+  if (past ? !bars.length && !unread : was?.on === false) row.classList.add('is-off');
   if (ctx.may && !past && was) {
     tagCmd(row, 'disi_set', p.ID);
     const ctl = el('div', 'ir-ctl');

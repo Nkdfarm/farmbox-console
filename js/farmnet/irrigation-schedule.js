@@ -12,7 +12,8 @@ const SETTLE = 2;   // minutes: one Save sends several changes in a row (the pro
 const partOn = p => (p.par && !p.off ? programOn(p.par, { cst: p.cst, en: p.en }) : false);
 
 // → [{ ID, NM: its name at the end of that day, names: every name its runs may carry, gone: deleted since, valves, cycle,
-//      on, parts: [{ a, b: minutes of the day, par, cst, en, unknown }] }], the programs that existed on `day`.
+//      on: at some time of the day, set: { par, cst, en, unknown }: the last settings it was on with that day (with none, its last),
+//      from, to: minutes, when it was there that day; since, until: minutes, when it was switched on or made, off or deleted, that day; null: not }], the programs of `day`.
 // kept: farmnet_schedule_copies' answer; programs, params, suns: as FarmNet gives them now (suns: { cst, en, e } or null)
 export function programsOn({ day, kept, programs, params, suns }) {
   const start = `${day} 00:00:00`, stop = `${day} 24:00:00`;       // ("24:00:00" sorts after every moment of the day)
@@ -49,8 +50,14 @@ export function programsOn({ day, kept, programs, params, suns }) {
     const last = parts[parts.length - 1], pars = parts.map(p => p.par).filter(Boolean);
     const name = String(last.par?.NM ?? programs[i]?.NM ?? '').trim();
     const names = [name, ...pars.map(p => String(p.NM ?? '').trim()), ...of(kept.names || []).map(n => String(n.name ?? '').trim())];
+    // the last stretch it was on: its settings are the day's schedule (owner, 24 Dec 2026), its two ends are said on its line
+    const z = parts.findLastIndex(partOn);
+    let y = z;
+    while (y > 0 && partOn(parts[y - 1]) && parts[y - 1].b === parts[y].a) y--;
+    const { par, cst, en, unknown = false } = parts[z] || last;
     return { ID: id, NM: name, names: [...new Set(names.filter(Boolean))], gone: i < 0 || ends.some(x => x > last.t),
-      valves: [...new Set(pars.flatMap(valveIdsOf))], cycle: pars.some(isCycle), on: parts.some(partOn), parts };
+      valves: [...new Set(pars.flatMap(valveIdsOf))], cycle: pars.some(isCycle), on: z >= 0, set: { par, cst, en, unknown },
+      from: parts[0].a, to: last.b, since: z >= 0 && parts[y].a > 0 && !parts[y - 1]?.unknown ? parts[y].a : null, until: z >= 0 && parts[z].b < 1440 && !parts[z + 1]?.unknown ? parts[z].b : null };
   }).filter(Boolean);
 }
 
@@ -81,7 +88,7 @@ export function dueOn(dt, day) {
 }
 
 // a valve's run time in minutes, the longest of the program's valves (0: not given)
-export const shotOf = par => Math.max(0, ...(Array.isArray(par?.SRC) ? par.SRC : [])
+const shotOf = par => Math.max(0, ...(Array.isArray(par?.SRC) ? par.SRC : [])
   .flatMap(s => (Array.isArray(s?.VAL) ? s.VAL : []).map(v => num(diyV(v?.STM)) ?? 0))) / 60;
 
 // The planned shots of a cycling window x (not a sun cycle): [{ t, run, adj }] in minutes; null when the interval or an end
@@ -100,54 +107,30 @@ export function windowShots(par, x, shot) {
   return out;
 }
 
-// When a cycle program was surely off that day: [[a, b]] in minutes. FarmNet keeps one run record (MD "Cycle") open while a
-// cycle program is on, so a record that starts that day marks a switch-on and one that ends that day a switch-off (owner,
-// 23 Dec 2026, Mon 21 Dec: NFT new drawn planned from 00:00, its record began at 14:01:48 — switched on then, on FarmNet's
-// own screen, so no copy said so). FarmNet closes those records just before midnight and opens them again soon after it
-// (23:59:02, 00:10:40): an end after 23:55 or a start before 00:15 is not a switch. No record of that day: nothing is
-// known, nothing is taken away. records: FarmNet's run records; names: every name the program's runs may carry.
-export function offSpans(records, names, day) {
-  const mine = new Set((names || []).map(n => String(n ?? '').trim()).filter(Boolean));
-  const ons = (records || []).filter(r => String(r?.MD || '') === 'Cycle' && mine.has(String(r?.NM ?? '').trim()))
-    .map(r => {
-      const st = String(r.ST || ''), et = String(r.ET || '');
-      const a = st.startsWith(day) ? tod(st) : st < day ? 0 : null;
-      const b = !et ? 1440 : et.startsWith(day) ? tod(et) : et > day ? 1440 : null;
-      return a === null || b === null || b < a ? null : [a < 15 ? 0 : a, b > 1435 ? 1440 : b];
-    }).filter(Boolean).sort((x, y) => x[0] - y[0]);
-  if (!ons.length) return [];
-  const out = [];
-  let from = 0;
-  ons.forEach(([a, b]) => { if (a - from > 1) out.push([from, a - 1]); from = Math.max(from, b); });
-  if (1440 - from > 1) out.push([from, 1440]);
-  return out;
-}
-
-// What a program was set to do that day: { marks: [{ a, secs, why }], bands: [{ plan, a, b }], unknown: a part of the day
-// whose settings are not known }. shots: what its valves did, [{ a, secs }] in minutes of the day (the day before: negative):
-// a sun cycle's next shot is counted from the end of the real one before it, as FarmNet does and as today's clock draws it.
-export function plannedOn(prog, sun, shots = [], day = '') {
-  const marks = [], bands = [];
-  let unknown = false;
-  prog.parts.forEach(p => {
-    if (p.unknown) { unknown = true; return; }
-    if (!partOn(p) || !dueOn(p.par.DT, day)) return;
-    const add = (a, secs, why) => { if (a >= p.a && a < p.b) marks.push({ a, secs, why }); };
-    const starts = (Array.isArray(p.par.TM) ? p.par.TM : []).filter(x => x && x.USE !== false);
-    if (isSunCycle(p.par)) {
-      if (!sun) { unknown = true; return; }
-      const plan = planFromFarmnet({ NM: prog.NM }, p.par, { cst: p.cst, en: p.en, ...NONE });
-      bands.push({ plan, a: p.a, b: p.b });
-      const real = shots.map(s => ({ a: s.a * 60, end: s.a * 60 + s.secs }));
-      const sim = simulate(plan, sun, real.length ? { shots: real, now: Math.max(...real.map(r => r.end)) } : {});
-      (sim?.starts || []).forEach(x => add(x.at / 60, sim.on, ['morning', 'afternoon', 'night'][x.k] || ''));
-    } else if (Number(p.par.SMD) === 1) {
-      const shot = shotOf(p.par) || 2, every = tod(diyV(p.par.CST));
-      starts.forEach(x => (windowShots(p.par, x, shot) || []).forEach(s => add(s.t, s.run * 60, `every ${Math.round(every)} min`)));
-    } else starts.forEach(x => {
-      const a = tod(diyV(x.ST)), b = tod(diyV(x.ET));
-      if (a !== null) add(a, (b !== null && b > a ? b - a : shotOf(p.par) || 2) * 60, '');
-    });
+// The day a program's settings make, whole: { marks: [{ a: minutes, secs, why }], plan: a sun cycle's, for its three periods, or
+// null, unknown: its settings are not known }. It never looks at what ran, nor at when the program was switched on or changed
+// (owner, 24 Dec 2026: "the theoretical shots of the day, with the last saved parameters, over the log of realized shots").
+// prog: programsOn's or irrigation-day.js programsNow's
+export function plannedOn(prog, sun, day) {
+  const { par, cst, en, unknown } = prog.set, marks = [], none = { marks, plan: null, unknown: false };
+  if (unknown || !par) return { ...none, unknown: true };
+  if (!prog.on || !dueOn(par.DT, day)) return none;
+  if (isSunCycle(par)) {
+    if (!sun) return { ...none, unknown: true };
+    const plan = planFromFarmnet({ NM: prog.NM }, par, { cst, en, ...NONE }), sim = simulate(plan, sun);
+    (sim?.starts || []).forEach(x => marks.push({ a: x.at / 60, secs: sim.on, why: ['morning', 'afternoon', 'night'][x.k] || '' }));
+    return { marks, plan, unknown: false };
+  }
+  const starts = (Array.isArray(par.TM) ? par.TM : []).filter(x => x && x.USE !== false), shot = shotOf(par) || 2;
+  let known = true;
+  if (Number(par.SMD) === 1) starts.forEach(x => {
+    const shots = windowShots(par, x, shot);
+    if (!shots) known = false;
+    else shots.forEach(s => marks.push({ a: s.t, secs: s.run * 60, why: `every ${Math.round(tod(diyV(par.CST)))} min` }));
   });
-  return { marks: marks.sort((x, y) => x.a - y.a), bands, unknown };
+  else starts.forEach(x => {
+    const a = tod(diyV(x.ST)), b = tod(diyV(x.ET));
+    if (a !== null) marks.push({ a, secs: (b !== null && b > a ? b - a : shot) * 60, why: '' });
+  });
+  return { marks: marks.sort((x, y) => x.a - y.a), plan: null, unknown: !known };
 }

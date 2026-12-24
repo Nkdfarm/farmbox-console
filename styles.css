@@ -1788,6 +1788,7 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-daynav .pd-ghp-date { min-width: 116px; justify-content: center; }
 .ir-daynav .pd-ghp-date.is-past { border-color: var(--accent); background: var(--accent-soft, var(--surface-2)); }
 .ir-daynav .pd-ghp-cal { left: auto; right: 0; }
+@media (max-width: 1100px) { .fc-subhead:has(> .ir-daynav) > .ir-head-hint { visibility: hidden; } }   /* no room: not half a sentence */
 /* on a phone: beside the title, the two buttons under them */
 @media (max-width: 700px) {
   .fc-subhead:has(> .ir-daynav) > .ir-head-hint { display: none; }
@@ -1814,8 +1815,9 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 /* the disinfector's line: the colour of its lamp; a run that broke off in amber; the one going on flashes */
 .ir-row.is-clean { --rc: #a78bfa; --rc-done: #a78bfa; }
 .ir-done.is-cut { background: var(--warning); }
-/* its valve opened by another program: hollow (owner, 24 Dec 2026) */
+/* its valve opened by another program: hollow; a shot started by hand: a diamond (owner, 24 Dec 2026) */
 .ir-done.is-other { box-sizing: border-box; min-width: 8px; background: var(--surface); border: 1.5px solid var(--rc-done, var(--rc, var(--text))); box-shadow: none; }
+.ir-done.is-hand { width: 9px !important; min-width: 0; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1.5px var(--surface); transform: rotate(45deg); }
 .ir-done.is-now { animation: irFlows 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ir-done.is-now { animation: none; } }
 .ir-key .ir-kind { margin-right: 0; }
@@ -1839,12 +1841,13 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-row.is-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ir-label { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; background: var(--track-soft); border-radius: 6px; padding: 4px 4px 5px 0; }
 .ir-label b { font-size: var(--text-sm); border-left: 3px solid var(--rc, var(--text-faint)); padding-left: 6px; }
-.ir-label .hint { font-size: var(--text-2xs); padding-left: 9px; padding-right: 4px; }
+.ir-label .hint { font-size: var(--text-2xs); color: var(--text-muted); padding-left: 9px; padding-right: 4px; }
 .ir-label .hint:last-of-type { padding-right: 76px; }   /* room for the switch and ▶ in the corner */
 .ir-track { position: relative; height: auto; min-height: 26px; border-radius: 6px; background: var(--track-soft);
   background-image: repeating-linear-gradient(90deg, var(--divider) 0 1px, transparent 1px 12.5%); }
 .ir-axis .ir-track { height: 16px; background: none; }
 .ir-hour { position: absolute; top: 0; transform: translateX(-50%); font-size: 10px; color: var(--text-faint); }
+.ir-hour:first-child { transform: none; }   /* 00: centred, its half was cut */
 .ir-hour.is-end { transform: translateX(-100%); }
 .ir-keep-case { text-transform: none; }
 .ir-plan, .ir-window, .ir-done { position: absolute; border-radius: 4px; }
@@ -1852,8 +1855,6 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
    "before was more clear: scheduled lines and dot") */
 /* half the band's height (owner, 16 Dec 2026) */
 .ir-plan { top: 25%; bottom: 25%; min-width: 2px; background: var(--rc, var(--text-faint)); opacity: .5; }
-.ir-plan-next { opacity: .9; }
-.ir-plan.is-running { opacity: .9; box-shadow: 0 0 0 1px var(--accent, #4a9eff); }
 .ir-window { top: 7px; bottom: 7px; background: repeating-linear-gradient(90deg, var(--rc, var(--text-faint)) 0 3px, transparent 3px 7px); opacity: .55; }
 .ir-done { top: 50%; height: 10px; margin-top: -5px; min-width: 5px; border-radius: 5px; background: var(--rc-done, var(--rc, var(--text))); box-shadow: 0 0 0 1px var(--surface); }
 /* a sun-cycle program's periods behind its shots, and the farm's sunrise and sunset across every row (owner, 16 Dec 2026) */
@@ -1870,8 +1871,6 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; --rc: var(--text-muted); --rc-done: var(--accent); }
 .ir-key span { display: inline-flex; align-items: center; gap: 6px; }
 .ir-key i { position: relative; display: inline-block; width: 18px; height: 10px; top: auto; bottom: auto; margin: 0; }
-.ir-key i.ir-now { width: 2px; height: 12px; }
-.ir-key i.ir-sunline { width: 0; height: 12px; }
 .ir-key i.ir-period { height: 12px; background: color-mix(in srgb, var(--text-faint) 25%, transparent); border-left-color: var(--text-faint); }
 /* the recipes */
 .ir-recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-3); }
@@ -3947,6 +3946,10 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underl
 :root[data-pointer="coarse"] input[type="checkbox"], :root[data-pointer="coarse"] input[type="radio"] { width: 22px; height: 22px; }
 :root[data-pointer="coarse"] .switch { min-width: 52px; min-height: 30px; }
 /* the row switch of an irrigation program at touch size: its knob the full way */
+/* under a finger the switch and ▶ are bigger: under the words, not over them */
+:root[data-pointer="coarse"] .ir-row.is-open:has(.ir-ctl) { height: auto; min-height: 72px; }
+:root[data-pointer="coarse"] .ir-label:has(> .ir-ctl) { padding-bottom: 40px; }
+:root[data-pointer="coarse"] .ir-label .hint:last-of-type { padding-right: 4px; }
 :root[data-pointer="coarse"] .ir-ctl .switch::after { top: 8px; left: 8px; }
 :root[data-pointer="coarse"] .ir-ctl .switch[aria-checked="true"]::after { transform: translateX(22px); }
 :root[data-pointer="coarse"] .drawer header .btn { min-width: var(--tap); }

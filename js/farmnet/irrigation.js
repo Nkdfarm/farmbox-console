@@ -239,7 +239,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
           (p, at) => (isSunCycle(parOf(p.ID))
             ? openSunCycle(px, c, p, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw })
             : openProgram(px, c, p, recipes, at, undefined, { records: runRecs, programs: programs.v || [] })),
-          { runList, at: c.statusAt, onToday: switchedOnToday(cmds.v, today, farmLocal, c.id), handStarts: handStartsToday(cmds.v, today, farmLocal, c.id) }, fillRows(), cleanRows());
+          { runList, at: c.statusAt, onToday: switchedOnToday(cmds.v, today, farmLocal, c.id, programs.v), handStarts: handStartsToday(cmds.v, today, farmLocal, c.id) }, fillRows(), cleanRows());
         // of a kept copy it would say what ran then, not now
         if (fresh) sayUnlisted(farm, c, box, runList, programs.v);
         // what could not be read, on the clock (not only in the folded Runs): its shots are missing, not "not watered"

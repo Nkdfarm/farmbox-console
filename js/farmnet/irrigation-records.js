@@ -22,18 +22,39 @@ export const refused = r => String(r?.SC ?? '').trim() === 'Disable' && !(num(r?
 // "on": { at: minutes after midnight, rsif: "irrigate at the start" at that moment, or null when the log does not say }. The
 // on/off command does not carry it: a change of it made since says what it was (09:37, 'no' → 'yes': it was off at 09:36).
 // A switch made on FarmNet's own screen is not in the log: that program is drawn as on since midnight, as before.
-export function switchedOnToday(rows, day, local, centre = null) {
+// A sun cycle is also switched by its on/off periods (owner, 24 Dec 2026: Cucumber and Strawberry, copied at 13:00 and switched on
+// at 13:02 by their on/off periods, 0 → 100, were drawn with planned shots from the morning): periods all 0 → any on is a
+// switch-on, any → all 0 a switch-off, another edit of them no switch. And a program made today (programs: FarmNet's list, to find
+// the new program by the name it was copied or added under) was not on before: made, with no switch since, is on from then.
+const onOffOf = v => { const xs = [...String(v ?? '').matchAll(/→\s*(-?\d+(?:\.\d+)?)/g)].map(m => Number(m[1])); return xs.length ? xs.some(x => x > 0) : null; };
+export function switchedOnToday(rows, day, local, centre = null, programs = null) {
   const out = {}, seen = new Set();
   const changes = r => (Array.isArray(r.args?.changes) ? r.args.changes : []);
-  const list = (Array.isArray(rows) ? rows : []).filter(r => r?.action === 'program_set' && r.ok !== false && r.at && (centre === null || num(r.args?.id) === num(centre)))
+  const byName = new Map((programs || []).map(p => [String(p?.NM ?? '').trim(), num(p?.ID)]));
+  // each row's switch: { pid, to: 'on' | 'off' | 'made' } or null
+  const switchOf = r => {
+    if (r.action === 'program_set') { const ch = changes(r).find(c => c?.what === 'program'); return ch ? { pid: num(r.args?.proId), to: ch.to } : null; }
+    if (r.action === 'diy_edit') {
+      const ch = changes(r).find(c => c?.what === 'on/off periods');
+      if (!ch) return null;
+      const to = onOffOf(ch.to), from = onOffOf(ch.from);
+      return to === false ? { pid: num(r.args?.proId), to: 'off' } : to === true && from === false ? { pid: num(r.args?.proId), to: 'on' } : null;
+    }
+    if ((r.action === 'program_copy' || r.action === 'program_add') && programs) {
+      const pid = byName.get(String(r.args?.name ?? '').trim());
+      return pid !== undefined && pid !== null ? { pid, to: 'made' } : null;
+    }
+    return null;
+  };
+  const list = (Array.isArray(rows) ? rows : []).filter(r => r?.ok !== false && r.at && (centre === null || num(r.args?.id) === num(centre)))
     .sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
   list.forEach((r, i) => {
-    const pid = num(r.args?.proId);
-    const ch = changes(r).find(c => c?.what === 'program');
-    if (pid === null || !ch || seen.has(pid)) return;
+    const sw = switchOf(r);
+    const pid = sw?.pid ?? null;
+    if (pid === null || seen.has(pid)) return;
     seen.add(pid);
     const at = String(local(r.at) || '');
-    if (ch.to !== 'on' || !at.startsWith(day) || tod(at) === null) return;
+    if ((sw.to !== 'on' && sw.to !== 'made') || !at.startsWith(day) || tod(at) === null) return;
     // the first change of "irrigate at the start" after the switch-on (the list is newest first)
     const later = list.slice(0, i).reverse().map(x => num(x.args?.proId) === pid && changes(x).find(c => c?.what === 'irrigate at the start')).find(Boolean);
     out[pid] = { at: tod(at), rsif: later ? later.from === 'yes' : null };

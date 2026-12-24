@@ -3752,6 +3752,10 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-shtrack { stroke: var(--border-strong); stroke-width: 3; stroke-linecap: round; }
 .fvc-shline { stroke: var(--info); stroke-width: 7; stroke-linecap: round; }
 .fvc-shtext { font: 700 20px Inter, system-ui, sans-serif; fill: var(--text); }
+/* the shade screen's word at the right of its line, in the colours of the windows' word (.fvc-mode) */
+.fvc-shmode { font: 700 18px Inter, system-ui, sans-serif; fill: var(--accent); }
+.fvc-shmode.is-small { font-size: 12.5px; } svg:has(.fvc-shmode.is-small) .fvc-shtext { font-size: 14px; } .fvc-shmode.is-old { opacity: 0.45; }
+.fvc-shmode.is-over { fill: #f2b84b; } .fvc-shmode.is-off { fill: var(--text-muted); }
 .fvc-airline { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* the one-bay box (Strawberries): T · RH · VPD smaller and allowed onto two lines, so VPD is never cut */
 .fvc-zone.is-narrow .fvc-airline { font-size: 1.2rem; white-space: normal; line-height: 1.35; }
@@ -3876,7 +3880,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvd-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fvc-dev.fvd-hit:hover, .fvc-chip.fvd-hit:hover { border-color: var(--accent); }
 .fvc-rose.fvd-hit:hover .fvc-rose-ring { stroke: var(--accent); }
-g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext { text-decoration: underline; }
+g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext, g.fvd-hit:hover .fvc-shmode { text-decoration: underline; }
 .fvd-hitarea { fill: transparent; pointer-events: all; }
 .fvd-drawer .body { gap: var(--space-4); }
 .fvd-sec .hint { margin-top: 4px; }

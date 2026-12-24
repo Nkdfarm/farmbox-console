@@ -7,7 +7,8 @@ import { num, NO_SENSOR } from '../farmnet/shell.js';
 export const BLOCK = {
   pulse: [0, 'Pulse Ctrl'], override: [1, 'Override Ctrl'], custom: [2, 'Custom Strategy'], external: [3, 'External Ctrl'],
   storm: [4, 'Storm Limit'], frost: [5, 'Frost Limit'], rain: [6, 'Rain Limit'], humid: [10, 'Humid. Ctrl.'], cool: [11, 'Cooling Ctrl'],
-  vent: [14, 'Vent. Ctrl.'], prio: [17, 'Priority Settings'], shade: [23, 'Shading Ctrl'], config: [27, 'Config'], status: [28, 'Status'],
+  vent: [14, 'Vent. Ctrl.'], prio: [17, 'Priority Settings'], shade: [23, 'Shading Ctrl'], avoid: [21, 'Avoid Light Emission'],
+  blackout: [22, 'Blackout Ctrl'], thermal: [24, 'Thermal Ctrl'], linear: [25, 'Linear Ctrl'], config: [27, 'Config'], status: [28, 'Status'],
 };
 const norm = s => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
 

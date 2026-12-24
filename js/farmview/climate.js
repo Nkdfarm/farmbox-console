@@ -89,7 +89,7 @@ function windRose(north, from, speed, unit, hasSource) {
 // The drawing is redrawn to its row's own width in px (fitRoof), one unit a pixel, so every box draws its text, flaps and
 // shade line at the same size and height: the one-bay box (Strawberries) no longer shrinks its drawing (owner, 10 Dec 2026).
 const GW0 = Math.round(BAY_W * 25), RIDGE_Y = 36, EAVE_Y = 80, FLAP = 46, LIFT = 35, SVG_H = 188;
-function roofSvg(bays, zone, v, width, open) {
+function roofSvg(bays, zone, v, width, open, shadeMode) {
   const n = Math.max(1, bays.length);
   const GW = width ? width / n : GW0;
   const svg = svgEl('svg', { viewBox: `0 0 ${n * GW} ${SVG_H}`, role: 'img', preserveAspectRatio: 'xMidYMin meet' }, 'fvc-roof');
@@ -130,9 +130,16 @@ function roofSvg(bays, zone, v, width, open) {
     sg.append(svgEl('line', { x1: x0, y1: 160, x2: x0 + w, y2: 160 }, 'fvc-shtrack'),
       svgEl('line', { x1: x0, y1: 160, x2: x0 + w * Math.max(0, Math.min(100, shade ?? 0)) / 100, y2: 160 }, 'fvc-shline'));
   });
-  sg.append(svgText('Shade ' + pct(shade), { x: 10, y: 182 }, 'fvc-shtext'));
-  if (zone.shade && open) hit(sg, () => open({ dev: zone.shade, label: 'Shade screen', zone: zone.fn }), 'Shade screen: details');
+  sg.append(svgText('Shade ' + pct(shade), { x: n * GW < 300 ? 2 : 10, y: 182 }, 'fvc-shtext'));
+  if (zone.shade && shadeMode?.open) hit(sg, shadeMode.open, 'Shade screen: automatic, override or off');
   svg.append(sg);
+  // what the screen is on, at the right of its line: AUTO 522 W/m² · OVR 70 % · OFF (owner, 24 Dec 2026), as the windows' word above
+  if (shadeMode?.word?.text) {
+    const { word, old } = shadeMode, mg = svgEl('g');
+    mg.append(svgText(word.text, { x: n * GW - (n * GW < 300 ? 2 : 10), y: 182, 'text-anchor': 'end' }, `fvc-shmode is-${word.mode}${old ? ' is-old' : ''}${n * GW < 300 ? ' is-small' : ''}`),
+      svgTitle(`Shade screen: ${{ auto: 'automatic, closes above this light', over: 'an override is running', off: 'Auto is off' }[word.mode]}. ${old ? 'Not read again: FarmNet did not answer. ' : ''}Open to change`));
+    svg.append(hit(mg, shadeMode.open, `${zone.fn}, shade screen ${word.text}. Open to change`));
+  }
   svg.append(svgTitle(`Roof vents and shade screen: ${shade == null ? 'shade no reading' : 'shade ' + pct(shade)}`));
   return svg;
 }
@@ -270,6 +277,9 @@ export function drawClimate(slot, fv) {
   const openSpec = spec => openDevice(fv, spec, () => last);
   // the strawberry lift has a page of its own, like the roof windows' (owner, 23 Dec 2026)
   const openLift = spec => import('./liftpage.js').then(m => m.openLift(fv, spec));
+  // and so have the shade screens (owner, 24 Dec 2026)
+  const shadeWords = new Map(), shadeTypes = new Map(), shadeOld = new Set();
+  const shadeMode = zone => ({ word: shadeWords.get(zone.fn) || null, old: shadeOld.has(zone.fn), open: () => import('./shadepage.js').then(m => m.openShade(fv, { dev: zone.shade, zone: zone.fn }, { after: () => { shadesAt = 0; shades(); } })) });
   // Roof windows (roofwind.js): from a house's word, its house; from the rose, the first one with a choice
   const openRoof = zone => import('./roofwind.js').then(m => m.openRoofWind(fv, () => last, zone, { after: () => { wordsAt = 0; words(); } }));
   // what each house's roof windows are on, at the top right of its card: AUTO 24° · OVR 50 % · OFF (owner, 22 Dec 2026). Read once a
@@ -291,6 +301,19 @@ export function drawClimate(slot, fv) {
       word.title = `Roof windows: ${w.storm ? 'closed by the storm protection' : w.hot ? 'Off, and hot inside' : { auto: 'automatic', over: 'an override is running', off: 'kept closed', mixed: 'not all on the same' }[w.mode] || ''}. Open to change`;
       word.setAttribute('aria-label', `${fn}, roof windows ${w.text}. Open to change`);
     });
+  };
+
+  // the shade screens' words, read once a minute like the windows'; the roof row alone is drawn again when one changed
+  let shadesAt = 0;
+  const shades = async () => {
+    const list = (last?.plan?.zones || []).filter(z => z.shade).map(z => ({ zone: z.fn, dev: z.shade }));
+    if (!list.length || Date.now() - shadesAt < 60000) return;
+    shadesAt = Date.now();
+    const got = await import('./shadepage.js').then(m => m.readShades((action, args) => askFn(fv.farm, action, args), list, shadeTypes)).catch(() => null);
+    const now = () => JSON.stringify([...shadeOld, ...shadeWords]), was = now();
+    // a house FarmNet did not answer for keeps its last word, faded
+    list.forEach(({ zone }) => { if (got?.has(zone)) { shadeOld.delete(zone); shadeWords.set(zone, got.get(zone)); } else shadeOld.add(zone); });
+    if (now() !== was) zoneBoxes.forEach(zc => zc.drawRoof?.());
   };
 
   // 1 — the weather card (built once): on top the rose on the left and the wind beside it (direction, force, unit), below
@@ -375,11 +398,13 @@ export function drawClimate(slot, fv) {
 
     // a — roof and shade
     const r1 = el('div', 'fvc-row fvc-r-roof');
-    r1.append(roofSvg(bays, zone, v, zc.roofW, openSpec));
+    // the newest numbers, not those of the paint that made this (heart-test 17 Dec 2026)
+    zc.drawRoof = () => r1.replaceChildren(roofSvg(bays, zone, (last || state).v, zc.roofW, openSpec, shadeMode(zone)));
+    zc.drawRoof();
     zc.ro?.disconnect();
     zc.ro = new ResizeObserver(([e]) => {
       const w = Math.round(e.contentRect.width);
-      if (w > 0 && w !== zc.roofW) { zc.roofW = w; r1.replaceChildren(roofSvg(bays, zone, (last || state).v, w, openSpec)); }   // the newest numbers, not those of the paint that made this observer (heart-test 17 Dec 2026)
+      if (w > 0 && w !== zc.roofW) { zc.roofW = w; zc.drawRoof(); }
     });
     zc.ro.observe(r1);
 
@@ -448,6 +473,7 @@ export function drawClimate(slot, fv) {
     paintWeather(state);
     zoneBoxes.forEach(zc => paintZone(zc, state));
     words();
+    shades();
     requestAnimationFrame(align);
     const err = state.errors?.sources || state.errors?.real;
     note.hidden = !err;

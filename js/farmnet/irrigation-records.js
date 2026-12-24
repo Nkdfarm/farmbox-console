@@ -15,6 +15,31 @@ export function tod(v) {
 // EBB New, in a P3 with no irrigation, got a run and a valve record ended at once — SC "Disable", RRT 0, 0.00 m³ — drawn
 // as watered dots at 00:11)
 export const refused = r => String(r?.SC ?? '').trim() === 'Disable' && !(num(r?.RRT) > 0) && !(Number.parseFloat(r?.VLM) > 0);
+// when each program was switched on today from Naked Heart (owner, 24 Dec 2026: Tomato sun cycle, made at 09:28 and switched
+// on at 09:36, was drawn with planned shots from 07:00; FarmNet counted its first one from 09:37). rows: the platform's command
+// log (farmnet_commands); local: an ISO time → the farm's "YYYY-MM-DD HH:MM"; centre: its programs only (two centres may
+// reuse a program's number). A program whose latest on/off change is today's
+// "on": { at: minutes after midnight, rsif: "irrigate at the start" at that moment, or null when the log does not say }. The
+// on/off command does not carry it: a change of it made since says what it was (09:37, 'no' → 'yes': it was off at 09:36).
+// A switch made on FarmNet's own screen is not in the log: that program is drawn as on since midnight, as before.
+export function switchedOnToday(rows, day, local, centre = null) {
+  const out = {}, seen = new Set();
+  const changes = r => (Array.isArray(r.args?.changes) ? r.args.changes : []);
+  const list = (Array.isArray(rows) ? rows : []).filter(r => r?.action === 'program_set' && r.ok !== false && r.at && (centre === null || num(r.args?.id) === num(centre)))
+    .sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
+  list.forEach((r, i) => {
+    const pid = num(r.args?.proId);
+    const ch = changes(r).find(c => c?.what === 'program');
+    if (pid === null || !ch || seen.has(pid)) return;
+    seen.add(pid);
+    const at = String(local(r.at) || '');
+    if (ch.to !== 'on' || !at.startsWith(day) || tod(at) === null) return;
+    // the first change of "irrigate at the start" after the switch-on (the list is newest first)
+    const later = list.slice(0, i).reverse().map(x => num(x.args?.proId) === pid && changes(x).find(c => c?.what === 'irrigate at the start')).find(Boolean);
+    out[pid] = { at: tod(at), rsif: later ? later.from === 'yes' : null };
+  });
+  return out;
+}
 // a program in cycle mode (a sun cycle, a cycling window), and its valves' numbers
 export const isCycle = par => !!par && (isSunCycle(par) || Number(par.SMD) === 1);
 export const valveIdsOf = par => [...new Set((Array.isArray(par?.SRC) ? par.SRC : []).flatMap(s => (Array.isArray(s?.VAL) ? s.VAL : []).map(v => num(v?.ID)))

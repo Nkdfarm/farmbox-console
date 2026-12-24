@@ -272,8 +272,13 @@ export function simulate(plan, sun, opts = {}) {
     }
     return null;
   };
+  // switched on today at opts.onAt (seconds): nothing before it. FarmNet shoots at once when "irrigate at the start" is on
+  // (opts.startShot) in a period that irrigates; else it counts the period's interval from that moment (24 Dec 2026, Tomato
+  // sun cycle: on at 09:36 without it, its countdown gave 11:17, 100 min after 09:37)
+  const onAt = num(opts.onAt);
   let t = a0;
-  if (plan.periods[kOf(t)]?.off === null) t = nextOnStart(t);
+  if (onAt !== null && onAt > 0) t = !opts.startShot ? nextAfter(onAt) : plan.periods[kOf(onAt)]?.off === null ? nextOnStart(onAt) : onAt;
+  else if (plan.periods[kOf(t)]?.off === null) t = nextOnStart(t);
   let guard = 0;
   while (t !== null && t < stop && guard++ < 2000) {
     const k = kOf(t);
@@ -308,6 +313,8 @@ export function simulate(plan, sun, opts = {}) {
   starts.filter(x => x.at < Math.min(first !== null ? first + SAME : Infinity, now)).forEach(x => kept.push(x));
   real.forEach((x, j) => { if (j < real.length - 1 && x.end < last) chain(x.end, real[j + 1].a + SAME, false); });
   chain(last, stop, true);
+  // switched on today: nothing planned before, between earlier shots either (switched off and on again)
+  if (onAt !== null && onAt > 0) for (let j = kept.length - 1; j >= 0; j--) if (kept[j].at < onAt) kept.splice(j, 1);
   const per = [0, 0, 0]; kept.forEach(x => per[x.k]++);
   return { starts: kept, perPeriod: per, on, from: last };
 }

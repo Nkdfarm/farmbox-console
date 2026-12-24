@@ -24,7 +24,7 @@
 //              the page, folded (0288)
 // The commands (start a program, pause, resume, stop) stay in the card's head, as before.
 // Each program's row also has its On / Off switch and ▶ Water now (owner, 15 Dec 2026; irrigation-actions.js).
-import { el, drawer, field, pref, toast, fmtNum } from '../ui.js';
+import { el, drawer, field, pref, toast, fmtNum, farmLocal } from '../ui.js';
 import { centreButtons, urgentButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, chanLabel, EC_SCALE, PH_SCALE, TEMP_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
@@ -40,7 +40,7 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, kindIcon, kindKey, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, sumpId, sumpLevel, tankProbe, tankProbeIds, tod, unlisted, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
+import { WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, sumpId, sumpLevel, switchedOnToday, tankProbe, tankProbeIds, tod, unlisted, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
 import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -235,7 +235,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
           (p, at) => (isSunCycle(parOf(p.ID))
             ? openSunCycle(px, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
             : openProgram(px, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })),
-          { runList: s.valve?.runList, at: c.statusAt }, fillRows(), cleanRows());
+          { runList: s.valve?.runList, at: c.statusAt, onToday: switchedOnToday(cmds.v, today, farmLocal, c.id) }, fillRows(), cleanRows());
         // of a kept copy it would say what ran then, not now
         if (fresh) sayUnlisted(farm, c, box, s.valve?.runList, programs.v);
         gate(box);
@@ -879,6 +879,10 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     const starts = par && Array.isArray(par.TM) ? par.TM.filter(x => x && x.USE !== false) : [];
     const runLen = Math.max(2, tod(p.TM) ?? 2);   // minutes in all
     let drawn = 0;
+    // switched on today from Naked Heart: nothing planned before (owner, 24 Dec 2026: Tomato sun cycle, on at 09:36, had
+    // planned shots from 07:00)
+    const since = live?.onToday?.[p.ID] || null;
+    const after = t => !since || t >= since.at - 0.5;
     // one shot of water, in minutes, for a program in cycle mode (sun cycle or cycling window); null for a timer program
     let shot = null;
     // a sun cycle: every irrigation of today, as its panel works them out (windows-plan.js simulate); its window (the
@@ -906,7 +910,8 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
       }).filter(Boolean);
       const seen = (cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }) || [])
         .filter(x => !manual.some(([a, b]) => x.a >= a && x.a <= b));
-      return { now: nowS, countdown, shots: seen.map(x => ({ a: x.a * 60, end: x.a * 60 + x.secs })) };
+      return { now: nowS, countdown, shots: seen.map(x => ({ a: x.a * 60, end: x.a * 60 + x.secs })),
+        ...(since ? { onAt: since.at * 60, startShot: since.rsif ?? par?.RSIF === true } : {}) };
     };
     const scDay = scSun ? simulate(planFromFarmnet(p, par, { cst: sc.cst, en: sc.en, isDrain: () => false, isWeather: () => false }), scSun, scOpts()) : null;
     if (scDay) {
@@ -924,7 +929,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
           + (x.next ? ` — counted from ${scDay.from >= 0 ? `the ${fmt(scDay.from / 60)} shot's end` : 'the last shot'}, as FarmNet counts` : '');
         tr.append(s); drawn++;
       });
-      if (!drawn) tr.title = 'No irrigation today: every period is set to none';
+      if (!drawn) tr.title = since ? `Switched on at ${fmt(since.at)}: no irrigation left today` : 'No irrigation today: every period is set to none';
       drawn = Math.max(drawn, 1);   // a sun cycle with no irrigation today draws no "next start" guess either
     } else if (par && Number(par.SMD) === 1) {    // cycling: a window from start to end, every CST
       const every = tod(diyV(par.CST));
@@ -937,7 +942,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
         // each planned shot of the window, as the sun-cycle rows draw theirs (owner, 16 Dec 2026: the stripes looked like shots)
         const planned = windowShots(par, x, shot);
         if (planned) {
-          planned.forEach(({ t, run, adj }) => {
+          planned.filter(({ t }) => after(t)).forEach(({ t, run, adj }) => {
             const s = el('div', 'ir-plan');
             s.style.left = pct(t); s.style.width = `max(3px, calc(${pct(t + run)} - ${pct(t)}))`;
             s.title = `planned ${fmt(t)} · ${Math.round(run * 60)} s${adj !== null && adj !== 100 ? ` (${adj} % of the valve's ${Math.round(shot * 60)} s)` : ''}, then ${Math.round(every)} min interval (window ${fmt(a)}–${fmt(b)})`;
@@ -945,7 +950,9 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
           });
           return;
         }
-        const piece = (from, to) => {
+        const piece = (from0, to) => {
+          const from = since ? Math.max(from0, since.at) : from0;
+          if (to <= from) return;
           const w = el('div', 'ir-window');
           w.style.left = pct(from); w.style.width = `calc(${pct(to)} - ${pct(from)})`;
           w.title = `cycles ${fmt(a)}–${b !== null ? fmt(b) : '…'}${every ? ' · every ' + Math.round(every) + ' min' : ''}`;
@@ -959,7 +966,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     } else {
       starts.forEach(x => {
         const a = tod(diyV(x.ST));
-        if (a === null) return;
+        if (a === null || !after(a)) return;
         const s = el('div', 'ir-plan');
         s.style.left = pct(a); s.style.width = `max(4px, calc(${pct(a + runLen)} - ${pct(a)}))`;
         s.title = `starts ${fmt(a)} · ${p.TM}`;

@@ -1837,8 +1837,19 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-axis .ir-label { background: none; }
 /* a program switched off: dimmed, but its switch and Water now stay readable */
 .ir-row.is-off > .ir-track, .ir-row.is-off .ir-label > :not(.ir-ctl) { opacity: .45; }
-.ir-row.is-dragging { opacity: .35; }
-.ir-row.is-before { box-shadow: 0 -2px 0 var(--accent); } .ir-row.is-after { box-shadow: 0 2px 0 var(--accent); }
+/* by bay (owner, 24 Dec 2026): the bay's number at the left of every line; a bay with no program on, a thin line */
+.ir-clock.has-bays .ir-row { grid-template-columns: minmax(180px, 250px) minmax(420px, 1fr); }
+.ir-clock.has-bays .ir-label { padding-left: 34px; }
+.ir-bay { position: absolute; left: 0; top: 5px; width: 34px; text-align: center; overflow-wrap: anywhere; line-height: 1.2; font-size: var(--text-xs); font-weight: 600; color: var(--text-muted); }
+.ir-row.is-empty .ir-label { flex-direction: row; align-items: center; gap: 8px; padding-top: 0; padding-bottom: 0; }
+.ir-row.is-empty .ir-label b { flex: none; padding-right: 0; color: var(--text-muted); font-weight: 500; white-space: nowrap; }
+.ir-row.is-empty .ir-label .hint { padding: 0 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ir-row.is-empty .ir-bay { top: 50%; transform: translateY(-50%); }
+.ir-row.is-empty .ir-track { min-height: 34px; }
+.ir-add { margin: 3px 4px 3px auto; flex: none; }
+.ir-special { margin: 10px 0 4px; }
+.ir-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vz-confirm { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
 .ir-row.is-open { cursor: pointer; border-radius: 6px; }
 .ir-row.is-open:hover .ir-track, .ir-row.is-open:focus-visible .ir-track { box-shadow: 0 0 0 1px var(--border-strong); }
 .ir-row.is-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -4429,6 +4440,7 @@ section.rw-sec:not(.rw-row) { display: flex; flex-direction: column; gap: var(--
 :root[data-size="phone"] .ir-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 :root[data-size="phone"] .ir-row.is-open { height: auto; margin-bottom: 6px; }
 :root[data-size="phone"] .ir-row.is-open .ir-track { min-height: 34px; }
+:root[data-size="phone"] .ir-row.is-empty .ir-track { display: none; }
 :root[data-size="phone"] .ir-axis .ir-label { display: none; }
 
 /* what is a line of its own width: it wraps */

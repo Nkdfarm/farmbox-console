@@ -36,7 +36,7 @@ async function readProgram(ctx, c, id) {
 // a program in the new format, one being converted, or (p null) a new one: the sun-cycle panel. A new program is made on
 // FarmNet only when Save is pressed (owner, 21 Nov 2026: "program name has to be in the same window")
 const BLANK = { ID: 0, NM: '', SMD: 1, CMD: 0, RSIF: true, EN: { SR: 1, V: '0' }, CST: { SR: 3, V: '1800' }, MINT: { V: '0' }, MAXT: { V: '0' }, DT: { DMD: 0 }, TM: [], SRC: [] };
-export async function openSunCycle(ctx, c, p, { recipes = [], records = [], programs = [], fresh = false, after } = {}) {
+export async function openSunCycle(ctx, c, p, { recipes = [], records = [], programs = [], fresh = false, after, places = [], bay = null } = {}) {
   let dirty = () => false;
   const isNew = !p;
   if (isNew) fresh = true;
@@ -86,6 +86,9 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
   if (clamp(plan.p1) !== plan.p1 || clamp(plan.p3) !== plan.p3) notes.push(`The sunrise / sunset shifts were ${plan.p1} / ${plan.p3} min: set to ${clamp(plan.p1)} / ${clamp(plan.p3)} (± ${SHIFT} min, ${STEP}-minute steps). Save to keep it.`);
   plan.p1 = clamp(plan.p1); plan.p3 = clamp(plan.p3); plan.anchor = plan.p3;
   plan.kept = W.keptInfluences(r.cst, () => false, plan.drop);
+  const bays = isNew && tree ? places.filter(p => p.use) : [];      // a new program is given a bay; its valve is the bay's
+  if (bay?.use && bays.length) toggleValve({ sid: bay.use.sid, name: bay.use.src, ff: bay.use.ff }, bay.use);
+  else if (bay) notes.push(`Bay ${bay.word} was not set: FarmNet did not list its valves. Close this and try again.`);
   let was = JSON.stringify(strip(plan));
   // view first, Edit to change (owner, 21 Nov 2026: "add an edit mode in the program window to modify existing programs");
   // a new program, and one being converted, open editing
@@ -125,7 +128,7 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
     parts.push(head);
 
     // ── water: valves by name, the recipe ──
-    parts.push(waterOf());
+    parts.push(bays.length ? bayWater() : waterOf());
 
     // ── the on time ──
     const onSec = el('div', 'sc-sec');
@@ -245,6 +248,37 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
     return el('div', 'sc-summary', `${valves.length ? valves.join(', ') : 'No valve yet'} · ${n} irrigation${n === 1 ? '' : 's'} a day · ${mmss(plan.on)} each${litres}${first}${on}`);
   }
 
+  // a valve in or out of the program
+  function toggleValve(t, v) {
+    plan.sources = plan.sources || [];
+    let s = plan.sources.find(x => x.sid === t.sid);
+    if (!s) { s = { sid: t.sid, name: t.name, ff: t.ff !== false, fid: -1, valves: [] }; plan.sources.push(s); }
+    s.valves = s.valves.some(x => x.id === v.id) ? s.valves.filter(x => x.id !== v.id) : [...s.valves, { id: v.id, name: v.name, stm: plan.on }];
+    plan.sources = plan.sources.filter(x => x.valves.length);
+    plan.valves = plan.sources.flatMap(x => x.valves.map(y => ({ sid: x.sid, id: y.id, name: y.name, stm: plan.on })));
+  }
+  function recipeField(mine, label) {
+    const rs = sel([[-1, 'No recipe'], ...recipes.map(x => [x.ID, x.NM || `Recipe ${x.ID}`])], mine.fid);
+    rs.disabled = !may || !tree; rs.setAttribute('aria-label', `${mine.name} recipe`);
+    rs.onchange = () => { mine.fid = Number(rs.value); redraw(); };
+    return field(label, rs);
+  }
+  // the water of a new program: its bay
+  function bayWater() {
+    const sec = el('div', 'sc-sec'), chips = el('div', 'chips');
+    sec.append(el('div', 'sc-label', 'Bay and recipe'));
+    bays.forEach(p => {
+      const isOn = (plan.sources || []).some(s => s.valves.some(v => v.id === p.use.id));
+      const b = el('button', 'chip' + (isOn ? ' on' : ''), `Bay ${p.word}`); b.type = 'button'; b.disabled = !may; b.title = p.use.name; b.setAttribute('aria-pressed', String(isOn));
+      b.onclick = () => { toggleValve({ sid: p.use.sid, name: p.use.src, ff: p.use.ff }, p.use); redraw(); };
+      chips.append(b);
+    });
+    sec.append(chips);
+    const mixed = (plan.sources || []).filter(s => s.ff);
+    mixed.forEach(s => sec.append(recipeField(s, mixed.length > 1 ? `Recipe · ${s.name}` : 'Recipe')));
+    return sec;
+  }
+
   // the water: every valve of every source FarmNet lists, as a chip (on = in the program); the recipe per source
   function waterOf() {
     const sec = el('div', 'sc-sec');
@@ -262,24 +296,11 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
       t.valves.forEach(v => {
         const isOn = !!mine?.valves.some(x => x.id === v.id);
         const b = el('button', 'chip' + (isOn ? ' on' : ''), v.unlisted ? `${v.name} (not in FarmNet's list)` : v.name); b.type = 'button'; b.disabled = !may || !tree; b.setAttribute('aria-pressed', String(isOn));
-        b.onclick = () => {
-          plan.sources = plan.sources || [];
-          let s = plan.sources.find(x => x.sid === t.sid);
-          if (!s) { s = { sid: t.sid, name: t.name, ff: t.ff !== false, fid: -1, valves: [] }; plan.sources.push(s); }
-          s.valves = isOn ? s.valves.filter(x => x.id !== v.id) : [...s.valves, { id: v.id, name: v.name, stm: plan.on }];
-          plan.sources = plan.sources.filter(x => x.valves.length);
-          plan.valves = plan.sources.flatMap(x => x.valves.map(y => ({ sid: x.sid, id: y.id, name: y.name, stm: plan.on })));
-          redraw();
-        };
+        b.onclick = () => { toggleValve(t, v); redraw(); };
         chips.append(b);
       });
       row.append(chips);
-      if (mine && mine.ff) {
-        const rs = sel([[-1, 'No recipe'], ...recipes.map(x => [x.ID, x.NM || `Recipe ${x.ID}`])], mine.fid);
-        rs.disabled = !may || !tree; rs.setAttribute('aria-label', `${t.name} recipe`);
-        rs.onchange = () => { mine.fid = Number(rs.value); redraw(); };
-        row.append(field('Recipe', rs));
-      }
+      if (mine && mine.ff) row.append(recipeField(mine, 'Recipe'));
       sec.append(row);
     });
     if (!tree && may) sec.append(el('div', 'hint', 'FarmNet did not list its valves: the valves and recipe are shown as they are and cannot be changed here.'));

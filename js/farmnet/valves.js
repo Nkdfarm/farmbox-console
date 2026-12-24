@@ -15,7 +15,7 @@ import { rpc } from '../api.js';
 import { el, drawer, field, pref, toast, busy, loading, fmtNum, emptyState } from '../ui.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { treeOf } from './programs.js';
-import { ask, bad } from './shell.js';
+import { ask, bad, valveZones } from './shell.js';
 
 const FROM = { farm: 'the farm\'s own', library: 'the crop library', starting: 'starting value' };
 const STAGE = { all: 'Every stage', germination: 'Germination', nursery: 'Nursery', transplant: 'Transplant', vegetative: 'Vegetative',
@@ -64,7 +64,7 @@ export function valvesSection(ctx, c) {
   return folded('fbc_fn_irr_valves', 'Valves and bays', `valves|${farm.id}|${c.id}`,
     () => Promise.all([
       ask(farm, 'valve_groups', { id: c.id, group: 1 }).then(treeOf, () => null),
-      rpc('valve_zones', { p_farm: farm.id }, { quiet: true }),
+      valveZones(farm),
     ]),
     (box, [tree, data], retitle, redraw) => {
       const mayEdit = !!data?.may_edit;
@@ -88,6 +88,36 @@ export function valvesSection(ctx, c) {
       if (!list.children.length) list.append(el('div', 'hint', 'FarmNet lists no valve for this centre.'));
       box.append(list);
     });
+}
+
+// a valve's whole set of zones and positions, kept
+const saveZones = (ctx, c, v, targets) => runCommand('save_valve_zones', { p_farm: ctx.farm.id, p_centre: Number(c.id), p_valve: Number(v.id), p_valve_name: String(v.name).slice(0, 120), p_targets: targets }, { ctx });
+
+// The bays read from the valves' names (bays.js toConfirm), for a person to check once (owner, 24 Dec 2026): every valve ticked is
+// linked to the whole of its bays; the page, a new program and the assistant all read these links
+export function confirmBays(ctx, c, list) {
+  const d = drawer('Which bay each valve waters', `${c.name} · read from the valves' names on FarmNet`);
+  d.body.append(el('div', 'hint', 'Untick what is wrong and set it with Edit… in Valves and bays. Nothing is sent to FarmNet.'));
+  const picks = list.map(x => {
+    const l = el('label', 'vz-zone-head vz-confirm'), cb = el('input'); cb.type = 'checkbox'; cb.checked = true;
+    l.append(cb, el('b', null, `Bay ${x.word}`), el('span', 'hint', x.valve.name));
+    d.body.append(l);
+    return { ...x, cb };
+  });
+  const save = tagCmd(el('button', 'btn btn-primary', 'Confirm'), 'save_valve_zones'); save.type = 'button';
+  const cancel = el('button', 'btn', 'Cancel'); cancel.type = 'button'; cancel.onclick = d.close;
+  d.footer.append(cancel, save);
+  save.onclick = async () => {
+    const todo = picks.filter(x => x.cb.checked && !x.done);
+    if (!todo.length) { toast('Nothing is ticked', 'bad'); return; }
+    busy(save, true, 'Saving…');
+    try { for (const x of todo) { await saveZones(ctx, c, x.valve, x.targets); x.done = true; x.cb.disabled = true; } }
+    catch (e) { busy(save, false); toast(`${picks.filter(x => x.done).length} of ${todo.length} saved: ${e?.message || e}`, 'bad'); valveZones(ctx.farm, true).catch(() => {}); return; }
+    await valveZones(ctx.farm, true).catch(() => {});
+    toast(`${todo.length} valve${todo.length === 1 ? '' : 's'} linked`, 'ok');
+    d.close();
+    ctx.redraw();
+  };
 }
 
 function valveRow(ctx, c, v, srcName, mine, data, mayEdit, redraw) {
@@ -148,7 +178,8 @@ function editValve(ctx, c, v, mine, systems, redraw) {
       .map(b => (b.position_id ? { system_id: b.system_id, position_id: b.position_id } : { system_id: b.system_id }));
     busy(save, true, 'Saving…');
     try {
-      await runCommand('save_valve_zones', { p_farm: ctx.farm.id, p_centre: Number(c.id), p_valve: Number(v.id), p_valve_name: String(v.name).slice(0, 120), p_targets: targets }, { ctx });
+      await saveZones(ctx, c, v, targets);
+      await valveZones(ctx.farm, true).catch(() => {});
       toast(targets.length ? `${v.name}: ${targets.length} zone${targets.length === 1 ? '' : 's'} or position${targets.length === 1 ? '' : 's'}` : `${v.name}: unlinked`, 'ok');
       d.close();
       redraw();

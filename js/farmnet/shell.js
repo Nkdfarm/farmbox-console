@@ -382,6 +382,14 @@ const helloOf = farm => kept(farm, 'hello', 5 * 60000, () => fn(FN, { farm: farm
 // who may change FarmNet here, and what the function knows: { may, actions } (a window's settings, farmview/device.js)
 export const mayChange = farm => helloOf(farm).then(h => ({ may: !!h?.connected && !!h.may_control, actions: h?.actions || {} }));
 
+// which zones each valve waters (0288), the platform's own answer: kept for the copy and for a day without network; fresh: after a change
+export function valveZones(farm, fresh = false) {
+  const k = `${KEEP}${farm.id}|valve_zones`, copy = e => { const c = keepGet(k); if (!c) throw e; return c.v; };
+  if (replaying) return Promise.resolve().then(() => copy(new Error('the bays are not kept on this device yet')));
+  if (fresh) memo.delete(`${farm.id}|valve_zones`);
+  return kept(farm, 'valve_zones', 60000, () => rpc('valve_zones', { p_farm: farm.id }, { quiet: true }).then(v => { keepPut(k, v); return v; }, e => { if (!unreached(e)) throw e; return copy(e); }));
+}
+
 // every signal source FarmNet has, flat: { id, label, unit, dec, group, path }
 export const GROUPS = { general: 'General', climate: 'Climate', irrigate: 'Irrigation', energy: 'Energy' };
 export const sourcesOf = farm => kept(farm, 'sources', 10 * 60000, async () => {
@@ -596,7 +604,7 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   // re-read every 5 s, 21 Dec 2026 — not while somebody types in a field of the page or has text of it selected: the page is
   // drawn again whole, which would take the field or the selection away)
   const busy = () => {
-    if (Date.now() - pressedAt < 20000 || mount.querySelector('.is-dragging')) return true;   // a drag or a press under way (a program row, a recipe)
+    if (Date.now() - pressedAt < 20000 || mount.querySelector('.is-dragging')) return true;   // a drag or a press under way (a recipe)
     const a = document.activeElement;
     if (a && mount.contains(a) && a.matches('input:not([type=checkbox]):not([type=radio]), select, textarea, [contenteditable]')) return true;
     const s = document.getSelection?.();

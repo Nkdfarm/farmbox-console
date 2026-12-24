@@ -10,7 +10,7 @@
 // Not here (FarmNet's own screen): light, weight and AI starts, the seasonal adjustment.
 // FarmNet holds times as seconds after midnight; they are shown and typed as hh:mm. The program is read fresh
 // (askNow), never from the copy kept on this computer: a change is built on what FarmNet holds now.
-import { el, drawer, toast, busy, confirmDrawer, loading } from '../ui.js';
+import { el, drawer, field, toast, busy, confirmDrawer, loading } from '../ui.js';
 import { askNow, bad, num } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { copyThing, historyOf } from './irrigation-actions.js';
@@ -36,18 +36,26 @@ const select = (pairs, value) => { const s = el('select', 'input'); pairs.forEac
 export function treeOf(data) {
   return (Array.isArray(data) ? data : []).filter(s => s && Number.isInteger(Number(s.id))).map(s => ({
     sid: Number(s.id), name: String(s.label ?? s.id), ff: s.FF === true,
-    valves: (s.children || []).flatMap(g => g?.children || []).filter(v => v && Number.isInteger(Number(v.id))).map(v => ({ id: Number(v.id), name: String(v.label ?? v.id) })),
+    valves: (s.children || []).flatMap(g => (g?.children || []).map(v => [v, Number(g.id) === 1 || /group/i.test(String(g.label ?? ''))])).filter(([v]) => v && Number.isInteger(Number(v.id))).map(([v, group]) => ({ id: Number(v.id), name: String(v.label ?? v.id), group })),
   }));
 }
 
 // a new program: its name, then FarmNet makes it (switched off) and it opens in full
 // tanks: [{ label, say, cta, cmd, act(drawer, button) }] what may be done for a tank instead (mixing.js tankChoices; owner, 20 Dec 2026)
-export async function newProgram(ctx, c, recipes, existing, redraw, tanks = []) {
+// places: the bays of the centre (bays.js), one of which it waters; its valve is found from it
+export async function newProgram(ctx, c, recipes, existing, redraw, tanks = [], places = []) {
   const d = drawer('Add an irrigation program', `${c.name} · FarmNet makes it switched off; you set it next`);
   const name = el('input', 'input'); name.maxLength = 40; name.placeholder = 'e.g. Lettuce bay 3';
   const w = el('div', 'field'); w.append(el('label', null, 'Name'), name);
   const plants = el('div'), tank = el('div'); tank.hidden = true;
-  plants.append(w, el('div', 'hint', 'It is made with FarmNet\'s own defaults and stays off until you give it valves and times and switch it on.'));
+  const can = places.filter(p => p.use), bay = select([['', 'Choose a bay…'], ...can.map((p, i) => [i, `Bay ${p.word}`])], '');
+  const mix = select([[-1, 'No recipe'], ...(recipes || []).map(r => [r.ID, r.NM || `Recipe ${r.ID}`])], -1), mixF = field('Recipe', mix);
+  const bayNow = () => (bay.value === '' ? null : can[Number(bay.value)]);
+  bay.onchange = () => { mixF.hidden = !bayNow()?.use.ff; };
+  mixF.hidden = true;
+  plants.append(w);
+  if (can.length) plants.append(field('Bay', bay), mixF);
+  plants.append(el('div', 'hint', `It is made switched off: you set its ${can.length ? '' : 'valves and '}times next, then switch it on.`));
   const toTank = el('button', 'btn btn-primary'); toTank.type = 'button'; toTank.hidden = true;
   if (tanks.length) {
     const seg = el('div', 'seg ir-new-what'), f = el('div', 'field');
@@ -69,6 +77,7 @@ export async function newProgram(ctx, c, recipes, existing, redraw, tanks = []) 
     const n = name.value.trim();
     if (!n) { toast('Give it a name', 'bad'); name.focus(); return; }
     if ((existing || []).some(p => String(p.NM).trim().toLowerCase() === n.toLowerCase())) { toast(`A program "${n}" exists already`, 'bad'); return; }
+    if (can.length && !bayNow()) { toast('Choose its bay', 'bad'); bay.focus(); return; }
     busy(go, true, 'Making it…');
     let res;
     try { res = await runCommand('program_add', { id: c.id, changes: { name: n } }, { ctx }); }
@@ -80,7 +89,7 @@ export async function newProgram(ctx, c, recipes, existing, redraw, tanks = []) 
     d.close();
     toast(`"${n}" made on FarmNet, switched off`, 'ok');
     const id = Number(res?.created ?? res?.data?.ID);
-    if (Number.isInteger(id)) openProgram(ctx, c, { ID: id, NM: n }, recipes, undefined, redraw);
+    if (Number.isInteger(id)) openProgram(ctx, c, { ID: id, NM: n }, recipes, undefined, redraw, { water: bayNow() && { valve: bayNow().use, fid: Number(mix.value) } });
     else redraw();
   };
   d.footer.append(go, toTank);
@@ -121,6 +130,11 @@ export async function openProgram(ctx, c, p, recipes, at, after, more = {}) {
       valves: (s.VAL || []).map(v => ({ id: Number(v.ID), name: v.NM || `Valve ${v.ID}`, stm: num(diyV(v.STM)), lock: v?.STM?.EEN === false })) })),
   };
   const was = structuredClone(st);
+  // a program just made for a bay: that bay's valve and its recipe, sent with Save…
+  if (more.water && tree && !st.sources.some(s => s.valves.length)) {
+    const { valve: v, fid } = more.water;
+    st.sources = [{ sid: v.sid, name: v.src, ff: v.ff, fid: v.ff ? fid : -1, valves: [{ id: v.id, name: v.name, stm: 120, lock: false }] }];
+  } else if (more.water) d.body.append(el('div', 'note warn', `Its bay was not set: ${tree ? 'FarmNet gave it a valve already' : 'FarmNet did not list its valves'}. Choose the valve (${more.water.valve.name}) and the recipe under Water${tree ? '' : ', once you have opened it again'}.`));
   const runSecs = () => Math.max(60, st.sources.flatMap(s => s.valves).reduce((a, v) => a + (v.stm || 0), 0)) || 120;
 
   // ── name, on/off ──

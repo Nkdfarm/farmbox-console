@@ -1,5 +1,5 @@
 {
-  "version": "0.50.15",
+  "version": "0.50.16",
   "released": "2026-12-24",
-  "note": "Irrigation clock: every shot of past days, a play sign for hand shots"
+  "note": "Irrigation programs by bay"
 }

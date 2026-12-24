@@ -5,13 +5,16 @@
 //               keeps before every change, how the programs were set that day (irrigation-schedule.js)
 //   programsNow, dayClock   any day, today too, on the same 24-hour clock (owner, 24 Dec 2026): on each program's line the whole
 //               day its last saved settings make, and over it the real shots: its own, those started by hand, and what another
-//               program gave through its valves. The two are never bent to each other. A row opens its program as it is set now
+//               program gave through its valves. The two are never bent to each other. A row opens its program as it is set now.
+//               In the order of the bays, the bay's number at the left; a bay with no program on has an empty line; what fills and
+//               cleans the tanks is under them, apart (owner, 24 Dec 2026)
 import { el, addDays, farmToday, fmtDate, fmtLocalDay, fmtNum, parseYmd, ymd } from '../ui.js';
 import { rpc } from '../api.js';
 import { askPast } from './shell.js';
 import { DAYS_BEFORE, dayOfRecords, isCycle, kindOf, logOf, valveIdsOf, valveNames, valvesToRead, withSignals } from './irrigation-records.js';
 import { plannedOn, programsOn, sunOnDay } from './irrigation-schedule.js';
 import { dayOf, programOn, sunOf } from './windows-plan.js';
+import { placeOf } from './bays.js';
 
 // what starts a program, an icon before its name (owner, 20 Dec 2026); its words in the tooltip and for a screen reader
 const KINDS = {
@@ -190,9 +193,10 @@ export async function readDay(farm, centre, now, day, had = null) {
 // full, or null, its row of current) its recipe's colour; open(program, the minute pressed, today only) opens it; words(program) →
 // { what: its recipe and valves, next }, today only.
 // fills: the lines of the tanks' fillings (mixing.js fillRow), each a function given what every line's track carries; cleans: the
-// disinfector's, under all the others (cleaning.js cleanRow)
-export function dayClock({ current, data, day, now = null, colourFor, open, words, fills = [], cleans = [] }) {
-  const box = el('div', 'ir-clock' + (now === null ? ' is-day' : '')), { axis, ax } = hoursRow(), kinds = new Set(), shown = new Set();
+// disinfector's, under them (cleaning.js cleanRow). places: the centre's bays in order (bays.js placesOf), none: FarmNet's own order;
+// add(place): a new program for an empty bay, today only and only for who may
+export function dayClock({ current, data, day, now = null, colourFor, open, words, fills = [], cleans = [], places = [], add = null }) {
+  const box = el('div', 'ir-clock' + (now === null ? ' is-day' : '') + (places.length ? ' has-bays' : '')), { axis, ax } = hoursRow(), kinds = new Set(), shown = new Set();
   sunHours(ax, data.sun, now === null ? 'that day' : 'today');
   box.append(axis);
   const over = tr => {
@@ -202,7 +206,8 @@ export function dayClock({ current, data, day, now = null, colourFor, open, word
   const lines = draws => draws.forEach(draw => { const r = draw(over); kinds.add(r.dataset.kind); box.append(r); });
   const progs = data.programs;
   const rows = dayOfRecords({ programs: progs, params: [], ons: progs.map(p => p.on), records: data.records, valveRecs: data.valveRecs, day, now, hands: data.hands, open: data.open });
-  lines(fills);
+  const lined = [], rank = at => (at ? at.at : places.length);       // every line with its place: [{ at, node }]
+  const bayTag = (word, say) => { const n = el('span', 'ir-bay', word); n.title = say; return n; };
   rows.forEach(x => {
     const prog = x.id === null ? null : progs.find(q => q.ID === x.id);
     const p = prog && !prog.gone ? current.find(q => Number(q.ID) === Number(x.id)) : null;
@@ -222,6 +227,8 @@ export function dayClock({ current, data, day, now = null, colourFor, open, word
       row.onclick = e => { const r = tr.getBoundingClientRect(); open(p, now !== null && r.width && e.clientX >= r.left && e.clientX <= r.right ? ((e.clientX - r.left) / r.width) * 1440 : undefined); };
       row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(p); } };
     }
+    // a run no program has the name of now stands where its water went
+    const at = placeOf(places, prog ? prog.valves : x.bars.flatMap(b => b.on));
     const lab = el('div', 'ir-label'), title = el('b', null, x.name || '—');
     title.title = x.name;
     if (kind) { kinds.add(kind); title.prepend(kindIcon(kind)); }
@@ -246,10 +253,25 @@ export function dayClock({ current, data, day, now = null, colourFor, open, word
     };
     x.others.forEach(s => shot(s, true));
     x.bars.forEach(s => shot(s, false));
+    if (places.length) lab.prepend(bayTag(at?.word ?? (prog && (!par || prog.valves.length) ? '?' : '–'), at ? `Bay ${at.word}` : prog && !par ? 'FarmNet did not give its settings: its bay is not known' : prog?.valves.length ? 'Its valve has no bay yet: set it in Valves and bays, below' : 'It has no valve yet'));
     over(tr);
     row.append(lab, tr);
-    box.append(row);
+    lined.push({ at: rank(at), node: row, on: !!p && !idle, valves: prog?.valves || [], unknown: !!p && !par });
   });
+  // a bay is said empty only when the valves of every program are known
+  if (now !== null && !lined.some(l => l.unknown)) places.forEach((place, i) => {
+    const here = lined.filter(l => l.valves.some(d => place.valves.some(v => v.id === d)));
+    if (here.some(l => l.on)) return;
+    const row = el('div', 'ir-row is-empty'), lab = el('div', 'ir-label'), tr = el('div', 'ir-track');
+    lab.append(bayTag(place.word, `Bay ${place.word}`), el('b', null, place.name), el('span', 'hint', here.length ? `none on · ${here.length} off` : 'no program'));
+    over(tr);
+    if (add && place.use) { const b = add(place); b.classList.add('ir-add'); lab.append(b); }
+    row.append(lab, tr);
+    lined.push({ at: i, node: row, valves: [] });
+  });
+  lined.map((l, i) => [l, i]).sort(([a, i], [b, j]) => a.at - b.at || i - j).forEach(([l]) => box.append(l.node));
+  if (fills.length || cleans.length) box.append(el('div', 'cx-kind-label ir-group ir-special', fills.length && cleans.length ? 'Tank and cleaning' : fills.length ? 'Tank' : 'Cleaning'));
+  lines(fills);
   lines(cleans);
 
   const key = el('div', 'ir-key hint');

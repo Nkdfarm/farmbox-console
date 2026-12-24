@@ -160,7 +160,7 @@ const FARMNET = [
     anchor: keyed('program_set', a => a.proId) },
   { name: 'program_add', family: 'water', label: 'Add an irrigation program', pages: IRR, revert: 'A', stageable: true,
     args: { id: centre, changes: NEW_NAME('The new program') },
-    hint: 'A new program with FarmNet\'s defaults, created switched off: changes takes only its name (never on); its settings are program_set steps on its number once it exists.',
+    hint: 'A new program with FarmNet\'s defaults, created switched off: changes takes only its name (never on). People here speak of bays, not valves: ask which bay it waters, find that bay\'s valve in valve_crops (none linked there: the valve whose name carries the bay\'s number, and say so), and where a bay has a valve and a group of the same name use the group; its settings are program_set steps on its number once it exists.',
     preview: a => what(a, 'New program') + ', switched off' },
   { name: 'program_copy', family: 'water', label: 'Copy an irrigation program', pages: IRR, revert: 'A', stageable: true,
     args: { id: centre, proId, changes: NEW_NAME('The copy') },

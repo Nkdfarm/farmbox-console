@@ -29,7 +29,7 @@ import { centreButtons, urgentButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, chanLabel, EC_SCALE, PH_SCALE, TEMP_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
-import { asSetBefore, isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, linked, enNowOf, programOn } from './windows-plan.js';
+import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, linked, enNowOf, programOn } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { mixingRows, openMixing, tankChoices, tankOf, fillRow, fillTank, dropBar, clearBar } from './mixing.js';
 import { cleanRow, openCleaning } from './cleaning.js';
@@ -762,7 +762,10 @@ const diyV = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
 // sharers: the names of the programs FarmNet lists now that use one of these valves (this one too). A record under any
 // other name is not counted: FarmNet keeps a run's name when the program is renamed (16 Dec 2026: "Pepper new"'s runs are
 // "Pepper sun cycle"), so only a program listed now on the valve can take an opening away.
-export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = [], thisOn = true, sharers = null } = {}) {
+// all: every opening of the valves, each with by (the program it belongs to, by the rules above) and own (it is this
+// one's): the clock draws them all, another program's hollow (owner, 24 Dec 2026: "i want to see all shots done on the
+// programs lines related to his valves opening, also if coming from another program"); the plan counts from own ones only.
+export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = [], thisOn = true, sharers = null, all = false } = {}) {
   const ids = valveIdsOf(par);
   if (!ids.length || ids.some(d => !valveRecs?.[d] || valveRecs[d].e)) return null;
   const nowM = tod(nowLocal());
@@ -773,8 +776,9 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
   };
   const todays = records.filter(r => String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today) || !r.ET);
   // (a timer or manual run of another program on the valve; under a name no program on the valve has now: this one renamed)
-  const others = todays.filter(r => r.NM !== name && String(r.MD || '') !== 'Cycle'
-    && (!sharers || sharers.includes(String(r.NM ?? '').trim()))).map(spanOf).filter(Boolean);
+  const otherRuns = todays.filter(r => r.NM !== name && String(r.MD || '') !== 'Cycle'
+    && (!sharers || sharers.includes(String(r.NM ?? '').trim()))).map(r => ({ nm: String(r.NM ?? '').trim(), s: spanOf(r) })).filter(x => x.s);
+  const others = otherRuns.map(x => x.s);
   // every program's run spans (cycle ones too), to tell two programs on one valve apart
   const spans = todays.map(r => ({ nm: String(r.NM ?? '').trim(), s: spanOf(r) }))
     .filter(x => x.s && (!sharers || sharers.includes(x.nm)));
@@ -784,11 +788,19 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
     if (by.length) return by.includes(me);
     return thisOn || !rivalsOn.length;
   };
+  // whose an opening is: another program's timer or manual run, else the cycle rule (mine)
+  const whose = x => {
+    const run = otherRuns.find(({ s: [a, b] }) => x.a >= a && x.a <= b);
+    if (run) return run.nm;
+    if (mine(x)) return me;
+    return spans.find(({ s: [a, b] }) => x.a >= a && x.a <= b)?.nm || rivalsOn[0] || null;
+  };
+  const keep = x => all || (!others.some(([a, b]) => x.a >= a && x.a <= b) && mine(x));
   // only the rows of the valve asked for (each row carries its valve's ID)
   const opens = ids.flatMap(d => (valveRecs[d].v?.record || []).filter(r => r?.ID === undefined || r?.ID === null || Number(r.ID) === d))
     .filter(r => String(r.ST || '').startsWith(today) && !refused(r))
     .map(r => ({ a: tod(r.ST), secs: num(r.RRT) ?? num(r.SRT) ?? 0, valve: String(r.NM ?? '') }))
-    .filter(x => x.a !== null && !others.some(([a, b]) => x.a >= a && x.a <= b) && mine(x))
+    .filter(x => x.a !== null && keep(x))
     .sort((x, y) => x.a - y.a);
   // the valves' signal (to the minute): a run of 1s is an opening; one within 3 min of a logged opening is that one
   const sig = valveRecs.signals?.v;
@@ -812,15 +824,16 @@ export function cycleShots(par, valveRecs, records, name, today, { rivalsOn = []
     });
     for (let k = opens.length - 1; k >= 0; k--) {
       const x = opens[k];
-      if (x.signal && (opens.some(y => !y.signal && Math.abs(y.a - x.a) < 3) || others.some(([a, b]) => x.a >= a && x.a <= b) || !mine(x))) opens.splice(k, 1);
+      if (x.signal && (opens.some(y => !y.signal && Math.abs(y.a - x.a) < 3 && (!all || whose(y) === whose(x))) || !keep(x))) opens.splice(k, 1);
     }
     opens.sort((x, y) => x.a - y.a);
   }
   const shots = [];
   opens.forEach(x => {
+    const by = whose(x), own = by === me;
     const last = shots[shots.length - 1];
-    if (last && x.a - last.a < 10 / 60) { last.secs = Math.max(last.secs, x.secs); if (!last.valves.includes(x.valve)) last.valves.push(x.valve); }
-    else shots.push({ a: x.a, secs: x.secs, valves: [x.valve], signal: !!x.signal });
+    if (last && x.a - last.a < 10 / 60 && last.own === own) { last.secs = Math.max(last.secs, x.secs); if (!last.valves.includes(x.valve)) last.valves.push(x.valve); }
+    else shots.push({ a: x.a, secs: x.secs, valves: [x.valve], signal: !!x.signal, by, own });
   });
   return shots;
 }
@@ -838,7 +851,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
   box.append(axis);
   if (!programs.length) box.append(el('div', 'hint', 'FarmNet lists no irrigation program.'));
   const kinds = new Set();
-  let ghosted = false;   // a dotted bar was drawn: the key says what it is
+  let otherShown = false;   // a hollow dot was drawn: the key says what it is
   const nowLine = tr => { if (now !== null) { const n = el('div', 'ir-now'); n.style.left = pct(now); tr.append(n); } };
   fills.forEach(draw => { const r = draw(tr => { sunLines(tr, farmSun); nowLine(tr); }); kinds.add(r.dataset.kind); box.append(r); });
 
@@ -891,16 +904,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     // planned shots from 07:00)
     const since = live?.onToday?.[p.ID] || null;
     const after = t => !since || t >= since.at - 0.5;
-    // what its settings give on a full day, before its first planned shot: dotted, to check the settings by (owner, 24 Dec 2026)
-    const ghosts = (day, planned, whole) => {
-      if (!since || !enabled) return;
-      asSetBefore(day, planned, since.at, whole).forEach(({ t, run }) => {
-        const s = el('div', 'ir-plan is-ghost');
-        s.style.left = pct(t); s.style.width = `max(5px, calc(${pct(t + run)} - ${pct(t)}))`;
-        s.title = `${fmt(t)} on a full day, as set now — last switched on today at ${fmt(since.at)}`;
-        tr.append(s); ghosted = true;
-      });
-    };
+    // (the dotted bars of a full day before the switch-on, 0.50.08, were dropped: owner, 24 Dec 2026, one kind of planned bar)
     // one shot of water, in minutes, for a program in cycle mode (sun cycle or cycling window); null for a timer program
     let shot = null;
     // a sun cycle: every irrigation of today, as its panel works them out (windows-plan.js simulate); its window (the
@@ -944,7 +948,6 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
           + (x.next ? ` — counted from ${scDay.from >= 0 ? `the ${fmt(scDay.from / 60)} shot's end` : 'the last shot'}, as FarmNet counts` : '');
         tr.append(s); drawn++;
       });
-      if (since) ghosts((simulate(scPlan, scSun)?.starts || []).map(x => ({ t: x.at / 60, run: on })), scDay.starts.map(x => x.at / 60));
       if (!drawn) tr.title = since ? `Switched on at ${fmt(since.at)}: no irrigation left today` : 'No irrigation today: every period is set to none';
       drawn = Math.max(drawn, 1);   // a sun cycle with no irrigation today draws no "next start" guess either
     } else if (par && Number(par.SMD) === 1) {    // cycling: a window from start to end, every CST
@@ -958,7 +961,6 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
         // each planned shot of the window, as the sun-cycle rows draw theirs (owner, 16 Dec 2026: the stripes looked like shots)
         const planned = windowShots(par, x, shot);
         if (planned) {
-          ghosts(planned, planned.map(x => x.t).filter(after));
           planned.filter(({ t }) => after(t)).forEach(({ t, run, adj }) => {
             const s = el('div', 'ir-plan');
             s.style.left = pct(t); s.style.width = `max(3px, calc(${pct(t + run)} - ${pct(t)}))`;
@@ -969,12 +971,6 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
         }
         const piece = (from0, to) => {
           const from = since ? Math.max(from0, since.at) : from0;
-          if (since && enabled && from0 < since.at) {
-            const g = el('div', 'ir-window is-ghost'), end = Math.min(to, since.at);
-            g.style.left = pct(from0); g.style.width = `calc(${pct(end)} - ${pct(from0)})`;
-            g.title = `cycles ${fmt(from0)}–${fmt(end)} on a full day, as set now — last switched on today at ${fmt(since.at)}`;
-            tr.append(g); ghosted = true;
-          }
           if (to <= from) return;
           const w = el('div', 'ir-window');
           w.style.left = pct(from); w.style.width = `calc(${pct(to)} - ${pct(from)})`;
@@ -987,8 +983,6 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
         drawn++;
       });
     } else {
-      const all = starts.map(x => tod(diyV(x.ST))).filter(a => a !== null);
-      ghosts(all.map(t => ({ t, run: runLen })), all.filter(after), true);
       starts.forEach(x => {
         const a = tod(diyV(x.ST));
         if (a === null || !after(a)) return;
@@ -1010,13 +1004,17 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     // (NFT cycle's came during the day)
     // only FarmNet's own log (owner, 16 Dec 2026: the platform's 2-min watch, 0304, depended on FarmNet's connection and
     // missed short shots; removed in 0305): exact to the second, late for a program that is on
-    const shots = shot !== null ? cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }) : null;
-    (shots || []).forEach(x => {
-      const d = el('div', 'ir-done');
+    // every opening of its valves, another program's hollow (owner, 24 Dec 2026)
+    const opened = shot !== null ? cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers, all: true }) : null;
+    const shots = opened ? opened.filter(x => x.own) : null;
+    (opened || []).forEach(x => {
+      const d = el('div', x.own ? 'ir-done' : 'ir-done is-other');
       d.style.left = pct(x.a); d.style.width = `max(3px, calc(${pct(x.a + x.secs / 60)} - ${pct(x.a)}))`;
+      const who = x.own ? '' : ` · opened by ${x.by || 'another program'}`;
       d.title = x.signal
-        ? `shot ${fmt(x.a)} · about ${Math.round(x.secs / 60)} min · ${x.valves.filter(Boolean).join(', ') || 'valve'} — FarmNet's valve signal, to the minute (its valve record comes when the run closes)`
-        : `shot ${fmt(x.a)} · ${Math.round(x.secs)} s · ${x.valves.filter(Boolean).join(', ') || 'valve'} — FarmNet's valve record`;
+        ? `shot ${fmt(x.a)} · about ${Math.round(x.secs / 60)} min · ${x.valves.filter(Boolean).join(', ') || 'valve'}${who} — FarmNet's valve signal, to the minute (its valve record comes when the run closes)`
+        : `shot ${fmt(x.a)} · ${Math.round(x.secs)} s · ${x.valves.filter(Boolean).join(', ') || 'valve'}${who} — FarmNet's valve record`;
+      if (!x.own) otherShown = true;
       tr.append(d);
     });
     // (matched by name: the run records carry the program's name, not its number); a run across midnight is cut at it
@@ -1050,7 +1048,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
   cleans.forEach(draw => { const r = draw(tr => { sunLines(tr, farmSun); nowLine(tr); }); kinds.add(r.dataset.kind); box.append(r); });
   const key = el('div', 'ir-key hint');
   const sw = (cls, t) => { const s = el('span'); s.append(el('i', cls), document.createTextNode(t)); return s; };
-  key.append(sw('ir-plan', 'planned'), ...(ghosted ? [sw('ir-plan is-ghost', 'as set for a full day (program switched on today)')] : []), sw('ir-done', 'watered (FarmNet\'s valve log: a cycle program\'s shots come when its window ends)'), sw('ir-period', 'P1 · P2 · P3 (sun cycle)'), sw('ir-sunline', 'sunrise · sunset'), sw('ir-now', 'now'), ...kindKey(kinds));
+  key.append(sw('ir-plan', 'planned'), sw('ir-done', 'watered (FarmNet\'s valve log: a cycle program\'s shots come when its window ends)'), ...(otherShown ? [sw('ir-done is-other', 'its valve opened by another program')] : []), sw('ir-period', 'P1 · P2 · P3 (sun cycle)'), sw('ir-sunline', 'sunrise · sunset'), sw('ir-now', 'now'), ...kindKey(kinds));
   box.append(key);
   return box;
 }

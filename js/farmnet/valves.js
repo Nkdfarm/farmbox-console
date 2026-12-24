@@ -22,8 +22,11 @@ const STAGE = { all: 'Every stage', germination: 'Germination', nursery: 'Nurser
   flowering: 'Flowering', harvest_window: 'Harvest', cleanup: 'Cleanup' };
 const span = r => (r ? `${fmtNum(r.min, 1)}–${fmtNum(r.max, 1)}` : '—');
 
-// a folded section, open as it was left on this computer; its content is read the first time it opens
-function folded(key, title, load) {
+// a folded section, open as it was left on this computer; its content is read the first time it opens.
+// The page is drawn again whole every 5 s: an open section is drawn at once from its last reading (kept here by `id`) and again
+// only when the new one differs. It went back to "Reading…" at every beat, and the page jumped (owner, 24 Dec 2026: "this page is flashing").
+const lastRead = new Map();   // id → what read() gave last
+function folded(key, title, id, read, draw) {
   const d = el('details', 'ir-runs ir-fold');
   const sum = el('summary', 'fc-head fc-subhead');
   const h = el('h4', 'fc-sub', title);
@@ -32,11 +35,21 @@ function folded(key, title, load) {
   const box = el('div', 'ir-fold-body');
   d.append(box);
   let loaded = false;
-  const fill = async () => {
+  const show = v => draw(box, v, t => { h.textContent = t; }, fill);
+  async function fill() {
     loaded = true;
-    box.replaceChildren(loading('Reading…'));
-    try { await load(box, t => { h.textContent = t; }); } catch (e) { box.replaceChildren(bad(e?.message || String(e))); loaded = false; }
-  };
+    const had = lastRead.has(id), was = lastRead.get(id);
+    try {
+      if (had) show(was); else box.replaceChildren(loading('Reading…'));
+      const v = await read();
+      lastRead.set(id, v);
+      if (!had || JSON.stringify(v) !== JSON.stringify(was)) show(v);
+    } catch (e) {
+      const n = bad(e?.message || String(e));
+      if (had) box.prepend(n); else box.replaceChildren(n);   // the last reading stays under the error
+      loaded = false;
+    }
+  }
   d.open = pref.get(key) === '1';
   d.ontoggle = () => { pref.set(key, d.open ? '1' : '0'); if (d.open && !loaded) fill(); };
   if (d.open) fill();
@@ -48,21 +61,13 @@ const where = l => (l.position_code ? `${l.system_code} · ${l.position_code}` :
 
 export function valvesSection(ctx, c) {
   const farm = ctx.farm;
-  return folded('fbc_fn_irr_valves', 'Valves and bays', async (box, retitle) => {
-    const [tree, vz] = await Promise.all([
+  return folded('fbc_fn_irr_valves', 'Valves and bays', `valves|${farm.id}|${c.id}`,
+    () => Promise.all([
       ask(farm, 'valve_groups', { id: c.id, group: 1 }).then(treeOf, () => null),
       rpc('valve_zones', { p_farm: farm.id }, { quiet: true }),
-    ]);
-    const links = (vz?.links || []).filter(l => Number(l.centre_id) === Number(c.id));
-    const mayEdit = !!vz?.may_edit;
-    const linkedValves = new Set(links.map(l => Number(l.valve_id)));
-    retitle(`Valves and bays · ${linkedValves.size} linked`);
-    const redraw = () => { box.replaceChildren(loading('Reading…')); valvesBody(); };
-    const valvesBody = async () => {
-      const fresh = await rpc('valve_zones', { p_farm: farm.id }, { quiet: true });
-      draw(fresh);
-    };
-    const draw = data => {
+    ]),
+    (box, [tree, data], retitle, redraw) => {
+      const mayEdit = !!data?.may_edit;
       const ls = (data?.links || []).filter(l => Number(l.centre_id) === Number(c.id));
       retitle(`Valves and bays · ${new Set(ls.map(l => Number(l.valve_id))).size} linked`);
       box.replaceChildren(el('div', 'hint', 'Which zones (bays) and positions each FarmNet valve waters. The assistant reads it to know what grows on a program\'s valves'
@@ -82,9 +87,7 @@ export function valvesSection(ctx, c) {
       });
       if (!list.children.length) list.append(el('div', 'hint', 'FarmNet lists no valve for this centre.'));
       box.append(list);
-    };
-    draw(vz);
-  });
+    });
 }
 
 function valveRow(ctx, c, v, srcName, mine, data, mayEdit, redraw) {
@@ -159,8 +162,9 @@ function editValve(ctx, c, v, mine, systems, redraw) {
 // ═══ EC and pH per crop ══════════════════════════════════════════════════════
 export function rangesSection(ctx) {
   const farm = ctx.farm;
-  return folded('fbc_fn_irr_ranges', 'EC and pH per crop', async box => {
-    const draw = data => {
+  return folded('fbc_fn_irr_ranges', 'EC and pH per crop', `ranges|${farm.id}`,
+    () => rpc('crop_ranges', { p_farm: farm.id }, { quiet: true }),
+    (box, data, retitle, reload) => {
       const crops = data?.crops || [];
       box.replaceChildren(el('div', 'hint', 'The range in force for each crop of the plan and its stages. Starting values come from an extension guide '
         + '(Oklahoma State University Extension, HLA-6722, 2016) and are adjusted by the farm. The assistant keeps the recipes and programs it proposes inside them.'));
@@ -189,10 +193,7 @@ export function rangesSection(ctx) {
       }));
       const wrap = el('div', 'table-wrap'); wrap.append(t);
       box.append(wrap);
-    };
-    const reload = async () => { box.replaceChildren(loading('Reading…')); draw(await rpc('crop_ranges', { p_farm: farm.id }, { quiet: true })); };
-    draw(await rpc('crop_ranges', { p_farm: farm.id }, { quiet: true }));
-  });
+    });
 }
 
 function editRange(farm, cr, st, after) {

@@ -1,5 +1,5 @@
 {
-  "version": "0.50.06",
+  "version": "0.50.07",
   "released": "2026-12-24",
-  "note": "Irrigation clock: says when FarmNet's answer is missing"
+  "note": "Irrigation page: no more flashing"
 }

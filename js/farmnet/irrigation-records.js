@@ -40,6 +40,33 @@ export function switchedOnToday(rows, day, local, centre = null) {
   });
   return out;
 }
+// what today's clock could not read, said on the clock itself (owner, 24 Dec 2026: Strawberry vegetative's 08:30, 09:30 and
+// 10:30 runs were missing on one read, with no word; the error was only in the folded Runs). records: the soft answer of
+// irrigation_records type 0 ({ v } or { e }); valveRecs: the cycle valves' soft answers by number; ons: each program on or off;
+// minute: now, in minutes. [{ what: 'runs' | 'no-runs' | 'valve', text }]
+export function readGaps({ records, programs, params, ons, valveRecs, day, minute }) {
+  const out = [];
+  const list = Array.isArray(records?.v?.record) ? records.v.record : null;
+  if (records?.e) out.push({ what: 'runs', text: `FarmNet did not give today's runs (${records.e}): the shots of timer programs are not shown.` });
+  else if (list && minute !== null && minute !== undefined && !list.some(r => String(r?.ST || '').startsWith(day) || String(r?.ET || '').startsWith(day))) {
+    // none at all, while a timer program that is on had a start more than 10 min ago
+    const due = (programs || []).some((p, j) => {
+      const par = params?.[j]?.v, at = v => tod(v && typeof v === 'object' && 'V' in v ? v.V : v);
+      return ons?.[j] && par && num(par.SMD) === 0 && Array.isArray(par.TM) && par.TM.some(x => x && x.USE !== false && at(x.ST) !== null && at(x.ST) < minute - 10);
+    });
+    if (due) out.push({ what: 'no-runs', text: 'FarmNet listed no run today, though starts have passed: shots may be missing.' });
+  }
+  const names = {};
+  (params || []).forEach(x => (Array.isArray(x?.v?.SRC) ? x.v.SRC : []).forEach(s => (Array.isArray(s?.VAL) ? s.VAL : []).forEach(v => { if (num(v?.ID) !== null) names[num(v.ID)] = String(v.NM ?? '').trim(); })));
+  const bad = Object.entries(valveRecs || {}).filter(([d]) => /^\d+$/.test(d)).filter(([d, r]) => {
+    if (r?.e) return true;
+    // FarmNet once answered one valve's question with another valve's list (16 Dec 2026)
+    const rows = Array.isArray(r?.v?.record) ? r.v.record : [];
+    return rows.length > 0 && rows.every(x => num(x?.ID) !== null && num(x.ID) !== Number(d));
+  }).map(([d]) => names[Number(d)] || `valve ${d}`);
+  if (bad.length) out.push({ what: 'valve', text: `FarmNet did not give the valve log of ${bad.join(', ')}: shots of the programs on ${bad.length > 1 ? 'them' : 'it'} may be missing.` });
+  return out;
+}
 // a program in cycle mode (a sun cycle, a cycling window), and its valves' numbers
 export const isCycle = par => !!par && (isSunCycle(par) || Number(par.SMD) === 1);
 export const valveIdsOf = par => [...new Set((Array.isArray(par?.SRC) ? par.SRC : []).flatMap(s => (Array.isArray(s?.VAL) ? s.VAL : []).map(v => num(v?.ID)))

@@ -40,7 +40,7 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, kindIcon, kindKey, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, sumpId, sumpLevel, switchedOnToday, tankProbe, tankProbeIds, tod, unlisted, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
+import { WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, readGaps, sumpId, sumpLevel, switchedOnToday, tankProbe, tankProbeIds, tod, unlisted, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
 import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -238,6 +238,9 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
           { runList: s.valve?.runList, at: c.statusAt, onToday: switchedOnToday(cmds.v, today, farmLocal, c.id) }, fillRows(), cleanRows());
         // of a kept copy it would say what ran then, not now
         if (fresh) sayUnlisted(farm, c, box, s.valve?.runList, programs.v);
+        // what could not be read, on the clock (not only in the folded Runs): its shots are missing, not "not watered"
+        const gaps = readGaps({ records, programs: programs.v || [], params, ons: (programs.v || []).map((p, j) => programOn(params[j]?.v || null, suns[j])), valveRecs, day: today, minute });
+        if (gaps.length) box.prepend(...gaps.map(g => { const n = el('div', 'note warn ir-gap', g.text + ' The refresh button at the top reads FarmNet again.'); n.dataset.gap = g.what; return n; }));
         gate(box);
         if (px.may) box.querySelectorAll('.ir-row.is-open[data-pid]').forEach(row => {
           const p = (programs.v || []).find(x => String(x.ID) === row.dataset.pid);

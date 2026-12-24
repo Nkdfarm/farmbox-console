@@ -1,5 +1,5 @@
 {
-  "version": "0.50.05",
+  "version": "0.50.06",
   "released": "2026-12-24",
-  "note": "Irrigation clock: programs switched on today"
+  "note": "Irrigation clock: says when FarmNet's answer is missing"
 }

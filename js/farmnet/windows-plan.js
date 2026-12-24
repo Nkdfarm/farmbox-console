@@ -318,6 +318,14 @@ export function simulate(plan, sun, opts = {}) {
   const per = [0, 0, 0]; kept.forEach(x => per[x.k]++);
   return { starts: kept, perPeriod: per, on, from: last };
 }
+// a program switched on today: the shots its settings give on a full day that come before its first planned one (owner, 24 Dec
+// 2026: "to double check the setting"), drawn dotted. Minutes: day the full day's shots { t, run }, planned today's starts, since the
+// switch-on. None planned: up to the switch-on. A cycle's shot that would run into the first planned one is left out; a
+// timer's starts are all drawn (whole: true), each is a setting of its own.
+export const asSetBefore = (day, planned, since, whole = false) => {
+  const first = planned.length ? Math.min(...planned) : since;
+  return day.filter(({ t, run }) => t < first - 0.5 && (whole || !planned.length || t + run <= first));
+};
 // cycles ⇄ off time in a period: n cycles in today's length of the period. FarmNet holds the off time only, counted from
 // each shot's end, while the periods move with the sun every day (owner, 18 Dec 2026: "find a solution to be coherent
 // with FarmNet logic"): the off time is the middle of the run of off times that give exactly n cycles today with no shot

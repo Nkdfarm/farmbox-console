@@ -1,5 +1,5 @@
 {
-  "version": "0.50.07",
+  "version": "0.50.08",
   "released": "2026-12-24",
-  "note": "Irrigation page: no more flashing"
+  "note": "Irrigation clock: a new program's full day, dotted"
 }

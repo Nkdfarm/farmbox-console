@@ -29,7 +29,7 @@ import { centreButtons, urgentButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, chanLabel, EC_SCALE, PH_SCALE, TEMP_SCALE } from './recipes.js';
 import { openProgram, newProgram } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
-import { isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, linked, enNowOf, programOn } from './windows-plan.js';
+import { asSetBefore, isSunCycle, srsOf, diyOf, planFromFarmnet, sunOf, simulate, linked, enNowOf, programOn } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { mixingRows, openMixing, tankChoices, tankOf, fillRow, fillTank, dropBar, clearBar } from './mixing.js';
 import { cleanRow, openCleaning } from './cleaning.js';
@@ -834,6 +834,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
   box.append(axis);
   if (!programs.length) box.append(el('div', 'hint', 'FarmNet lists no irrigation program.'));
   const kinds = new Set();
+  let ghosted = false;   // a dotted bar was drawn: the key says what it is
   const nowLine = tr => { if (now !== null) { const n = el('div', 'ir-now'); n.style.left = pct(now); tr.append(n); } };
   fills.forEach(draw => { const r = draw(tr => { sunLines(tr, farmSun); nowLine(tr); }); kinds.add(r.dataset.kind); box.append(r); });
 
@@ -886,6 +887,16 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     // planned shots from 07:00)
     const since = live?.onToday?.[p.ID] || null;
     const after = t => !since || t >= since.at - 0.5;
+    // what its settings give on a full day, before its first planned shot: dotted, to check the settings by (owner, 24 Dec 2026)
+    const ghosts = (day, planned, whole) => {
+      if (!since || !enabled) return;
+      asSetBefore(day, planned, since.at, whole).forEach(({ t, run }) => {
+        const s = el('div', 'ir-plan is-ghost');
+        s.style.left = pct(t); s.style.width = `max(5px, calc(${pct(t + run)} - ${pct(t)}))`;
+        s.title = `${fmt(t)} on a full day, as set now — last switched on today at ${fmt(since.at)}`;
+        tr.append(s); ghosted = true;
+      });
+    };
     // one shot of water, in minutes, for a program in cycle mode (sun cycle or cycling window); null for a timer program
     let shot = null;
     // a sun cycle: every irrigation of today, as its panel works them out (windows-plan.js simulate); its window (the
@@ -932,6 +943,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
           + (x.next ? ` — counted from ${scDay.from >= 0 ? `the ${fmt(scDay.from / 60)} shot's end` : 'the last shot'}, as FarmNet counts` : '');
         tr.append(s); drawn++;
       });
+      if (since) ghosts((simulate(scPlan, scSun)?.starts || []).map(x => ({ t: x.at / 60, run: on })), scDay.starts.map(x => x.at / 60));
       if (!drawn) tr.title = since ? `Switched on at ${fmt(since.at)}: no irrigation left today` : 'No irrigation today: every period is set to none';
       drawn = Math.max(drawn, 1);   // a sun cycle with no irrigation today draws no "next start" guess either
     } else if (par && Number(par.SMD) === 1) {    // cycling: a window from start to end, every CST
@@ -945,6 +957,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
         // each planned shot of the window, as the sun-cycle rows draw theirs (owner, 16 Dec 2026: the stripes looked like shots)
         const planned = windowShots(par, x, shot);
         if (planned) {
+          ghosts(planned, planned.map(x => x.t).filter(after));
           planned.filter(({ t }) => after(t)).forEach(({ t, run, adj }) => {
             const s = el('div', 'ir-plan');
             s.style.left = pct(t); s.style.width = `max(3px, calc(${pct(t + run)} - ${pct(t)}))`;
@@ -955,6 +968,12 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
         }
         const piece = (from0, to) => {
           const from = since ? Math.max(from0, since.at) : from0;
+          if (since && enabled && from0 < since.at) {
+            const g = el('div', 'ir-window is-ghost'), end = Math.min(to, since.at);
+            g.style.left = pct(from0); g.style.width = `calc(${pct(end)} - ${pct(from0)})`;
+            g.title = `cycles ${fmt(from0)}–${fmt(end)} on a full day, as set now — last switched on today at ${fmt(since.at)}`;
+            tr.append(g); ghosted = true;
+          }
           if (to <= from) return;
           const w = el('div', 'ir-window');
           w.style.left = pct(from); w.style.width = `calc(${pct(to)} - ${pct(from)})`;
@@ -967,6 +986,8 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
         drawn++;
       });
     } else {
+      const all = starts.map(x => tod(diyV(x.ST))).filter(a => a !== null);
+      ghosts(all.map(t => ({ t, run: runLen })), all.filter(after), true);
       starts.forEach(x => {
         const a = tod(diyV(x.ST));
         if (a === null || !after(a)) return;
@@ -1028,7 +1049,7 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
   cleans.forEach(draw => { const r = draw(tr => { sunLines(tr, farmSun); nowLine(tr); }); kinds.add(r.dataset.kind); box.append(r); });
   const key = el('div', 'ir-key hint');
   const sw = (cls, t) => { const s = el('span'); s.append(el('i', cls), document.createTextNode(t)); return s; };
-  key.append(sw('ir-plan', 'planned'), sw('ir-done', 'watered (FarmNet\'s valve log: a cycle program\'s shots come when its window ends)'), sw('ir-period', 'P1 · P2 · P3 (sun cycle)'), sw('ir-sunline', 'sunrise · sunset'), sw('ir-now', 'now'), ...kindKey(kinds));
+  key.append(sw('ir-plan', 'planned'), ...(ghosted ? [sw('ir-plan is-ghost', 'as set for a full day (program switched on today)')] : []), sw('ir-done', 'watered (FarmNet\'s valve log: a cycle program\'s shots come when its window ends)'), sw('ir-period', 'P1 · P2 · P3 (sun cycle)'), sw('ir-sunline', 'sunrise · sunset'), sw('ir-now', 'now'), ...kindKey(kinds));
   box.append(key);
   return box;
 }

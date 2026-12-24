@@ -381,8 +381,12 @@ export function valvesToRead(programs, params, records, day, ons = []) {
   return [...new Set(programs.flatMap((p, i) => (ons[i] || cycles(p, params[i]) || namesOf(p).some(n => ran.has(n)) ? valvesOf(p, params[i]) : [])))];
 }
 
-// Today's openings: FarmNet's valve log, and from its "Switch Status" signal (source_history, to the minute) those the log does not
-// list yet — a cycle program's come in it only once its run closes (16 Dec 2026). A signal within 3 min of a logged opening is that
+// each valve's name, by number, from the programs' settings
+export const valveNames = params => Object.fromEntries(params.flatMap(par => (Array.isArray(par?.SRC) ? par.SRC : []).flatMap(x => x?.VAL || [])).map(v => [Number(v?.ID), String(v?.NM ?? '').trim()]));
+
+// A day's openings: FarmNet's valve log, and from its "Switch Status" signal (source_history, to the minute or two) those the log does
+// not list — a cycle program's come in it only once its run closes (16 Dec 2026), and never when the run is lost: NFT's of 23 Dec 2026,
+// 00:02 to 17:46, are in the signal alone (owner, 24 Dec: "looks as not irrigation on nft yesterday"). A past day's now is 1440. A signal within 3 min of a logged opening is that
 // one. logs: { valve: records }; names: { valve: its name }; now: minutes → { valve: records }
 export function withSignals(logs, signals, names, day, now) {
   const out = { ...logs }, rows = Array.isArray(signals?.dataList) ? signals.dataList : [];
@@ -391,14 +395,14 @@ export function withSignals(logs, signals, names, day, now) {
     if (valve === null || !logs[valve]) return;                     // a valve whose log was not given is said missing, not half told
     const logged = logs[valve].filter(o => String(o?.ST || '').startsWith(day) && !refused(o)).map(o => tod(o.ST));
     const add = (from, to) => { if (!logged.some(a => Math.abs(a - tod(from)) < 3)) out[valve] = [...out[valve], { ID: valve, NM: names[valve] || '', ST: from, RRT: Math.max(1, to - tod(from)) * 60, signal: true }]; };
-    let from = null;
+    let from = null, before = false;                                // before: open since yesterday, a shot of that day
     rows.forEach(r => {
-      const at = String(r?.[0] ?? ''), on = Number(r?.[i + 1]) > 0;
-      if (!at.startsWith(day)) return;
-      if (on && from === null) from = at;
-      else if (!on && from !== null) { add(from, tod(at)); from = null; }
+      const at = String(r?.[0] ?? ''), v = Number(r?.[i + 1]), on = v > 0;
+      if (!at.startsWith(day) || v === 65535) return;               // 65535: no reading
+      if (on && from === null) { from = at; before = tod(at) === 0; }
+      else if (!on && from !== null) { if (!before) add(from, tod(at)); from = null; }
     });
-    if (from !== null) add(from, now);
+    if (from !== null && !before) add(from, now);
   });
   return out;
 }
@@ -456,12 +460,13 @@ export function dayOfRecords({ programs, params, valveRecs, records, day, ons = 
       const by = runs.filter(x => a >= x.span[0] - 0.1 && a <= x.span[1]);
       const own = by.filter(x => x.row.id !== null && x.row.valves.includes(valve)), gone = by.filter(x => x.row.id === null);
       // (two timer runs of one valve overlap when the second waits for the first: the one the opening ends in)
+      const listed = rows.find(y => y.id !== null && y.cycle && y.on && y.valves.includes(valve) && a >= (y.since ?? 0) - 1 && a <= (y.until ?? 1440) + 1);
       const x = gone.find(y => y.hand && Math.abs(a - y.span[0]) < 0.5 && within(y, end)) || own.find(y => !y.cyc && within(y, end)) || own.find(y => !y.cyc) || own.find(y => y.cyc)
-        || gone.find(y => !y.cyc && within(y, end)) || gone.find(y => y.cyc);
+        || gone.find(y => !y.cyc && within(y, end))
+        || (o.signal && listed ? null : gone.find(y => y.cyc));                  // an opening of a lost run: the listed program's, not a deleted one's of other valves
       if (x && !x.cyc) { x.opens.push({ a, b: Math.min(1440, end), valve, vn }); return; }   // drawn as that run, below
       const live = now !== null && end >= now - 2 ? open.find(y => y.valve === vn) : null;
-      const row = live ? rowFor(live.name, a, { manual: live.hand }) : x ? x.row
-        : rows.find(y => y.id !== null && y.cycle && y.on && y.valves.includes(valve) && a >= (y.since ?? 0) - 1 && a <= (y.until ?? 1440) + 1);
+      const row = live ? rowFor(live.name, a, { manual: live.hand }) : x ? x.row : listed;
       if (x) x.shots++;
       const bars = row ? row.bars : stray;
       const same = bars.find(y => y.kind === 'shot' && Math.abs(y.a - a) < 10 / 60);   // several valves opened together: one shot

@@ -9,7 +9,7 @@
 import { el, addDays, farmToday, fmtDate, fmtLocalDay, fmtNum, parseYmd, ymd } from '../ui.js';
 import { rpc } from '../api.js';
 import { askPast } from './shell.js';
-import { DAYS_BEFORE, dayOfRecords, isCycle, kindOf, logOf, valveIdsOf, valvesToRead } from './irrigation-records.js';
+import { DAYS_BEFORE, dayOfRecords, isCycle, kindOf, logOf, valveIdsOf, valveNames, valvesToRead, withSignals } from './irrigation-records.js';
 import { plannedOn, programsOn, sunOnDay } from './irrigation-schedule.js';
 import { dayOf, programOn, sunOf } from './windows-plan.js';
 
@@ -177,9 +177,12 @@ export async function readDay(farm, centre, now, day, had = null) {
   const listOf = action => async d => (await askPast(farm, action, { id: centre, devId: d, start: shift(day, -1), stop: day }))?.record || [];
   const valves = valvesToRead(programs, [], records, day, programs.map(p => p.on));
   const valveRecs = await each(valves, had?.valveRecs, async d => logOf(await askPast(farm, 'irrigation_records', { id: centre, type: 1, devId: d, start: day, stop: day }), d));
+  // the log lacks a cycle's openings when FarmNet lost its run: they are in the valves' signal
+  const signals = valves.length ? await askPast(farm, 'source_history', { srcId: valves.map(d => `1/${centre}/0/${d}/2`).join(','), startTime: `${day} 00:00`, endTime: `${day} 23:59` }).catch(() => null) ?? had?.signals : null;
+  if (valves.length && !signals) missed = true;
   const fillRecs = await each(now.mixers, had?.fillRecs, listOf('fert_records'));
   const cleanRecs = await each(now.cleaners, had?.cleanRecs, listOf('disi_records'));
-  return { records, valveRecs, fillRecs, cleanRecs, unread: valves.filter(d => !valveRecs[d]), missed, programs, sun, plan, since: kept?.since || null };
+  return { records, valveRecs: withSignals(valveRecs, signals, valveNames(programs.map(p => p.set.par)), day, 1440), signals, fillRecs, cleanRecs, unread: valves.filter(d => !valveRecs[d]), missed, programs, sun, plan, since: kept?.since || null };
 }
 
 // data: readDay's, or today's in the same form: { records, valveRecs, unread, programs: programsNow's, sun, missed: false, plan:
@@ -236,7 +239,7 @@ export function dayClock({ current, data, day, now = null, colourFor, open, word
     const put = (cls, a, b, least, say) => { const d = el('div', cls); d.style.left = pct(a); d.style.width = `max(${least}px, calc(${pct(b)} - ${pct(a)}))`; d.title = say; tr.append(d); };
     set.marks.forEach(s => { shown.add('plan'); put('ir-plan', s.a, Math.min(1440, s.a + s.secs / 60), 3, `planned ${hm(s.a)} · ${long(s.secs)}${s.why ? ` · ${s.why}` : ''}`); });
     const shot = (s, other) => {
-      const how = [s.hand ? 'hand' : '', other ? 'other' : ''].filter(Boolean);   // both: a hollow diamond
+      const how = [s.hand ? 'hand' : '', other ? 'other' : ''].filter(Boolean);   // both: ▶ in outline
       shown.add(how.join('-') || 'done');
       s.pieces.forEach(([a, b]) => put(['ir-done', ...how.map(h => `is-${h}`)].join(' '), a, b, 5, [`watered ${hm(a)}–${hm(b)}`, `${s.signal ? 'about ' : ''}${long((b - a) * 60)}`, s.vol > 0 ? `${fmtNum(s.vol, 2)} m³` : '', s.valves.join(', '),
         s.hand ? 'started by hand' : '', other ? (s.by ? `by "${s.by}"` : 'FarmNet does not say by which program') : ''].filter(Boolean).join(' · ')));

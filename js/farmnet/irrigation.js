@@ -39,7 +39,7 @@ import { refillsOf } from './refill-state.js';
 import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, programsNow, readDay } from './irrigation-day.js';
-import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, handStartsToday, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, sumpId, sumpLevel, switchedOnToday, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
+import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, handStartsToday, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, sumpId, sumpLevel, switchedOnToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
 import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -239,8 +239,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
         : openProgram(px, c, p, recipes, at, undefined, { records: runRecs, programs: programs.v || [] }));
       const asNow = { programs: programs.v || [], params: params.map(x => x.v || null), suns };
       const todayBox = () => {
-        const names = {}, ons = (programs.v || []).map((_, j) => programOn(asNow.params[j], suns[j]));
-        asNow.params.flatMap(par => (Array.isArray(par?.SRC) ? par.SRC : []).flatMap(x => x?.VAL || [])).forEach(v => { names[Number(v?.ID)] = String(v?.NM ?? '').trim(); });
+        const names = valveNames(asNow.params), ons = (programs.v || []).map((_, j) => programOn(asNow.params[j], suns[j]));
         const logs = Object.fromEntries(Object.entries(valveRecs).map(([d, r]) => [d, logOf(r.v, d)]).filter(([, l]) => l));
         const data = { records: runRecs, valveRecs: withSignals(logs, signals.v, names, today, minute), unread: Object.keys(valveRecs).filter(d => !logs[d]).map(Number), missed: false, noRuns: !!records.e, plan: 'known',
           programs: programsNow(asNow, switchedOnToday(cmds.v, today, farmLocal, c.id, programs.v)), sun: suns.map(x => (x && !x.e ? sunOf(x.cst, x.en) : null)).find(Boolean) || null,

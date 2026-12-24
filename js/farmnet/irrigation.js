@@ -938,7 +938,9 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
         const a = x.at / 60;
         const s = el('div', 'ir-plan');
         s.style.left = pct(a); s.style.width = `max(3px, calc(${pct(a + on)} - ${pct(a)}))`;
-        s.title = `${x.next ? 'next' : 'starts'} ${fmt(a)} · ${['morning', 'afternoon', 'night'][x.k] || ''} · ${Math.round(on * 60)} s`
+        if (x.running) s.classList.add('is-running');
+        s.title = x.running ? `under way since about ${fmt(a)} · ${['morning', 'afternoon', 'night'][x.k] || ''} · ${Math.round(on * 60)} s — FarmNet says a valve is open; its blue dot comes once FarmNet logs it`
+          : `${x.next ? 'next' : 'starts'} ${fmt(a)} · ${['morning', 'afternoon', 'night'][x.k] || ''} · ${Math.round(on * 60)} s`
           + (x.next ? ` — counted from ${scDay.from >= 0 ? `the ${fmt(scDay.from / 60)} shot's end` : 'the last shot'}, as FarmNet counts` : '');
         tr.append(s); drawn++;
       });

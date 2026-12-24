@@ -313,6 +313,16 @@ export function simulate(plan, sun, opts = {}) {
   starts.filter(x => x.at < Math.min(first !== null ? first + SAME : Infinity, now)).forEach(x => kept.push(x));
   real.forEach((x, j) => { if (j < real.length - 1 && x.end < last) chain(x.end, real[j + 1].a + SAME, false); });
   chain(last, stop, true);
+  // the shot under way (FarmNet's countdown says a valve is open): from its end back by one shot. Neither planned (the rest
+  // is counted from its end) nor seen yet (its valve signal and record come later), it was drawn as nothing (owner, 24 Dec
+  // 2026: NFT new, 12:59–13:08 missing at 13:00). Left out when a real shot already shows it.
+  if (now !== null && cd?.running && num(cd.next) !== null) {
+    const a = cd.next - on;
+    if (a >= 0 && !real.some(x => Math.abs(x.a - a) <= SAME) && !kept.some(x => Math.abs(x.at - a) <= SAME)) {
+      kept.push({ at: a % DAY, k: kOf(a), running: true });
+      kept.sort((x, y) => x.at - y.at);
+    }
+  }
   // switched on today: nothing planned before, between earlier shots either (switched off and on again)
   if (onAt !== null && onAt > 0) for (let j = kept.length - 1; j >= 0; j--) if (kept[j].at < onAt) kept.splice(j, 1);
   const per = [0, 0, 0]; kept.forEach(x => per[x.k]++);

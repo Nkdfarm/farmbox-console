@@ -1,5 +1,5 @@
 {
-  "version": "0.50.08",
+  "version": "0.50.09",
   "released": "2026-12-24",
-  "note": "Irrigation clock: a new program's full day, dotted"
+  "note": "Irrigation: renamed programs and Water now"
 }

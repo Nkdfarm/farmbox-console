@@ -40,6 +40,71 @@ export function switchedOnToday(rows, day, local, centre = null) {
   });
   return out;
 }
+// The old names of the programs renamed from Naked Heart → Map(old name → the name now) (owner, 24 Dec 2026: "why this alert just if
+// change a name?": Pepper new became Pepper at 11:29, FarmNet's list said so at once, its run in progress kept the old name and was
+// told as a deleted program). rows: the command log; programs: FarmNet's list. Not an old name that a listed program has now, nor
+// one that another program was given, copied, added or removed under since: whose run it is would be a guess.
+export function renamedPrograms(rows, programs, centre = null) {
+  const word = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+  const now = new Map((programs || []).map(p => [num(p?.ID), word(p?.NM)])), taken = new Set(now.values()), out = new Map();
+  const list = (Array.isArray(rows) ? rows : []).filter(r => r?.ok !== false && r?.at && (centre === null || num(r.args?.id) === num(centre)))
+    .sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
+  const gone = new Set();      // program numbers removed since: FarmNet may give one to a new program
+  const claimed = new Set();   // the names other rows, newer than the one looked at, gave to a program
+  list.forEach(r => {
+    const pid = num(r.args?.proId);
+    const ch = r.action === 'program_set' && Array.isArray(r.args?.changes) ? r.args.changes.find(c => c?.what === 'name') : null;
+    if (ch) {
+      const from = word(ch.from), to = gone.has(pid) ? undefined : now.get(pid);
+      if (from && to && from !== to && !taken.has(from) && !claimed.has(from) && !out.has(from)) out.set(from, to);
+      if (!to) { claimed.add(from); claimed.add(word(ch.to)); }   // a program no longer listed had these names
+    }
+    if (r.action === 'program_remove') gone.add(pid);
+    if (/^program_(add|copy|remove|restore)$/.test(String(r.action))) [r.args?.name, r.args?.changes?.name].map(word).filter(Boolean).forEach(n => claimed.add(n));
+  });
+  return out;
+}
+// FarmNet's rows (its running list: PN; its run records: NM) under the names the programs have now
+export const underNewNames = (rows, names, key) => (!Array.isArray(rows) || !names?.size ? rows
+  : rows.map(r => { const to = names.get(String(r?.[key] ?? '').replace(/\s+/g, ' ').trim()); return to ? { ...r, [key]: to } : r; }));
+
+// today's Water now of each program from the command log → { program number: [minutes after midnight] }
+export function handStartsToday(rows, day, local, centre = null) {
+  const out = {};
+  (Array.isArray(rows) ? rows : []).filter(r => r?.action === 'irrigation_program_start' && r.ok !== false && r.at && (centre === null || num(r.args?.id) === num(centre))).forEach(r => {
+    const pid = num(r.args?.proId), at = String(local(r.at) || '');
+    if (pid !== null && at.startsWith(day) && tod(at) !== null) (out[pid] ||= []).push(tod(at));
+  });
+  return out;
+}
+// a cycle program's shots of today without those made by hand: a Water now does not move FarmNet's cycle (owner, 23 Dec 2026).
+// By hand: inside one of its Manual run records; and, as FarmNet writes that record only once the run is over (24 Dec 2026: EBB 1B's
+// 11:26 Water now, still open at 11:34, took the 12:00 bar away), the shot that answers a Water now of the command log (starts:
+// minutes after midnight), and the one open now while the running list says Manual.
+// shots: cycleShots' [{ a, secs }]; records, runList: under the program's name now
+export function cycleOnly(shots, { name, records, runList, starts, day, now }) {
+  const me = String(name ?? '').trim(), end = x => x.a + x.secs / 60;
+  const spans = (records || []).filter(r => String(r?.NM ?? '').trim() === me && String(r.MD || '') === 'Manual' && !refused(r)
+    && (String(r.ST || '').startsWith(day) || String(r.ET || '').startsWith(day) || !r.ET)).map(r => {
+    const a = String(r.ST || '').startsWith(day) ? tod(r.ST) : 0;
+    const b = !r.ET ? now : String(r.ET).startsWith(day) ? tod(r.ET) : 1440;
+    return a === null || b === null ? null : [a - 1, b];
+  }).filter(Boolean);
+  let left = (shots || []).filter(x => !spans.some(([a, b]) => x.a >= a && x.a <= b));
+  // a Water now with no record yet: the shot nearest to it, within 3 min
+  const asked = (starts || []).filter(t => !spans.some(([a, b]) => t >= a - 2 && t <= b));
+  asked.forEach(t => {
+    const x = left.filter(y => y.a >= t - 1 && y.a <= t + 3).sort((y, z) => Math.abs(y.a - t) - Math.abs(z.a - t))[0];
+    if (x) left = left.filter(y => y !== x);
+  });
+  // open by hand now, and not by the cycle too, with no command in the last hour to explain it (started on FarmNet's own screen)
+  const open = (runList || []).filter(x => String(x?.PN ?? '').trim() === me && openValve(x)), hand = x => /manual|手动/i.test(String(x?.MD ?? ''));
+  if (now !== null && now !== undefined && !asked.some(t => t > now - 60) && open.some(hand) && !open.some(x => !hand(x))) {
+    const x = left[left.length - 1];
+    if (x && end(x) >= now - 2) left = left.slice(0, -1);
+  }
+  return left;
+}
 // what today's clock could not read, said on the clock itself (owner, 24 Dec 2026: Strawberry vegetative's 08:30, 09:30 and
 // 10:30 runs were missing on one read, with no word; the error was only in the folded Runs). records: the soft answer of
 // irrigation_records type 0 ({ v } or { e }); valveRecs: the cycle valves' soft answers by number; ons: each program on or off;

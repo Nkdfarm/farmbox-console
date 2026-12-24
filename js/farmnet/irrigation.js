@@ -40,7 +40,7 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, hoursRow, kindIcon, kindKey, pct, periodBands, readDay, sunHours, sunLines } from './irrigation-day.js';
 import { shotOf, windowShots } from './irrigation-schedule.js';
-import { WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, recipeWord, refused, routeIds, readGaps, sumpId, sumpLevel, switchedOnToday, tankProbe, tankProbeIds, tod, unlisted, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
+import { WATER_NAME, airPumpId, airPumpNow, chillerNow, cycleOnly, fillsOn, fromDayTank, handStartsToday, isCycle, kindOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, sumpId, sumpLevel, switchedOnToday, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, waterFlows, waterOrder, waterTemp } from './irrigation-records.js';
 import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -173,7 +173,11 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const mixUnknown = mixProgs.some(m => m.e);
       // running: a valve of it open now. A cycle program is on this list all the time it is on, between shots as
       // "Circ. Interval" with no valve (VID -1): that is not running (16 Dec 2026, Water now and the ✕ read this)
-      const running = new Set((s.valve?.runList || []).filter(x => Number(x?.VID) !== -1).map(x => String(x?.PN ?? '').trim()));
+      // a program renamed while it runs keeps its old name there and in its run records, until FarmNet starts it again
+      const newNames = renamedPrograms(cmds.v, programs.v, c.id);
+      const runList = underNewNames(s.valve?.runList, newNames, 'PN'), runRecs = underNewNames(records.v?.record || [], newNames, 'NM');
+      const sNow = newNames.size && s.valve ? { ...s, valve: { ...s.valve, runList } } : s;   // for what is drawn of it
+      const running = new Set((runList || []).filter(x => Number(x?.VID) !== -1).map(x => String(x?.PN ?? '').trim()));
 
       // ── the card of the centre ──
       const refillInfo = { refills, pars: mixPars.map(x => x.par).filter(Boolean),
@@ -191,14 +195,14 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const inlet = (s.tankList || []).some(t => t.type === T.DAY && (t.dataList || []).some(x => Number(x.T) === -1 && Number(x.V) === 100));
       const filled = !fresh ? null : inlet || mixingNow(s).some(x => x.fill && x.on)
         || mixPars.some(x => fillsOn(fillRecs[x.dev]?.v?.record, String(x.p.NM ?? '').trim(), today).some(b => b.a <= minute && b.b > minute - 8));
-      if (!c.status.e) k.append(waterPath(farm, s, colourOf, go, live, (t, node, txt, fullMark) => {
+      if (!c.status.e) k.append(waterPath(farm, sNow, colourOf, go, live, (t, node, txt, fullMark) => {
         const item = tankOf(mixPars, t);
         if (!item) return;
         fillTank(ctx, c, node, txt, item, recipes, fullMark);
         fills.push({ item, node, name: t.name, fullMark });
       }, d => openCleaning(ctx, c, d, live.routes),
         // a kept copy says what ran then, not now
-        { ...waterFlows(fresh ? s : null, live.kept ? null : live.chiller, name => (parOf((programs.v || []).find(p => String(p.NM ?? '').trim() === name)?.ID)?.SRC || []).map(x => x?.SID)),
+        { ...waterFlows(fresh ? sNow : null, live.kept ? null : live.chiller, name => (parOf((programs.v || []).find(p => String(p.NM ?? '').trim() === name)?.ID)?.SRC || []).map(x => x?.SID)),
           pump: pumpNow(live.level, nowLocal(), filled), fresh }));
 
       // the tanks' fillings, a line each on the clock; of a past day with that day's records
@@ -226,18 +230,18 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
           tankChoices(ctx, c, mixPars, x => openMixing(ctx, c, x.p, recipes, markOf(x))));
         // the new format (owner, 21 Nov 2026): a program run by the sun, set in one simple panel
         const ns = tagCmd(el('button', 'btn btn-sm btn-primary', '☀ Add a sun-cycle program'), 'program_add'); ns.type = 'button';
-        ns.onclick = () => newSunCycle(ctx, c, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw });
+        ns.onclick = () => newSunCycle(ctx, c, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw });
         th.append(ns, nb);
       }
       k.append(th);
       const todayBox = () => {
-        const box = clock(programs.v || [], params, suns, valveRecs, (records.v?.record || []), colourOf, recipeOfProgram, fromDay, valvesOf,
+        const box = clock(programs.v || [], params, suns, valveRecs, runRecs, colourOf, recipeOfProgram, fromDay, valvesOf,
           (p, at) => (isSunCycle(parOf(p.ID))
-            ? openSunCycle(px, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
-            : openProgram(px, c, p, recipes, at, undefined, { records: records.v?.record || [], programs: programs.v || [] })),
-          { runList: s.valve?.runList, at: c.statusAt, onToday: switchedOnToday(cmds.v, today, farmLocal, c.id) }, fillRows(), cleanRows());
+            ? openSunCycle(px, c, p, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw })
+            : openProgram(px, c, p, recipes, at, undefined, { records: runRecs, programs: programs.v || [] })),
+          { runList, at: c.statusAt, onToday: switchedOnToday(cmds.v, today, farmLocal, c.id), handStarts: handStartsToday(cmds.v, today, farmLocal, c.id) }, fillRows(), cleanRows());
         // of a kept copy it would say what ran then, not now
-        if (fresh) sayUnlisted(farm, c, box, s.valve?.runList, programs.v);
+        if (fresh) sayUnlisted(farm, c, box, runList, programs.v);
         // what could not be read, on the clock (not only in the folded Runs): its shots are missing, not "not watered"
         const gaps = readGaps({ records, programs: programs.v || [], params, ons: (programs.v || []).map((p, j) => programOn(params[j]?.v || null, suns[j])), valveRecs, day: today, minute });
         if (gaps.length) box.prepend(...gaps.map(g => { const n = el('div', 'note warn ir-gap', g.text + ' The refresh button at the top reads FarmNet again.'); n.dataset.gap = g.what; return n; }));
@@ -316,8 +320,8 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
           const box = dayClock({ current: programs.v || [], data, day, fills: fillRows({ data, day }), cleans: cleanRows({ data, day }),
             colourFor: par => colourOf((Array.isArray(par.SRC) ? par.SRC : []).map(x => recipes.find(y => Number(y.ID) === Number(x?.FID))?.NM).find(Boolean)),
             open: p => (isSunCycle(parOf(p.ID))
-              ? openSunCycle(px, c, p, { recipes, records: records.v?.record || [], programs: programs.v || [], after: ctx.redraw })
-              : openProgram(px, c, p, recipes, undefined, undefined, { records: records.v?.record || [], programs: programs.v || [] })) });
+              ? openSunCycle(px, c, p, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw })
+              : openProgram(px, c, p, recipes, undefined, undefined, { records: runRecs, programs: programs.v || [] })) });
           sortable(box, `fbc_fn_irr_order_${farm.id}_${c.id}`, true);
           foldOff(box, 'fbc_fn_irr_idle', data.plan === 'known' ? 'Not planned, did not run' : 'Did not run');
           gate(box);
@@ -910,20 +914,15 @@ function clock(programs, params, suns, valveRecs, records, colourOf, recipeOfPro
     const scOpts = () => {
       if (now === null) return {};
       const nowS = now * 60;
-      const row = (live?.runList || []).find(x => String(x?.PN ?? '').trim() === String(p.NM ?? '').trim());
+      // (its Water now has a row of its own, Manual, with that run's time left)
+      const row = (live?.runList || []).find(x => String(x?.PN ?? '').trim() === String(p.NM ?? '').trim() && !/manual|手动/i.test(String(x?.MD ?? '')));
       const tm = row ? tod(row.TM) : null, age = live?.at ? (Date.now() - live.at) / 1000 : Infinity;
       const countdown = tm !== null && age >= 0 && age < 600 ? { next: nowS - age + tm * 60, running: Number(row.VID) >= 0 } : null;
       // a manual run (Water now) of the program does not reset its cycle: FarmNet keeps the cycle's own countdown (owner,
       // 23 Dec 2026: NFT new, a 17:46 Water now; its cycle still shot at 17:58, 15 min after the 17:43 end, and the bar
       // was missing). So the planned shots are chained from the cycle's shots only; the manual one is drawn as done.
-      const manual = records.filter(r => r.NM === p.NM && String(r.MD || '') === 'Manual' && !refused(r)
-        && (String(r.ST || '').startsWith(today) || String(r.ET || '').startsWith(today) || !r.ET)).map(r => {
-        const a = String(r.ST || '').startsWith(today) ? tod(r.ST) : 0;
-        const b = !r.ET ? now : String(r.ET).startsWith(today) ? tod(r.ET) : 1440;
-        return a === null || b === null ? null : [a - 1, b];
-      }).filter(Boolean);
-      const seen = (cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }) || [])
-        .filter(x => !manual.some(([a, b]) => x.a >= a && x.a <= b));
+      const seen = cycleOnly(cycleShots(par, valveRecs, records, p.NM, today, { rivalsOn, thisOn: enabled, sharers }),
+        { name: p.NM, records, runList: live?.runList, starts: live?.handStarts?.[p.ID], day: today, now });
       return { now: nowS, countdown, shots: seen.map(x => ({ a: x.a * 60, end: x.a * 60 + x.secs })),
         ...(since ? { onAt: since.at * 60, startShot: since.rsif ?? par?.RSIF === true } : {}) };
     };

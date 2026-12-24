@@ -236,9 +236,9 @@ export function dayClock({ current, data, day, now = null, colourFor, open, word
     const put = (cls, a, b, least, say) => { const d = el('div', cls); d.style.left = pct(a); d.style.width = `max(${least}px, calc(${pct(b)} - ${pct(a)}))`; d.title = say; tr.append(d); };
     set.marks.forEach(s => { shown.add('plan'); put('ir-plan', s.a, Math.min(1440, s.a + s.secs / 60), 3, `planned ${hm(s.a)} · ${long(s.secs)}${s.why ? ` · ${s.why}` : ''}`); });
     const shot = (s, other) => {
-      const how = s.hand ? 'hand' : other ? 'other' : '';
-      shown.add(how || 'done');
-      s.pieces.forEach(([a, b]) => put(`ir-done${how ? ` is-${how}` : ''}`, a, b, 5, [`watered ${hm(a)}–${hm(b)}`, `${s.signal ? 'about ' : ''}${long((b - a) * 60)}`, s.vol > 0 ? `${fmtNum(s.vol, 2)} m³` : '', s.valves.join(', '),
+      const how = [s.hand ? 'hand' : '', other ? 'other' : ''].filter(Boolean);   // both: a hollow diamond
+      shown.add(how.join('-') || 'done');
+      s.pieces.forEach(([a, b]) => put(['ir-done', ...how.map(h => `is-${h}`)].join(' '), a, b, 5, [`watered ${hm(a)}–${hm(b)}`, `${s.signal ? 'about ' : ''}${long((b - a) * 60)}`, s.vol > 0 ? `${fmtNum(s.vol, 2)} m³` : '', s.valves.join(', '),
         s.hand ? 'started by hand' : '', other ? (s.by ? `by "${s.by}"` : 'FarmNet does not say by which program') : ''].filter(Boolean).join(' · ')));
     };
     x.others.forEach(s => shot(s, true));
@@ -251,6 +251,7 @@ export function dayClock({ current, data, day, now = null, colourFor, open, word
 
   const key = el('div', 'ir-key hint');
   [['plan', 'ir-plan', 'planned, as last saved'], ['done', 'ir-done', 'watered'], ['hand', 'ir-done is-hand', 'started by hand'], ['other', 'ir-done is-other', 'its valve, by another program'],
+    ['hand-other', 'ir-done is-hand is-other', 'its valve, by hand from another program'],
     ['period', 'ir-period', 'P1 · P2 · P3 (sun cycle)']].forEach(([k, cls, t]) => { if (shown.has(k)) { const n = el('span'); n.append(el('i', cls), t); key.append(n); } });
   key.append(...kindKey(kinds));
   box.append(key);

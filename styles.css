@@ -1815,9 +1815,10 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 /* the disinfector's line: the colour of its lamp; a run that broke off in amber; the one going on flashes */
 .ir-row.is-clean { --rc: #a78bfa; --rc-done: #a78bfa; }
 .ir-done.is-cut { background: var(--warning); }
-/* its valve opened by another program: hollow; a shot started by hand: a diamond (owner, 24 Dec 2026) */
+/* its valve opened by another program: hollow; a shot started by hand: a diamond; both: a hollow diamond (owner, 24 Dec 2026) */
 .ir-done.is-other { box-sizing: border-box; min-width: 8px; background: var(--surface); border: 1.5px solid var(--rc-done, var(--rc, var(--text))); box-shadow: none; }
 .ir-done.is-hand { width: 9px !important; min-width: 0; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 1.5px var(--surface); transform: rotate(45deg); }
+.ir-done.is-hand.is-other { background: var(--surface); }
 .ir-done.is-now { animation: irFlows 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ir-done.is-now { animation: none; } }
 .ir-key .ir-kind { margin-right: 0; }

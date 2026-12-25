@@ -30,7 +30,7 @@ const WHAT = {
 const nameOk = n => n.length > 0 && n.length <= 40 && !/[\u0000-\u001f<>]/.test(n);
 
 // ── Copy… ───────────────────────────────────────────────────────────────────────────────────────────────────
-export function copyThing(ctx, c, kind, obj, existingNames, recipes, after) {
+export function copyThing(ctx, c, kind, obj, existingNames, recipes, after, places = []) {
   const what = kind === 'program' ? 'program' : 'recipe';
   const d = drawer(`Copy "${obj.NM}"`, `${c.name} · a new ${what} with the same settings${kind === 'program' ? ', switched off' : ''}`);
   const name = el('input', 'input'); name.maxLength = 40;
@@ -60,7 +60,7 @@ export function copyThing(ctx, c, kind, obj, existingNames, recipes, after) {
     const id = Number(res?.created ?? res?.data?.ID);
     const done = after || ctx.redraw;
     if (!Number.isInteger(id)) { done(); return; }
-    if (kind === 'program') openProgram(ctx, c, { ID: id, NM: n }, recipes, undefined, done);
+    if (kind === 'program') openProgram(ctx, c, { ID: id, NM: n }, recipes, undefined, done, { places });
     else openRecipe(ctx, c, { ID: id, NM: n }, [], done);
   };
   d.footer.append(go);

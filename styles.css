@@ -3482,8 +3482,10 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .sc-period { border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); border-top-width: 4px; }
 .sc-period.sc-p0 { border-top-color: #f2b84b; } .sc-period.sc-p1 { border-top-color: #e8894a; } .sc-period.sc-p2 { border-top-color: #5b6fd6; }
 .sc-ptitle { font-weight: 600; }
-.sc-pair { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); }
-.sc-num { width: 4.5em; }
+.sc-phead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.sc-every { margin: var(--space-2) 0 var(--space-1); font-weight: 600; }
+.sc-pair { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin: var(--space-2) 0 var(--space-1); }
+.sc-num { width: 4.5em; } .sc-pair .sc-num { width: 38px; padding-inline: 0; text-align: center; appearance: textfield; } .sc-pair .sc-num::-webkit-inner-spin-button { display: none; }
 .sc-none { color: var(--text-muted); margin: var(--space-2) 0; }
 .sc-summary { margin: var(--space-3) 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--accent-soft); font-weight: 500; }
 .sc-water { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-1) 0; }
@@ -3964,6 +3966,8 @@ g.fvd-hit:hover .fvc-vpct, g.fvd-hit:hover .fvc-shtext, g.fvd-hit:hover .fvc-shm
 :root[data-pointer="coarse"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), :root[data-pointer="coarse"] select { min-height: var(--tap); }
 :root[data-pointer="coarse"] input[type="checkbox"], :root[data-pointer="coarse"] input[type="radio"] { width: 22px; height: 22px; }
 :root[data-pointer="coarse"] .switch { min-width: 52px; min-height: 30px; }
+:root[data-pointer="coarse"] .sc-phead .switch::after { width: 24px; height: 24px; }
+:root[data-pointer="coarse"] .sc-phead .switch[aria-checked="true"]::after { transform: translateX(22px); }
 /* the row switch of an irrigation program at touch size: its knob the full way */
 /* under a finger the switch and ▶ are bigger: under the words, not over them */
 :root[data-pointer="coarse"] .ir-row.is-open:has(.ir-ctl) { height: auto; min-height: 72px; }

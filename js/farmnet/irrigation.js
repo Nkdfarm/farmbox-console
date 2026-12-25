@@ -244,8 +244,8 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const recipeIn = par => (Array.isArray(par?.SRC) ? par.SRC : []).map(x => recipes.find(r => Number(r.ID) === Number(x?.FID))?.NM).find(Boolean) || null;
       // a press on a program's line; at: the minute pressed on today's clock
       const openIt = (p, at) => (isSunCycle(parOf(p.ID))
-        ? openSunCycle(px, c, p, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw })
-        : openProgram(px, c, p, recipes, at, undefined, { records: runRecs, programs: programs.v || [] }));
+        ? openSunCycle(px, c, p, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw, places })
+        : openProgram(px, c, p, recipes, at, undefined, { records: runRecs, programs: programs.v || [], places }));
       const asNow = { programs: programs.v || [], params: params.map(x => x.v || null), suns };
       const todayBox = () => {
         const names = valveNames(asNow.params), ons = (programs.v || []).map((_, j) => programOn(asNow.params[j], suns[j]));

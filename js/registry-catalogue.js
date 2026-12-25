@@ -185,7 +185,7 @@ const FARMNET = [
   { name: 'diy_edit', family: 'water', label: 'Change the DIY periods of a program setting', pages: WIN, revert: 'A', stageable: true,
     args: { id: centre, type: irrigationProgram, proId, SR: setting, diy: DIY,
             switch_on: { type: 'boolean', label: 'Switch the program on (on/off only; a person only, never the AI)' } },
-    hint: 'Read diy_get on the same setting first and send every period back, changing only what changes; influe is the influe list diy_get returned, unchanged ([] removes FarmNet\'s influences). ' + SUN_CYCLE + ' On/off (SR 1) periods are 0 or 100 — 0 on a program that is off (every copy and new program is): the AI never switches a program on and never sends switch_on.',
+    hint: 'Read diy_get on the same setting first and send every period back, changing only what changes; influe is the influe list diy_get returned, unchanged ([] removes FarmNet\'s influences). ' + SUN_CYCLE + ' On/off (SR 1) periods are 0 or 100 — 0 on a program that is off (every new one): the AI never switches a program on, never sends switch_on. In a program that is on, a new period needs its SR 3 and its SR 1 (100).',
     preview: a => `Program ${a.proId}: setting ${a.SR}, ${a.diy?.time?.length ?? 0} period${a.diy?.time?.length === 1 ? '' : 's'}, ${a.diy?.influe?.length ?? 0} influence${a.diy?.influe?.length === 1 ? '' : 's'}`,
     anchor: keyed('diy_edit', a => a.proId, 'program_set') },
   // its arguments carry no program number (the copy knows it), so its own button, keyed by the copy, else any of them

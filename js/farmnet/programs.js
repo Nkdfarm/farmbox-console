@@ -89,7 +89,7 @@ export async function newProgram(ctx, c, recipes, existing, redraw, tanks = [], 
     d.close();
     toast(`"${n}" made on FarmNet, switched off`, 'ok');
     const id = Number(res?.created ?? res?.data?.ID);
-    if (Number.isInteger(id)) openProgram(ctx, c, { ID: id, NM: n }, recipes, undefined, redraw, { water: bayNow() && { valve: bayNow().use, fid: Number(mix.value) } });
+    if (Number.isInteger(id)) openProgram(ctx, c, { ID: id, NM: n }, recipes, undefined, redraw, { places, water: bayNow() && { valve: bayNow().use, fid: Number(mix.value) } });
     else redraw();
   };
   d.footer.append(go, toTank);
@@ -449,7 +449,7 @@ export async function openProgram(ctx, c, p, recipes, at, after, more = {}) {
   copy.onclick = () => {
     if (dirty()) { toast('Save or undo your changes first: the copy is made from what FarmNet holds', 'bad'); return; }
     dirty = () => false; d.close();
-    copyThing(ctx, c, 'program', { ID: p.ID, NM: was.name || p.NM }, c.names?.programs, recipes, after);
+    copyThing(ctx, c, 'program', { ID: p.ID, NM: was.name || p.NM }, c.names?.programs, recipes, after, more.places);
   };
   // the transition (owner, 21 Nov 2026: every program moves to the new format once it works on FarmNet): this program
   // opened in the sun-cycle panel, filled from what FarmNet holds; nothing changes until Save there
@@ -459,7 +459,7 @@ export async function openProgram(ctx, c, p, recipes, at, after, more = {}) {
     if (dirty()) { toast('Save or undo your changes first', 'bad'); return; }
     dirty = () => false; d.close();
     const { openSunCycle } = await import('./suncycle.js');
-    openSunCycle(ctx, c, p, { recipes, records: more.records || [], programs: more.programs || [], after: after || ctx.redraw });
+    openSunCycle(ctx, c, p, { recipes, records: more.records || [], programs: more.programs || [], after: after || ctx.redraw, places: more.places || [] });
   };
   d.footer.append(del, copy, ...(ctx.may ? [conv] : []), save);
 }

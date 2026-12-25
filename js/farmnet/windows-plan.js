@@ -115,7 +115,7 @@ export function planFromFarmnet(prog, par, diy = {}) {
     const n = (Array.isArray(par?.TM) ? par.TM : []).filter(x => x?.USE === true).length;
     if (n > 0) { staticOff = Math.max(60, Math.round(DAY / n - on)); plan.estimated = n; }
   }
-  const toMin = s => Math.round((CST_START_TO_START ? s - on : s) / 60);
+  const toMin = s => (CST_START_TO_START ? s - on : s) / 60;   // to the second: what FarmNet holds is shown and sent back as it is
   plan.periods.forEach(p => { p.off = staticOff === null ? null : toMin(staticOff); });
   if (linked(diy.cst) && Array.isArray(diy.cst.time)) {
     diy.cst.time.forEach((t, i) => {
@@ -135,13 +135,10 @@ export function planFromFarmnet(prog, par, diy = {}) {
       });
     });
   }
-  // a period FarmNet switches off (EN as DIY, bv 0 in it) — only when on/off is on somewhere: a program switched off holds
+  // a period FarmNet switches off (EN as DIY, not on in it) — only when on/off is on somewhere: a program switched off holds
   // 0 in every period, which says nothing about its periods (owner's test11, 21 Nov 2026: every period read as none)
-  const enThree = linked(diy.en) && Array.isArray(diy.en.time) ? diy.en.time.slice(0, 3) : [];
-  if (enThree.some(t => num(t?.bv) === 100)) enThree.forEach(t => {
-    const k = PERIOD_OF_TP[Number(t?.tp)];
-    if (k !== undefined && num(t.bv) === 0) plan.periods[k].off = null;
-  });
+  const enNow = enNowOf(par, diy.en);
+  if (enNow.some(Boolean)) plan.periods.forEach((p, k) => { if (!enNow[k]) p.off = null; });
   plan.periods.forEach(p => { if (p.off !== null && p.off >= OFF_MAX_MIN) p.off = null; });   // 60000 s = 1000 min: Save's "no irrigation"
   // the owner's cycle (21 Nov 2026): the cycle restarts every day at sunset — the first irrigation at the night period's
   // start (sunset ± its shift), for every system; one on time for all periods (every valve the same)
@@ -156,7 +153,7 @@ export function planFromFarmnet(prog, par, diy = {}) {
   plan.name = String(prog?.NM ?? par?.NM ?? '');
   // the program's on/off as FarmNet holds it, per period: Save keeps it (verifier, 21 Nov 2026: Save never switches a
   // program on); only the card's own "Switch the program on" (off by default) may
-  plan.enNow = enNowOf(par, diy.en);
+  plan.enNow = enNow;
   plan.enLinked = linked(diy.en);
   plan.switchOn = false;
   plan.drop = [];          // influences the person dropped (kept ones that no longer fit the periods)
@@ -188,7 +185,24 @@ export const programOn = (par, sun) => {
   return Number(diyV(par.EN)) !== 0;
 };
 export const isOnNow = plan => (plan.enNow || []).some(Boolean);
-export const isAllOnNow = plan => (plan.enNow || []).length === 3 && plan.enNow.every(Boolean);
+
+// ── the cycle of a period, from the start of one irrigation to the start of the next, in seconds (owner, 25 Dec 2026) ──
+// FarmNet holds the pause from an irrigation's end (CST); the panel shows and takes the cycle, so the pause is the cycle less
+// the on time. null: no irrigation in that period.
+const onOf = plan => num(plan.on) ?? 0;
+export const cycleOf = (plan, k) => (plan.periods[k].off === null ? null : Math.round(plan.periods[k].off * 60 + onOf(plan)));
+export const setCycle = (plan, k, seconds) => { plan.periods[k].off = seconds === null ? null : (seconds - onOf(plan)) / 60; };
+// a longer or shorter watering keeps every cycle: the pause takes the difference
+export function setOn(plan, on) {
+  const cycles = plan.periods.map((_, k) => cycleOf(plan, k));
+  plan.on = on;
+  cycles.forEach((c, k) => setCycle(plan, k, c));
+}
+// 7440 → "2 h 04"; 2400 → "40 min"; 2256 → "37 min 36 s"
+export const span = s => {
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = Math.round(s % 60);
+  return `${h ? `${h} h${m || x ? ` ${String(m).padStart(2, '0')}` : ''}` : `${m} min`}${x ? `${h ? ' min' : ''} ${x} s` : ''}`;
+};
 
 // ── presets (owner's brief, 21 Nov 2026) ─────────────────────────────────────────────────────────────────────────────
 // vines 45 / 25 / OFF, P1 sunrise + 60, P3 sunset − 150; NFT as now (1800 s) every period; ebb & flow 3600 s every period.
@@ -219,7 +233,7 @@ export function dayOf(plan, sun) {
     const next = i === 2 ? starts[0] + DAY : starts[i + 1];
     const len = next - s;
     const p = plan.periods[i];
-    const cycle = p.off === null ? null : (CST_START_TO_START ? Math.max(p.off * 60, on) : p.off * 60 + on);
+    const cycle = p.off === null ? null : Math.round(CST_START_TO_START ? Math.max(p.off * 60, on) : p.off * 60 + on);
     const runs = cycle && len > 0 ? Math.floor(len / cycle) : 0;
     return { start: ((s % DAY) + DAY) % DAY, end: ((next % DAY) + DAY) % DAY, len, runs };
   });
@@ -251,7 +265,7 @@ export function simulate(plan, sun) {
     for (let g = 0; g < 8; g++) {
       const off = plan.periods[kOf(from)]?.off, bound = nextBound(from);
       if (off !== null && off !== undefined) {
-        const c = waited ? from : Math.max(from, end + Math.max(60, off * 60));
+        const c = waited ? from : Math.max(from, end + Math.max(60, Math.round(off * 60)));
         if (c < bound) return c;
       }
       from = bound;
@@ -264,34 +278,6 @@ export function simulate(plan, sun) {
   }
   return { starts, perPeriod, on };
 }
-// cycles ⇄ off time in a period: n cycles in today's length of the period. FarmNet holds the off time only, counted from
-// each shot's end, while the periods move with the sun every day (owner, 18 Dec 2026: "find a solution to be coherent
-// with FarmNet logic"): the off time is the middle of the run of off times that give exactly n cycles today with no shot
-// cut by a period with no irrigation — the one that keeps n cycles for the most days, as the period grows or shrinks.
-// (Until 18 Dec the longest such off time: EBB New's 2 afternoon cycles 323 min, 12:36 and 18:09–18:19, one minute from
-// losing the second shot as soon as sunset came earlier; the shortest, 180 min, gains a third, cut, as soon as it comes
-// later. The middle, 251 min: 12:00 and 16:21.)
-export function offForCycles(plan, sun, k, n) {
-  const d = dayOf(plan, sun);
-  if (!d || !Number.isInteger(n) || n < 1 || plan.periods[k]?.off === null) return null;
-  const withOff = off => { const p = structuredClone(plan); p.periods[k].off = off; return p; };
-  const MAX = OFF_MAX_MIN - 1;   // (1000 min is "no irrigation")
-  const counts = [];
-  for (let off = 1; off <= MAX; off++) counts[off] = simulate(withOff(off), sun)?.perPeriod[k] ?? 0;
-  const cut = off => cutShots(withOff(off), sun).some(x => x.k === k);
-  // the longest run of off times with exactly n cycles and no shot cut; its middle (a search, so the number typed is the
-  // number the day shows: verifier, 21 Nov 2026)
-  let best = null, run = null;
-  for (let off = 1; off <= MAX + 1; off++) {
-    if (off <= MAX && counts[off] === n && !cut(off)) { if (run) run.b = off; else run = { a: off, b: off }; }
-    else if (run) { if (!best || run.b - run.a > best.b - best.a) best = run; run = null; }
-  }
-  if (best) return Math.floor((best.a + best.b) / 2);
-  // none: where whole minutes cannot give exactly n, the longest off time with more (the nearest above), else 1
-  for (let off = MAX; off >= 1; off--) if (counts[off] >= n) return off;
-  return 1;
-}
-
 // the median of the measured volume of a program's runs (irrigation_records type 0, VLM m³), in litres; 0 = no flow reading
 export function medianVolume(records, name) {
   const v = (records || []).filter(r => String(r?.NM ?? '').trim() === String(name ?? '').trim()).map(r => num(r.VLM)).filter(x => x !== null).sort((a, b) => a - b);
@@ -306,9 +292,15 @@ export function warningsOf(plan, sun) {
   // (no anchor since 21 Nov 2026: the cycle starts when the program is switched on)
   // a shot that starts before a period with no irrigation and runs into it (owner, 17 Dec 2026: EBB New's 2 afternoon
   // cycles gave 328 min off and an 18:19–18:29 shot, P3 from 18:20; FarmNet closed the program's run at 18:20 that day)
-  return cutShots(plan, sun).map(x => `The ${clock(x.at)} irrigation runs ${Math.ceil(x.over / 60)} min into the ${PERIOD_NAME[x.into]} (no irrigation): FarmNet stops the program there, so it may be cut short. Fewer cycles or a shorter off time end it in time.`);
+  return cutShots(plan, sun).map(x => `The ${clock(x.at)} irrigation runs ${Math.ceil(x.over / 60)} min into the ${PERIOD_NAME[x.into]} (no irrigation): FarmNet stops the program there, so it may be cut short. A shorter cycle ends it in time.`);
 }
-const PERIOD_NAME = ['morning', 'afternoon', 'night'];
+export const PERIOD_NAME = ['morning', 'afternoon', 'night'];
+// a cycle longer than its period: at most one irrigation there, and none on a day when the one before was not long enough ago
+export function longCycles(plan, sun) {
+  const d = dayOf(plan, sun), sim = simulate(plan, sun); if (!d) return [];
+  return plan.periods.flatMap((_, k) => { const c = cycleOf(plan, k), len = d.periods[k].len;
+    return c !== null && len > 0 && c > len ? [`Every ${span(c)} is longer than the ${PERIOD_NAME[k]} (${span(Math.round(len / 60) * 60)}): ${sim.perPeriod[k] ? 'it waters once at most' : 'it does not water at all on a day like today'}.`] : []; });
+}
 // the shots of a day like today that start before a period with no irrigation and end in it → [{ at, k, into, over: s }]
 export function cutShots(plan, sun, sim = simulate(plan, sun)) {
   const d = dayOf(plan, sun); if (!d || !sim) return [];
@@ -331,7 +323,8 @@ export function problemsOf(plan, sun) {
   if (!int(plan.p1, -OFFSET_MAX / 60, OFFSET_MAX / 60)) out.push(`P1: sunrise ± ${OFFSET_MAX / 60} min at most`);
   if (!int(plan.p3, -OFFSET_MAX / 60, OFFSET_MAX / 60)) out.push(`P3: sunset ± ${OFFSET_MAX / 60} min at most`);
   plan.periods.forEach((p, i) => {
-    if (p.off !== null && !int(p.off, 0, OFF_MAX_MIN - 1)) out.push(`P${i + 1}: off 0–${OFF_MAX_MIN - 1} min, or no irrigation`);
+    if (p.off !== null && !(p.off >= 1)) out.push(`${PERIOD_NAME[i]}: the cycle must be at least 1 min longer than the watering (${span(onOf(plan))})`);
+    if (p.off >= OFF_MAX_MIN) out.push(`${PERIOD_NAME[i]}: the cycle can be ${span((OFF_MAX_MIN - 1) * 60 + onOf(plan))} at most`);
     if (!int(p.ramp, 0, 240)) out.push(`P${i + 1}: ramp 0–240 min`);
     for (const [slot, word, key] of [['auto', 'Auto', 'target'], ['weather', 'Weather', 'setpoint']]) {
       const x = p[slot];
@@ -470,14 +463,14 @@ export function keptInfluences(readCst, managed = () => false, drop = []) {
   });
 }
 
-// 4. EN (on / off) per period. The program's on/off as it is now is kept in every period that is not OFF: a program
-// switched off stays off (bv 0 everywhere); 100 only where it is on now, or everywhere when the person ticked "Switch the
-// program on". Written only when a period is OFF or EN is DIY already; nothing when it would only say "off" to a program
+// 4. EN (on / off) per period. A program that is on is on in every period that has a cycle, one just given a cycle too; a
+// program switched off stays off (bv 0 everywhere) unless the person ticked "Switch the program on". (Until 25 Dec 2026 100
+// went only where that same period was on already: a night added to a running program was saved with its on/off at 0, and
+// the morning moved to the afternoon switched the program off — EBB 1B, twice that day, with "sent".) Written only when a period is OFF or EN is DIY already; nothing when it would only say "off" to a program
 // whose own value is off.
 export function enDiy(plan, enLinked, sun = null) {
   const anyOff = plan.periods.some(p => p.off === null);
-  const now = plan.enNow || [false, false, false];
-  const bv = plan.periods.map((p, i) => (p.off === null ? 0 : plan.switchOn || now[i] ? 100 : 0));
+  const bv = plan.periods.map(p => (p.off !== null && (plan.switchOn || isOnNow(plan)) ? 100 : 0));
   void sun;   // (no anchor since 21 Nov 2026: the cycle starts when the program is switched on)
   // written when a period has no irrigation (0 there, even while the program is off: the 60000 s off time alone would
   // still give one irrigation at the period's start once it is on — verifier, 21 Nov 2026) or on/off is DIY already
@@ -559,16 +552,26 @@ export function prepareSave(plan, sun, fresh, sourceIds, managed = () => false) 
   return { steps, problems, stLinked: linked(fresh.st) };
 }
 
-// the periods of a DIY in words, for what FarmNet holds now and what it reads back after Save
-const TP = { 0: 'at', 1: 'sunrise', 2: 'sunset' };
-export function periodsText(d, unit = 's') {
-  if (!linked(d)) return 'not DIY';
-  const t = Array.isArray(d.time) ? d.time : [];
-  if (!t.length) return 'DIY, no period';
-  return t.map(x => {
-    const tp = Number(x?.tp);
-    const when = tp === 0 ? `at ${clock(x.st)}` : `${TP[tp] ?? 'tp ' + tp} ${signed(Math.round(offsetOf(tp, x.st) / 60))} min (st ${x.st})`;
-    const v = unit === 'clock' ? clock(x.bv) : unit === 'onoff' ? (num(x.bv) === 0 ? 'off' : 'on') : `${Math.round(num(x.bv) ?? 0)} s`;
-    return `${when} → ${v}${x?.en === false ? ' (period off)' : ''}`;
-  }).join(' · ') + (d.cal !== undefined ? ` · now ${unit === 'clock' ? clock(d.cal) : d.cal}` : '');
+// 5. what FarmNet holds after a Save, against what was asked: the differences in words ([] when it holds everything).
+// back: { par, st, cst, en } read again; wasOn: the program was on before the Save
+export function notHeld(plan, back, wasOn) {
+  const out = [], tps = [1, 0, 2], at = [plan.p1 * 60, NOON, plan.p3 * 60];
+  const cap = w => w[0].toUpperCase() + w.slice(1);
+  if (!isSunCycle(back.par)) out.push('it is not a sun-cycle program there');
+  const isOn = enNowOf(back.par, back.en);
+  const starts = (d, i) => Number(d?.time?.[i]?.tp) === tps[i] && Number(d.time[i].st) === at[i];
+  plan.periods.forEach((p, i) => {
+    const w = cap(PERIOD_NAME[i]), want = p.off === null ? 60000 : cstSeconds(p.off, onOf(plan)), has = num(back.cst?.time?.[i]?.bv);
+    if (has !== want) out.push(`${w}: the pause is ${has === null ? 'not there' : has >= 60000 ? 'no irrigation' : span(has)}, not ${want >= 60000 ? 'no irrigation' : span(want)}`);
+    if (!starts(back.cst, i) || (linked(back.en) && !starts(back.en, i))) out.push(`${w}: it starts at another time`);
+    const on = p.off !== null && (!!plan.switchOn || wasOn);
+    if (isOn[i] !== on) out.push(`${w}: it is switched ${isOn[i] ? 'on' : 'off'}, not ${on ? 'on' : 'off'}`);
+  });
+  const ids = vs => vs.map(v => Number(v.id)).sort((a, b) => a - b).join();
+  const held = valvesOf(back.par);
+  if (ids(held) !== ids(plan.valves)) out.push(`the valves are ${held.map(v => v.name).join(', ') || 'none'}`);
+  else if (held.some(v => v.stm !== onOf(plan))) out.push(`it waters for ${[...new Set(held.map(v => span(v.stm)))].join(', ')}, not ${span(onOf(plan))}`);
+  const recipe = (plan.sources || []).filter(s => s.ff).find(s => sourcesOf(back.par).find(x => x.sid === s.sid)?.fid !== s.fid);
+  if (recipe) out.push('the recipe is another one');
+  return out;
 }

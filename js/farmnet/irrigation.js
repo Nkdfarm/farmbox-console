@@ -30,7 +30,7 @@ import { centreButtons, urgentButtons } from './overview.js';
 import { openRecipe, newRecipe, recipeCard, gauge, chanLabel, EC_SCALE, PH_SCALE, TEMP_SCALE } from './recipes.js';
 import { openProgram, newProgram, treeOf } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
-import { isSunCycle, srsOf, diyOf, sunOf, programOn } from './windows-plan.js';
+import { isSunCycle, srsOf, diyOf, sunOf, programOn, planFromFarmnet, nextShot, pausesOf } from './windows-plan.js';
 import { quickDelete, assignRecipe, deletedList, programControls } from './irrigation-actions.js';
 import { mixingRows, openMixing, tankChoices, tankOf, fillRow, fillTank, dropBar, clearBar } from './mixing.js';
 import { cleanRow, openCleaning } from './cleaning.js';
@@ -257,7 +257,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
           open: fresh ? (runList || []).filter(openValve).map(x => ({ name: String(x.PN ?? '').trim(), valve: String(x.VN ?? '').trim(), hand: byHand(x) })) : [] };
         const box = dayClock({ current: programs.v || [], data, day: today, now: minute, open: openIt, fills: fillRows(), cleans: cleanRows(), places, add: ctx.may ? addTo : null,
           colourFor: (par, p) => colourOf(p ? recipeOfProgram(p.ID) : recipeIn(par)),
-          words: p => ({ what: [recipeWord(recipeOfProgram(p.ID), fromDay(p.ID)), places.length ? '' : valveIdsOf(parOf(p.ID)).map(d => names[d]).filter(Boolean).join(', ')].filter(Boolean).join(' · '), next: nextOf(p, fresh ? runList : null, c.statusAt) }) });
+          words: p => ({ what: [recipeWord(recipeOfProgram(p.ID), fromDay(p.ID)), places.length ? '' : valveIdsOf(parOf(p.ID)).map(d => names[d]).filter(Boolean).join(', ')].filter(Boolean).join(' · '), next: nextOf(p, fresh ? runList : null, c.statusAt, parOf(p.ID), suns[(programs.v || []).indexOf(p)]) }) });
         // of a kept copy it would say what ran then, not now
         if (fresh) sayUnlisted(farm, c, box, runList, programs.v);
         // what could not be read, on the clock (not only in the folded Runs): its shots are missing, not "not watered"
@@ -772,11 +772,19 @@ function valveView(v, colourOf, fresh) {
 
 // ═══ Today on the clock ═════════════════════════════════════════════════════
 // the time to a program's next water, from the centre's running list (its countdown, read `at`), else FarmNet's own next start
-function nextOf(p, runList, at) {
+function nextOf(p, runList, at, par, sun) {
   const mine = (runList || []).filter(x => String(x?.PN ?? '').trim() === String(p.NM ?? '').trim()), open = mine.find(openValve), wait = mine.find(x => !byHand(x) && /interval|间隔/i.test(String(x?.ST ?? '')));
   const left = x => { const m = tod(x?.TM); return m === null || !at || Date.now() - at > 600000 ? null : String(farmLocal(new Date(at + m * 60000).toISOString())); };
   if (open) { const t = left(open); return `watering now${t ? `, until ${t.slice(11, 16)}` : ''}`; }
-  const t = wait ? left(wait) : null;
+  let t = wait ? left(wait) : null;
+  // a sun-cycle program: the countdown holds only until its period ends
+  const rs = t && isSunCycle(par) && sun && !sun.e ? sunOf(sun.cst, sun.en) : null;
+  if (rs) {
+    const sec = s => Number(s.slice(11, 13)) * 3600 + Number(s.slice(14, 16)) * 60, read = String(farmLocal(new Date(at).toISOString()));
+    const says = sec(t) + (t.slice(0, 10) > read.slice(0, 10) ? 86400 : 0), plan = planFromFarmnet(p, par, { ...sun, isDrain: () => false, isWeather: () => false });
+    const x = nextShot(plan, rs, pausesOf(sun.cst), sec(read), says);
+    t = x === null ? null : String(farmLocal(new Date(at + (x - sec(read)) * 1000).toISOString()));
+  }
   if (t) return `next about ${t.slice(0, 10) === nowLocal().slice(0, 10) ? '' : `${dayName(t.slice(0, 10))} `}${t.slice(11, 16)}`;
   const nx = String(p.NX ?? '').trim();
   return /^\d{4}-\d{2}-\d{2} \d/.test(nx) ? `next ${nx.slice(0, 10) === nowLocal().slice(0, 10) ? nx.slice(11, 16) : short(nx)}` : /^\d{1,2}:\d{2}/.test(nx) ? `next ${nx}` : '';

@@ -249,6 +249,16 @@ export function simulate(plan, sun) {
   const d = dayOf(plan, sun); if (!d) return null;
   const on = num(plan.on) ?? d.on, starts = [], perPeriod = [0, 0, 0];
   if (!on || on <= 0) return { starts, perPeriod, on: 0 };
+  const { kOf, nextAfter } = chainOf(plan, d);
+  for (let t = nextAfter(0, true), g = 0; t !== null && t < DAY && g < 2000; t = nextAfter(t + on), g++) {
+    const k = kOf(t);
+    starts.push({ at: t, k }); perPeriod[k]++;
+  }
+  return { starts, perPeriod, on };
+}
+// how FarmNet chains the shots of a day → { kOf: the period of a second of the day, nextBound: the next period start,
+// nextAfter: the first shot after one that ended }
+function chainOf(plan, d) {
   const kOf = s => periodAt(d, ((s % DAY) + DAY) % DAY);
   const nextBound = s => {   // the next period start after s
     let best = null;
@@ -260,8 +270,7 @@ export function simulate(plan, sun) {
   // no 12:42 shot — at 13:40 FarmNet's countdown said 23:22, the 06:43 end + 999 min). So the next shot is the first
   // moment, period by period from the end, at which the period's interval has passed since the end (at a period's start
   // when it passed already); a period set to no irrigation is skipped.
-  const nextAfter = (end, waited = false) => {
-    let from = end;
+  const nextAfter = (end, waited = false, from = end) => {
     for (let g = 0; g < 8; g++) {
       const off = plan.periods[kOf(from)]?.off, bound = nextBound(from);
       if (off !== null && off !== undefined) {
@@ -272,11 +281,28 @@ export function simulate(plan, sun) {
     }
     return null;
   };
-  for (let t = nextAfter(0, true), g = 0; t !== null && t < DAY && g < 2000; t = nextAfter(t + on), g++) {
-    const k = kOf(t);
-    starts.push({ at: t, k }); perPeriod[k]++;
-  }
-  return { starts, perPeriod, on };
+  return { kOf, nextBound, nextAfter };
+}
+// the pause of each period as FarmNet holds it, in seconds, whatever its on/off
+export function pausesOf(cst) {
+  const out = [null, null, null];
+  (Array.isArray(cst?.time) ? cst.time : []).forEach(t => { const k = PERIOD_OF_TP[Number(t?.tp)]; if (k !== undefined) out[k] = num(t.bv); });
+  return out;
+}
+// When the next shot really comes, from FarmNet's countdown: that one counts with the pause of the period it is in now, so it is
+// right only until the period ends; from there the next period's pause counts, from the same last shot (25 Dec 2026: Tomato said
+// 12:28, with the afternoon's shorter pause from 12:00 it is 12:09). The day begins again at midnight. now, says: seconds after
+// today's midnight, says what the countdown gives; raw: the pauses FarmNet holds, in seconds, a period with no irrigation too
+// → seconds after today's midnight (past a day: tomorrow), or null
+export function nextShot(plan, sun, raw, now, says) {
+  const d = dayOf(plan, sun); if (!d) return says;
+  const { kOf, nextBound, nextAfter } = chainOf(plan, d), k = kOf(now), bound = nextBound(now);
+  if (plan.periods[k].off !== null && says < Math.min(bound, DAY)) return says;
+  if (!(raw?.[k] > 0)) return says;
+  const at = bound < DAY ? nextAfter(says - raw[k], false, bound) : null;
+  if (at !== null && at < DAY) return at;
+  const first = plan.days?.mode ? null : simulate(plan, sun).starts[0];   // not every day: which day is next is not worked out here
+  return first ? first.at + DAY : null;
 }
 // the median of the measured volume of a program's runs (irrigation_records type 0, VLM m³), in litres; 0 = no flow reading
 export function medianVolume(records, name) {

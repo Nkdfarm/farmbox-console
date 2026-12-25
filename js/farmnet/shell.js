@@ -380,6 +380,21 @@ const helloOf = farm => kept(farm, 'hello', 5 * 60000, () => fn(FN, { farm: farm
     return c.v;
   }));
 // who may change FarmNet here, and what the function knows: { may, actions } (a window's settings, farmview/device.js)
+// A program's window opened before the page has read everything (the kept copy on screen, or its lists on their way) has a ctx that may
+// not change anything. It asks FarmNet itself, the programs and recipes anew, so that Edit does not depend on when the row was
+// pressed (owner, 25 Dec 2026: "fix the missing edit button"). → { ctx, recipes, programs }, as given when the person may not;
+// ctx.noAnswer: FarmNet did not say, which is not a no
+export async function readyCtx(ctx, c, recipes, programs) {
+  const same = { ctx, recipes, programs };
+  if (ctx.may) return same;
+  try {
+    const h = await mayChange(ctx.farm); if (!h.may) return same;
+    const [r, p] = await Promise.all([askNow(ctx.farm, 'formulas', { id: c.id }), askNow(ctx.farm, 'irrigation_programs', { id: c.id })]);
+    if (!Array.isArray(r) || !Array.isArray(p)) throw new Error('no list');
+    c.names = { programs: p.map(x => x.NM), recipes: r.map(x => x.NM) };   // for Copy…, as the page sets them
+    return { ctx: { ...ctx, may: true, actions: h.actions }, recipes: r, programs: p };
+  } catch { return { ...same, ctx: { ...ctx, may: false, noAnswer: true } }; }
+}
 export const mayChange = farm => helloOf(farm).then(h => ({ may: !!h?.connected && !!h.may_control, actions: h?.actions || {} }));
 
 // which zones each valve waters (0288), the platform's own answer: kept for the copy and for a day without network; fresh: after a change

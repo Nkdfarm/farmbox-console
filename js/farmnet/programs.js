@@ -11,7 +11,7 @@
 // FarmNet holds times as seconds after midnight; they are shown and typed as hh:mm. The program is read fresh
 // (askNow), never from the copy kept on this computer: a change is built on what FarmNet holds now.
 import { el, drawer, field, toast, busy, confirmDrawer, loading } from '../ui.js';
-import { askNow, bad, num } from './shell.js';
+import { askNow, bad, num, readyCtx } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { copyThing, historyOf } from './irrigation-actions.js';
 
@@ -106,6 +106,8 @@ export async function openProgram(ctx, c, p, recipes, at, after, more = {}) {
   });
   d.body.append(loading('Reading the program…'));
   let full, tree = null;
+  const ready = await readyCtx(ctx, c, recipes, more.programs || []);
+  ctx = ready.ctx; recipes = ready.recipes; more = { ...more, programs: ready.programs };
   try {
     const [f, t] = await Promise.all([
       askNow(ctx.farm, 'program_param', { id: c.id, proId: p.ID }),
@@ -334,7 +336,7 @@ export async function openProgram(ctx, c, p, recipes, at, after, more = {}) {
   // its earlier states, kept by the function before each change (0283), each to put back
   d.body.append(historyOf(ctx, c, 'program', { ID: p.ID, NM: was.name || p.NM }, () => { dirty = () => false; d.close(); }));
 
-  if (!ctx.may) { d.body.append(el('div', 'hint', 'Only the farm admin and farm manager change a program.')); return; }
+  if (!ctx.may) { d.body.append(el('div', 'hint', ctx.noAnswer ? 'FarmNet did not answer: close this and open it again to change it.' : 'Only the farm admin and farm manager change a program.')); return; }
 
   // ── what changed, in words, and as the function takes it ──
   const sameSlot = (a, b) => a.use === b.use && a.st === b.st && a.et === b.et && a.ad === b.ad;

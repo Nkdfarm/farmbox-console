@@ -13,7 +13,7 @@
 // Not in this version (owner's word, 21 Nov 2026): Auto on a moisture sensor — FarmNet has no "start when moisture drops by
 // x %" for a moisture sensor, only an influence on the off time whose arithmetic its document does not give: after a trial.
 import { el, field, drawer, toast, busy, confirmDrawer, loading } from '../ui.js';
-import { askNow, bad, num, soft, sourcesOf } from './shell.js';
+import { askNow, bad, num, readyCtx, soft, sourcesOf } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { treeOf } from './programs.js';
 import { placeOf } from './bays.js';
@@ -52,6 +52,7 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
   d.box.classList.add('sc-drawer');
   d.body.append(loading('Reading the program from FarmNet…'));
   let r, tree = null, srcs = { v: [] };
+  ({ ctx, recipes, programs } = await readyCtx(ctx, c, recipes, programs));
   try {
     // a new program: today's sunrise and sunset from any program's DIY answer (FarmNet gives them with every one)
     const sunOnly = async () => { const q = programs[0]; if (!q) return { par: BLANK, st: null, cst: null, en: null, errs: [] };
@@ -64,6 +65,8 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
     ]);
   } catch (e) { d.body.textContent = ''; d.body.append(bad(e.message)); return; }
   d.body.textContent = '';
+  // its name as FarmNet holds it now: the row pressed may be of a kept copy, and Save would give an old name back
+  if (!isNew) prog = p = { ...p, NM: r.par.NM || p.NM };
   const sun = W.sunOf(r.st, r.cst, r.en);
   if (!sun) { d.body.append(bad('FarmNet gave no sunrise and sunset for this centre: the day cannot be worked out.')); return; }
   const mode = Number(r.par.SMD);
@@ -94,7 +97,8 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
   if (clamp(plan.p1) !== plan.p1 || clamp(plan.p3) !== plan.p3) notes.push(`The sunrise / sunset shifts were ${plan.p1} / ${plan.p3} min: set to ${clamp(plan.p1)} / ${clamp(plan.p3)} (± ${SHIFT} min, ${STEP}-minute steps). Save to keep it.`);
   plan.p1 = clamp(plan.p1); plan.p3 = clamp(plan.p3); plan.anchor = plan.p3;
   plan.kept = W.keptInfluences(r.cst, () => false, plan.drop);
-  const bays = places.filter(p => p.use);       // a program is given a bay; its valve is the bay's
+  // (a valve FarmNet no longer lists on that water, in a kept copy's bays, is not offered)
+  const bays = places.filter(p => p.use && (!tree?.length || tree.some(s => s.sid === p.use.sid && s.valves.some(v => v.id === p.use.id))));       // a program is given a bay; its valve is the bay's
   const recipeName = fid => recipes.find(x => Number(x.ID) === Number(fid))?.NM || `Recipe ${fid}`;
   const recipeOn = new Map((plan.sources || []).map(s => [s.sid, s.fid]));   // the recipe chosen on each water, kept when the bay changes and comes back
   if (bay?.use && tree) pickBay(bay);
@@ -146,6 +150,7 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
     }
     head.append(el('span', 'pill ' + (onNow ? 'ok' : ''), onNow ? 'On' : 'Off'));
     if (ctx.may && !may) head.append(el('span', 'hint', 'Press Edit to change it'));
+    if (ctx.noAnswer) head.append(el('span', 'hint', 'FarmNet did not answer: close this and open it again to change it'));
     if (!onNow && may) {
       const sw = el('input'); sw.type = 'checkbox'; sw.checked = !!plan.switchOn; sw.setAttribute('aria-label', 'Switch the program on');
       sw.onchange = () => { plan.switchOn = sw.checked; redraw(); };

@@ -301,6 +301,23 @@ export function longCycles(plan, sun) {
   return plan.periods.flatMap((_, k) => { const c = cycleOf(plan, k), len = d.periods[k].len;
     return c !== null && len > 0 && c > len ? [`Every ${span(c)} is longer than the ${PERIOD_NAME[k]} (${span(Math.round(len / 60) * 60)}): ${sim.perPeriod[k] ? 'it waters once at most' : 'it does not water at all on a day like today'}.`] : []; });
 }
+// With a night, the first morning irrigation does not come with the morning's start: FarmNet counts the pause from the last shot's
+// end (owner, 25 Dec 2026: "usually the first shot in the morning is sync with the period start"). Said when it is more than 5 min
+// late, with the night cycle that lines it up: in quarters of an hour, the nearest shorter one, else the nearest longer. → [] or [words]
+export function morningLate(plan, sun) {
+  const d = dayOf(plan, sun), night = cycleOf(plan, 2); if (!d || night === null || cycleOf(plan, 0) === null) return [];
+  const start = d.periods[0].start, first = p => simulate(p, sun).starts.find(s => s.k === 0)?.at ?? null, at = first(plan);
+  if (at !== null && at - start <= 300) return [];
+  const fits = [];
+  for (let c = 900; c <= d.periods[2].len; c += 900) {
+    if (c < d.on + 60) continue;
+    const p = { ...plan, periods: plan.periods.map(x => ({ ...x })) }; setCycle(p, 2, c);
+    const x = first(p); if (x !== null && x - start <= 60) fits.push({ c, n: simulate(p, sun).starts.length });
+  }
+  const best = fits.filter(f => f.c < night).pop() || fits.find(f => f.c > night), n = simulate(plan, sun).starts.length;
+  return [`${at === null ? `No morning irrigation on a day like today (the morning starts at ${clock(start)})` : `First morning irrigation at ${clock(at)}, ${span(Math.round((at - start) / 60) * 60)} after the morning starts`}: the pause counts from the last night irrigation.`
+    + (best ? ` A night cycle of ${span(best.c)} starts it at ${clock(start)}${best.n === n ? '' : ` (${best.n} irrigations a day instead of ${n})`}.` : '')];
+}
 // the shots of a day like today that start before a period with no irrigation and end in it → [{ at, k, into, over: s }]
 export function cutShots(plan, sun, sim = simulate(plan, sun)) {
   const d = dayOf(plan, sun); if (!d || !sim) return [];

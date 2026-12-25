@@ -125,7 +125,8 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
       x.textContent = !at.length ? 'none on a day like today' : at.length > 6 ? `${at.slice(0, 3).join(' · ')} … ${at[at.length - 1]}` : at.join(' · ');
     });
     says.replaceChildren(summary(sim), ...(probs.length ? [el('div', 'note bad', `Not ready: ${probs.join(' · ')}`)]
-      : [...W.warningsOf(plan, sun), ...W.longCycles(plan, sun)].map(w => el('div', 'note warn', w))));
+      : [...[...W.warningsOf(plan, sun), ...W.longCycles(plan, sun)].map(w => el('div', 'note warn', w)),
+        ...W.morningLate(plan, sun).map(w => el('div', 'note', w))]));
   };
   const out = el('div', 'win-result');
   d.body.append(body, out);

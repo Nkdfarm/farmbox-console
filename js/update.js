@@ -14,7 +14,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { el } from './ui.js';
 
-export const VERSION = '0.51.05';
+export const VERSION = '0.51.06';
 
 const DISMISSED = 'fbc_update_dismissed';
 const TARGET    = 'fbc_update_target';
@@ -141,12 +141,7 @@ const step = (pct, label) => {
   return new Promise(r => setTimeout(r, 300));
 };
 
-// The new version reports the last part: app.js saves every page for offline
-// after loading, and that is most of the wait.
-export function updateProgress(done, total) {
-  if (justUpdated) progress(85 + 15 * done / total, `Saving pages for offline ${done}/${total}`);
-}
-
+// app.js says when the page is open: the offline copies are saved later, quietly, and are no part of the wait (offline-copies.js)
 export function finishUpdate() {
   if (!justUpdated) return;
   justUpdated = false;

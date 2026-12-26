@@ -319,6 +319,14 @@ export async function pruneData(maxDays = 45) {
   } catch { /* no Cache API: nothing kept */ }
 }
 
+// When the copy of a read was kept (its header only, the copy itself is not read); 0 when there is none.
+export async function copySavedAt(name, args) {
+  try {
+    const hit = await (await caches.open(DATA_CACHE)).match(keyOf('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args ?? {}) }));
+    return Number(hit?.headers.get('x-saved-at')) || 0;
+  } catch { return 0; }
+}
+
 function forgetAll() {
   try { caches.delete(DATA_CACHE); } catch { /* nothing kept */ }
   try { caches.delete(DATA_CACHE + '-models'); } catch { /* nothing kept */ }   // the FarmNet 3D model (farmnet3d.js)
@@ -492,6 +500,9 @@ export const rpc = (name, args, more) => {
   return go().catch(e => (timedOut(e) ? pause(1200).then(go) : Promise.reject(e)))
              .catch(e => (timedOut(e) ? pause(2500).then(go) : Promise.reject(e)));
 };
+
+// Asked once, whatever happens: for the copies read ahead, which must not add a second and third try to a server that is struggling
+export const rpcOnce = (name, args) => api('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args ?? {}) });
 
 // The copy of a read kept from last time, without asking the server (0.7.106): a page
 // may draw it at once and replace it when the fresh answer comes. null when none.

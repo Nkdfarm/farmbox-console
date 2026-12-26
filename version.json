@@ -1,5 +1,5 @@
 {
-  "version": "0.51.05",
+  "version": "0.51.06",
   "released": "2026-12-26",
-  "note": "Dismart runs that FarmNet lost are shown"
+  "note": "Lighter saving for offline"
 }

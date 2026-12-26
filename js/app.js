@@ -3,8 +3,9 @@ import { getSession, signIn, signInPin, BOX, signOut, me, select, rpc,
          connection, onConnection, newPage, reconnect, pruneData } from './api.js';
 import { el, toast, icon, avatar, pref, setPhotos, loading, setFarmTz, setMyRoles, closeAllDrawers, busy, fmtDate, fmtTime } from './ui.js';
 import { roleLabel } from './people.js';
-import { apiBusy } from './api.js';
-import { watchForUpdates, VERSION, updateProgress, finishUpdate, checkForUpdate, updateNow } from './update.js';
+import { apiBusy, copySavedAt, rpcOnce } from './api.js';
+import { saveCopies, firstWait, oneTab, AGAIN } from './offline-copies.js';
+import { watchForUpdates, VERSION, finishUpdate, checkForUpdate, updateNow } from './update.js';
 import { forgetPass } from './cameras.js';
 import { drop3d } from './farmnet3d.js';
 import { forgetFarmnet } from './farmnet/shell.js';   // FarmNet's kept answers (farmnet.js re-exports it; the shell imports this anyway)
@@ -558,7 +559,7 @@ function resetState() {
 // Every way a session ends goes through here (review 16 Nov 2026: each path cleared a different part): Sign out, a
 // session refused at start or in the middle of the day, a sign-out or another person's sign-in in another tab.
 function endSession(message) {
-  warmed.clear();   // the next person on this tab gets their own offline copies
+  warming.clear(); warmTried.clear(); warmNotBefore = 0;   // the next person on this tab gets their own offline copies
   forgetConversations();
   drop3d();
   forgetFarmnet();  // FarmNet's kept answers are the last person's too
@@ -735,28 +736,39 @@ onConnection(state => {
     // that the lost signal interrupted.
     toast('Connected again', 'ok');
     if (!booted) { if (getSession()) start(); }
-    else route();
+    else { route(); warm(); }      // a saving cut short by the lost signal goes on where it stopped
   }
 });
 
-// Read every page's data ahead, once per farm per visit, so a page never
+// Read every page's data ahead, once a day on this computer, so a page never
 // opened today still opens when the signal drops. The same calls with the same
 // arguments as the pages make, or the copy would sit under a different key.
 // Drawers (a crop's or a procedure's detail) are read only when opened.
-const warmed = new Set();
+// How slowly, and when it gives way: offline-copies.js.
+const warming = new Set();        // the units being saved now, or waiting to be
+const warmTried = new Map();      // what this person was refused (offline-copies.js)
+let warmNotBefore = 0;            // the database struggled: left alone until then
 async function warm() {
+  finishUpdate();      // the update is done once the page is open; the copies come quietly, minutes later
   // the farm box keeps only what Farm view and Irrigation read: no reading ahead there
-  if (BOX || !farm || !connection().online) { finishUpdate(); return; }
+  if (BOX || !farm || !connection().online || Date.now() < warmNotBefore) return;
   // a site: each unit's copies, the home unit first (0.7.158)
-  const ids = unitsOf(farm).map(u => u.id).filter(i => !warmed.has(i));
-  if (!ids.length) { finishUpdate(); return; }
-  const who = getSession()?.user?.id;
-  await new Promise(r => setTimeout(r, 4000));      // well after the page itself (0.7.218; was 1.2 s)
-  for (const id of ids) { if (getSession()?.user?.id !== who) break; await warmOne(id); }   // signed out meanwhile: not for the next person
-  finishUpdate();
+  const ids = unitsOf(farm).map(u => u.id).filter(i => !warming.has(i));
+  if (!ids.length) return;
+  ids.forEach(i => warming.add(i));
+  const who = getSession()?.user?.id, same = () => getSession()?.user?.id === who;
+  const money = mayMoney(), network = myRoles.some(r => r.role === 'franchisor_admin');   // of this farm: another may be open once the wait is over
+  try {
+    await new Promise(r => setTimeout(r, firstWait()));
+    for (const id of ids) {
+      if (!same()) return;      // signed out meanwhile: not for the next person
+      if (await oneTab(() => warmOne(id, who, money, network)) === 'slow') { if (same()) warmNotBefore = Date.now() + AGAIN; return; }
+    }
+  } finally { if (same()) ids.forEach(i => warming.delete(i)); }
 }
-async function warmOne(id) {
-  warmed.add(id);
+// what is due: a day later in a tab never closed, or what a lost signal or a slow database cut short. Nothing due: no request.
+setInterval(() => { if (booted && getSession()) warm(); }, 3600e3);
+async function warmOne(id, who, money, network) {
   const p = { p_farm: id };
   // the periods each page reads by default, from the pages' own modules (loaded here, after the first screen: E4)
   let calendarRange, defaultWeek, nextWeek, timelineRange, basketArgs, yieldRange, hoursRange, harvestRange, holidayRange, moneyRange;
@@ -764,7 +776,7 @@ async function warmOne(id) {
     [{ calendarRange }, { defaultWeek, nextWeek }, { timelineRange }, { basketArgs }, { yieldRange }, { hoursRange }, { harvestRange },
       { holidayRange }, { moneyRange }] = await Promise.all([import('./dashboard.js'), import('./week.js'), import('./timeline.js'),
       import('./baskets.js'), import('./yield.js'), import('./hours.js'), import('./harvest.js'), import('./farm.js'), import('./money.js')]);
-  } catch { warmed.delete(id); return; }   // a module that would not load (a release meanwhile): no reading ahead this time
+  } catch { return 'stopped'; }   // a module that would not load (a release meanwhile): no reading ahead this time
   const calls = [
     ['dashboard', p], ['crop_calendar', { ...p, ...calendarRange() }],
     ['labour_week', { ...p, p_week: defaultWeek() }], ['labour_week', { ...p, p_week: nextWeek() }], ['crop_map', p],
@@ -777,24 +789,10 @@ async function warmOne(id) {
     ['farm_market', p], ['farm_holidays', { ...p, ...holidayRange() }],
   ];
   calls.push(['team_setup', p], ['people', p], ['family_tree', p]);   // Tasks › Team (its hours are read above)
-  if (mayMoney()) calls.push(['money', { ...p, ...moneyRange() }]);
-  if (myRoles.some(r => r.role === 'franchisor_admin')) calls.push(['farm_network', {}]);
-  // One at a time, and only while the page asks for nothing itself (0.7.218, owner 4 Oct 2026: "too long to open old
-  // reports", statement timeouts). 0.7.107 ran four at a time, for each unit of a site: some thirty heavy reads a
-  // unit (the planner, the baskets, the week) in the same seconds as the page's own — the database server has little
-  // processor, and calls that take half a second alone were cancelled at eight. The pre-load is for offline; it can wait.
-  let done = 0, lost = false;
-  const idle = async () => { let quiet = 0; while (quiet < 2) { await new Promise(r => setTimeout(r, 200)); quiet = apiBusy() ? 0 : quiet + 1; } };
-  // the person who started it (heart-test 17 Dec 2026): after a sign-out it went on, failed every call, and left the unit
-  // marked as read ahead — the next person on this tab got no offline copies of it
-  const who = getSession()?.user?.id;
-  for (const [name, args] of calls) {
-    if (!connection().online || getSession()?.user?.id !== who) { lost = true; break; }
-    await idle();
-    try { await rpc(name, args); } catch { /* the page will say so if it matters */ }
-    updateProgress(++done, calls.length);
-  }
-  if (lost) warmed.delete(id);
+  if (money) calls.push(['money', { ...p, ...moneyRange() }]);
+  if (network) calls.push(['farm_network', {}]);
+  return saveCopies(calls, { ask: rpcOnce, savedAt: copySavedAt, busy: apiBusy, tried: warmTried,
+    alive: () => connection().online && getSession()?.user?.id === who });
 }
 
 // ── routing ────────────────────────────────────────────────────────────────
@@ -1091,7 +1089,7 @@ async function startOnce() {
     bootBar = null;
     await route();
     warm();
-    setTimeout(() => pruneData(), 60_000);   // old offline copies out, once the page and warm() are done
+    setTimeout(() => pruneData(), 60_000);   // old offline copies out, once the page is open
   } catch (err) {
     // The server answering "no" about who you are is a dead session: expired or
     // revoked (401), or the account itself deleted (403, "user from sub claim

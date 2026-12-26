@@ -3608,7 +3608,12 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
   padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
 .fv-layer { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--text-sm); }
 .fv-scroll { overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-2); cursor: grab; }
-.fv-view.is-wall .fv-scroll { height: calc(calc(var(--vh, 1vh) * 100) - 56px); }
+.fv-view.is-wall .fv-scroll { height: calc(calc(var(--vh, 1vh) * 100) - 56px - var(--fv-out, 0px)); }
+/* a lost gateway or sensor (outage.js): one line each above the board */
+.fv-outage { display: grid; gap: 4px; margin-bottom: 6px; }
+.fv-outage[hidden] { display: none; }
+.fv-out { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 6px var(--space-3); }
+.fv-out > svg { flex: none; width: 18px; height: 18px; }
 .fv-scroll.is-dragging { cursor: grabbing; user-select: none; }
 .fv-board { display: grid; gap: 16px; padding: 16px 0; }
 .fv-block { position: relative; }

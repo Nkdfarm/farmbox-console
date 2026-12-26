@@ -18,6 +18,7 @@ import { replay, takeFellBack, farmnetSlow, fnBadge, farmnetVia } from '../farmn
 import { drawPlan } from './plan2d.js';
 import { drawClimate } from './climate.js';
 import { drawCamStrip } from './camstrip.js';
+import { outageStrip } from './outage.js';
 import { decideStrip } from '../dashboard.js';
 import { weatherTile } from '../weather.js';
 import { isTablet, onSize, kioskOn, wallZoom } from '../screen.js';
@@ -108,7 +109,9 @@ export async function renderFarmView(view, farm) {
   };
   swipe(pageBox.climate); swipe(pageBox.cams);
   scroller.append(board);
-  view.append(bar, scroller);
+  // sensors or gateways FarmNet has lost (outage.js, owner 26 Dec 2026): above the board, whatever the zoom or the tablet's page
+  const outage = outageStrip(() => { view.style.setProperty('--fv-out', (outage.box.offsetHeight ? outage.box.offsetHeight + 6 : 0) + 'px'); fitHeight(); if (fitting()) applyZoom(false); });
+  view.append(bar, outage.box, scroller);
   if (kioskOn()) view.classList.add('is-kiosk');
 
   // ── the shared object
@@ -155,12 +158,12 @@ export async function renderFarmView(view, farm) {
       pageBox.plan.replaceChildren(scroller);
       board.replaceChildren(slots.plan);
       pageBox.cams.replaceChildren(slots.cams);
-      view.replaceChildren(bar, pageBox.climate, pageBox.plan, pageBox.cams, dots);
+      view.replaceChildren(bar, outage.box, pageBox.climate, pageBox.plan, pageBox.cams, dots);
       showPage(page);
     } else {
       bar.prepend(decide);
       board.replaceChildren(...[hasFn ? slots.climate : slots.weather, slots.plan, slots.cams]);
-      view.replaceChildren(bar, scroller);
+      view.replaceChildren(bar, outage.box, scroller);
     }
   };
 
@@ -387,6 +390,7 @@ export async function renderFarmView(view, farm) {
     s.via = s.kept ? 'kept' : (farmnetVia() || 'cloud');
     fnState = s;
     showAge();
+    safe('outage', () => outage.paint(s));
     fnSubs.forEach(cb => safe('FarmNet', () => cb(s)));
   };
   const readFn = async () => {

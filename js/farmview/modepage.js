@@ -1,5 +1,5 @@
 // Farm view › one device, one simple page: Auto, Override and (where it has one) Off, the rest of its settings under Advanced. The frame shared
-// by the strawberry lift (liftpage.js) and the shade screens (shadepage.js), so that they look and work alike (owner, 24 Dec 2026: "same visual
+// by the strawberry lift (liftpage.js), the shade screens (shadepage.js), the fogging and the fans (switchpage.js), so that they look and work alike (owner, 24 Dec 2026: "same visual
 // and logic standard for almost all pages"); the look is the Roof windows page's (roofwind.js, the rw- styles).
 //   Auto      what the kind says (K.auto), sent with climate_set; switched on with it when it was off
 //   Override  a position for 30 min to 24 h, FarmNet's Override Ctrl at priority 1 (K.overCmd); FarmNet ends it itself
@@ -8,7 +8,7 @@
 // Reads through askNow (never a kept copy shown as fresh). The kind K:
 //   title, overCmd, state(m) → S (over, overPos, overLeft, moving, autoOn, onValue, offValue, held, onDiy: its on/off follows DIY periods …),
 //   word(S) (the Auto word), auto { name, noneText, lockText(S), start(S) → {…} | null, sliders(S), hint(ed, S), change(from, to, S), changes(m, from, to), askTitle, ask(S, text, to) },
-//   over { title, ask(text), end(S), heldText(S), back(S) }, off? { text, ask, block }, notes?(m, S, view), blocks, shown, names?
+//   over { title, ask(text), end(S), heldText(S), back(S), onOff?: no position, it is on; hours? { list, start } }, now?(S), overWord?(S), off? { text, ask, block }, notes?(m, S, view), blocks, shown, names?
 import { el, drawer, toast, confirmDrawer, fmtTime } from '../ui.js';
 import { askNow, soft, mayChange, farmnetSlow } from '../farmnet/shell.js';
 import { WM2, isKlux, toWm2 } from '../farmnet/light.js';
@@ -23,6 +23,7 @@ export const pct = x => (x === null || x === undefined ? '—' : `${n1(x)} %`);
 
 // a setting in words: on/off and times carry no unit on FarmNet, only their bounds tell them
 export function settingText(p) {
+  if (/signal/i.test(p.N) && String(p.LN ?? '').trim()) return String(p.LN).trim();      // a signal: its name
   const x = val(p.V), top = val(p.H), unit = String(p.U ?? '').trim().replace('分钟', 'min');
   if (optName(p)) return optName(p);
   if (x === null) return '—';
@@ -33,12 +34,15 @@ export function settingText(p) {
 }
 
 let openNow = null;
-export function openMode(fv, { dev, zone }, K, { after } = {}) {
+// devs: more devices of the same kind in the house (three fans): one page, a row of buttons to go from one to the other
+export function openMode(fv, { dev, zone, devs = [] }, K, { after } = {}) {
   openNow?.();
   const unit = fv.farm;
   let closed = false, m = null, S = null, at = null, error = null, may = null, view = null, sending = false, reading = false, said = '', advanced = false;
   let ed = null, base = null, baseOn = null, seq = 0;   // the Auto settings: what is asked, what FarmNet held when they were drawn, and whether Auto was on
-  const ov = { pos: 50, hours: 1 }, where = {};
+  const times = K.over.hours || { list: [0.5, 1, 2, 4, 12, 24], start: 1 };
+  let ov = { pos: 50, hours: times.start }, where = {};
+  const autoBlock = () => (typeof K.auto.block === 'function' ? K.auto.block(S) : K.auto.block);
   const dirty = () => ed !== null && JSON.stringify(ed) !== JSON.stringify(base);
   const d = drawer(K.title, unit.name || '', {
     guard: () => (sending ? (toast('Still sending to FarmNet: wait for it to finish', 'warn'), false) : dirty() ? confirmDrawer('Leave without saving?', 'What you changed is not sent to FarmNet.', 'Leave') : true),
@@ -53,7 +57,7 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
   // ── reading ────────────────────────────────────────────────────────────────
   // true when a new reading came; a failed one keeps the last numbers, and the page says so
   async function read() {
-    const my = ++seq;
+    const my = ++seq, where0 = where;
     const r = await soft((async () => {
       if (!where.typeId) {
         const z = ((await askNow(unit, 'zones')) || []).find(x => x.name === zone);
@@ -66,14 +70,27 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
       if (!got.status || !got.override) throw new Error(`FarmNet sent no settings for ${dev}`);
       return got;
     })());
-    if (closed || my !== seq) return false;
+    if (closed || my !== seq || where0 !== where) return false;
     error = r.e || null;
     if (r.e) return false;
     m = r.v; S = K.state(m); at = new Date();
     return true;
   }
   const restart = () => { base = K.auto.start(S); baseOn = S.autoOn; ed = base && { ...base }; };
+  const say = t => (typeof t === 'function' ? t(S) : t);      // a text of the kind that may depend on the reading
   const can = a => !!(may?.may && may.actions?.[a]);
+
+  // another device of the house: a page of its own, read from the start
+  async function pick(name) {
+    if (name === dev || sending) return;
+    if (dirty() && !(await confirmDrawer('Leave without saving?', 'What you changed is not sent to FarmNet.', 'Leave'))) return;
+    dev = name; m = S = at = error = view = ed = base = baseOn = null; said = ''; where = {}; ov = { pos: 50, hours: times.start };
+    draw();
+    await read();
+    if (closed || dev !== name) return;
+    if (S) restart();
+    draw();
+  }
 
   // ── drawing ────────────────────────────────────────────────────────────────
   const btn = (text, f, cls, on) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; if (f) b.dataset.f = f; b.onclick = on; return b; };
@@ -91,11 +108,16 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
     if (closed) return;
     const top = d.body.scrollTop, had = document.activeElement?.dataset?.f, nodes = [];
     errBox = el('div', 'note bad'); nodes.push(errBox);
-    if (!S) { d.body.replaceChildren(...nodes); paintNow(); return; }
+    if (devs.length > 1) {
+      const row = el('div', 'rw-chips'); row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Which one');
+      devs.forEach(x => { const b = btn(K.devName?.(x) ?? x, 'd:' + x, 'rw-chip is-dev', () => pick(x)); b.setAttribute('aria-pressed', x === dev); b.disabled = sending; row.append(b); });
+      nodes.push(row);
+    }
+    if (!S) { if (!error) nodes.push(el('div', 'hint', 'Reading FarmNet…')); d.body.replaceChildren(...nodes); paintNow(); return; }
     if (!view) view = S.over ? 'O' : K.off && S.autoOn === false ? 'X' : 'A';
     const head = el('div', 'rw-head'), names = el('div');
-    names.append(el('h3', null, zone), el('div', 'hint', dev));
-    head.append(names, el('div', 'spacer'), el('span', 'rw-word is-' + (S.over ? 'over' : S.autoOn ? 'auto' : 'off'), S.over ? `OVR ${pct(S.overPos)}` : S.autoOn ? K.word(S) : offWord));
+    names.append(el('h3', null, zone), el('div', 'hint', dev + (K.now ? ` · ${K.now(S)}` : '')));
+    head.append(names, el('div', 'spacer'), el('span', 'rw-word is-' + (S.over ? 'over' : S.autoOn ? 'auto' : 'off'), S.over ? K.overWord?.(S) ?? `OVR ${pct(S.overPos)}` : S.autoOn ? K.word(S) : S.autoOn === null ? '—' : offWord));
     const sw = el('div', 'rw-switch' + (views.length === 2 ? ' is-two' : '')); sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', K.off ? 'Auto, override or off' : 'Auto or override');
     views.forEach(([k, t]) => { const b = btn(t, 'v:' + k, 'is-' + k, () => { view = k; said = ''; draw(); }); b.setAttribute('aria-pressed', view === k); sw.append(b); });
     nodes.push(head, sw);
@@ -114,6 +136,7 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
     i.type = 'range'; i.min = min; i.max = max; i.step = step; i.value = value ?? min; i.disabled = !on; i.dataset.f = f; i.setAttribute('aria-label', title); i.setAttribute('aria-valuetext', text(value));
     i.oninput = () => { const x = Number(i.value); set(x); b.textContent = text(x); i.setAttribute('aria-valuetext', text(x)); };
     h.append(el('h4', null, title), el('div', 'spacer'), b); s.append(h, i);
+    s.show = x => { i.value = x; b.textContent = text(x); i.setAttribute('aria-valuetext', text(x)); };
     return s;
   }
   // over a page that is not the override's: one is running, and it goes first
@@ -125,12 +148,12 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
 
   // ── Auto ───────────────────────────────────────────────────────────────────
   function autoPart() {
-    const A = K.auto, lock = A.lockText(S), box = el('div', 'rw-part'), on = can('climate_set') && !sending && ed !== null && !lock;
+    const A = K.auto, all = A.sliders(S), lock = A.lockText(S), box = el('div', 'rw-part'), on = can('climate_set') && !sending && ed !== null && !lock;
     if (S.over) box.append(overNote(`An override is running: the ${A.name} counts once it is over.`, S.autoOn === false && K.off ? 'End the override' : 'Back to Auto'));
     if (ed === null) { box.append(el('div', 'note warn', A.noneText)); return box; }
-    if (S.autoOn === false) box.append(el('div', 'note warn', 'Auto is switched off on FarmNet. Saving switches it on.'));
-    const f = el('div', 'rw-foot'), say = saidBox('No change yet.'), undo = btn('Undo', 'undo', '', () => { ed = { ...base }; said = ''; draw(); });
-    const save = tagCmd(btn(sending ? 'Sending…' : S.autoOn === false ? 'Save and switch on' : 'Save', 'save', 'btn-primary', saveAuto), 'climate_set');
+    if (S.autoOn === false) box.append(el('div', 'note warn', all.length ? 'Auto is switched off on FarmNet. Saving switches it on.' : 'Auto is switched off on FarmNet.'));
+    const f = el('div', 'rw-foot'), say = saidBox(all.length ? 'No change yet.' : ''), undo = btn('Undo', 'undo', '', () => { ed = { ...base }; said = ''; draw(); });
+    const save = tagCmd(btn(sending ? 'Sending…' : S.autoOn === false ? (all.length ? 'Save and switch on' : 'Switch Auto on') : 'Save', 'save', 'btn-primary', saveAuto), 'climate_set');
     const hint = el('div', 'hint');
     const tell = () => {
       if (dirty()) { say.className = 'hint rw-say'; say.textContent = `Change: ${A.change(base, ed, S)}`; }
@@ -138,16 +161,19 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
       undo.hidden = !dirty(); save.disabled = !on || (!dirty() && S.autoOn !== false);
     };
     let last = null;
-    A.sliders(S).forEach(x => {
-      last = slider(x.title, x.f, x.range, x.get(ed), x.text, on, v => { ed = x.set(ed, v, base); said = ''; tell(); });
+    const drawn = [], info = A.info?.(S);
+    if (info) box.append(el('div', 'rw-sec', info));
+    all.forEach(x => {
+      last = slider(x.title, x.f, x.range, x.get(ed), x.text, on, v => { ed = x.set(ed, v, base); drawn.forEach(o => { if (o.x !== x) o.s.show(o.x.get(ed)); }); said = ''; tell(); });
+      drawn.push({ x, s: last });
       last.classList.add('is-auto');
       box.append(last);
     });
     last?.append(hint);
     f.append(say);
-    if (may?.may) f.append(undo, save);
+    if (may?.may && (all.length || S.autoOn === false)) f.append(undo, save);
     tell();
-    box.append(f);
+    if (f.children.length > 1 || say.textContent) box.append(f);
     return box;
   }
   const now = () => JSON.stringify([K.auto.start(S), S.autoOn]);
@@ -158,7 +184,7 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
     const from = K.auto.start(S), text = JSON.stringify(from) === JSON.stringify(want) ? '' : K.auto.change(from, want, S);
     if (!(await confirmDrawer(K.auto.askTitle, K.auto.ask(S, text, want), 'Change it'))) return;
     const list = K.auto.changes(m, from, want);
-    if (S.autoOn === false) list.push([K.auto.block, 'Enable', S.onValue ?? 100]);
+    if (S.autoOn === false) list.push([autoBlock(), 'Enable', S.onValue ?? 100]);
     await send(K.auto.title, 'climate_set', setArgs(list));
   }
   const setArgs = list => ({ ghId: where.ghId, typeId: where.typeId, changes: list.map(([k, param, value]) => ({ funId: Number(m[k].fun.id), devId: where.devId, param, value })) });
@@ -168,7 +194,7 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
     const box = el('div', 'rw-part'), off = S.autoOn === false, f = el('div', 'rw-foot');
     if (S.over) box.append(overNote(off ? 'An override is running: Off counts once it is over.' : 'An override is running: end it, or wait for its end, and Off counts then.', 'End the override'));
     if (S.onDiy) box.append(el('div', 'note warn', 'Its on/off follows periods of the day: it is changed on FarmNet.'));
-    box.append(el('div', 'rw-sec', off ? K.off.isText : K.off.text), f);
+    box.append(el('div', 'rw-sec', off ? say(K.off.isText) : say(K.off.text)), f);
     f.append(saidBox());
     if (may?.may) {
       const b = tagCmd(btn(sending ? 'Sending…' : off ? 'Switch Auto on' : 'Switch off', 'off', 'btn-primary', () => setAuto(off)), 'climate_set');
@@ -180,25 +206,26 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
     if (sending) return;
     const was = S.autoOn;
     if (!(await fresh(() => S.autoOn === was && !S.onDiy))) return;
-    if (!(await confirmDrawer(on ? 'Switch Auto on?' : K.off.askTitle, on ? K.off.onAsk(S) : K.off.ask, on ? 'Switch Auto on' : 'Switch off'))) return;
-    await send(on ? 'Auto' : 'Off', 'climate_set', setArgs([[K.auto.block, 'Enable', on ? S.onValue ?? 100 : S.offValue ?? 0]]), true);
+    if (!(await confirmDrawer(on ? 'Switch Auto on?' : K.off.askTitle, on ? K.off.onAsk(S) : say(K.off.ask), on ? 'Switch Auto on' : 'Switch off'))) return;
+    await send(on ? 'Auto' : 'Off', 'climate_set', setArgs([[autoBlock(), 'Enable', on ? S.onValue ?? 100 : S.offValue ?? 0]]), true);
   }
 
   // ── Override ───────────────────────────────────────────────────────────────
-  const hText = h => (h < 1 ? '30 min' : `${n1(h)} h`);
+  const hText = h => (h < 1 ? `${Math.round(h * 60)} min` : Number.isInteger(Math.round(h * 60) / 30) ? `${n1(h)} h` : hoursOf(Math.round(h * 60) * 60));
   const until = h => { const e = new Date(Date.now() + h * 3600000); return fmtTime(e) + (e.toDateString() !== new Date().toDateString() ? ' tomorrow' : ''); };
   function overPart() {
     const box = el('div', 'rw-part'), on = can(K.overCmd) && !sending, say = el('div', 'hint rw-say');
     if (S.over) {
-      const n = el('div', 'note warn rw-row'); n.append(el('span', null, `Running at ${pct(S.overPos)}${S.overLeft ? `, ${hoursOf(S.overLeft)} left` : ''}.`), el('div', 'spacer'));
+      const n = el('div', 'note warn rw-row'); n.append(el('span', null, `${K.over.onOff ? 'On by override' : `Running at ${pct(S.overPos)}`}${S.overLeft ? `, ${hoursOf(S.overLeft)} left` : ''}.`), el('div', 'spacer'));
       if (on) n.append(tagCmd(btn('End it now', 'end', 'btn-primary', endOver), K.overCmd));
       box.append(n);
     }
     const tell = () => { say.textContent = `Until ${until(ov.hours)}, then ${K.over.back(S)}.`; };
-    const time = slider('For', 'ot', [0.5, 24, 0.5], ov.hours, hText, on, x => { ov.hours = x; tell(); }), chips = el('div', 'rw-chips');
-    [0.5, 1, 2, 4, 12, 24].forEach(h => { const b = btn(hText(h), 'oh' + h, 'rw-chip', () => { ov.hours = h; draw(); }); b.setAttribute('aria-pressed', ov.hours === h); b.disabled = !on; chips.append(b); });
+    const time = slider('For', 'ot', [Math.min(0.5, times.list[0]), times.list[times.list.length - 1], times.list[0] < 0.5 ? times.list[0] : 0.5], ov.hours, hText, on, x => { ov.hours = x; tell(); }), chips = el('div', 'rw-chips');
+    times.list.forEach(h => { const b = btn(hText(h), 'oh' + h, 'rw-chip', () => { ov.hours = h; draw(); }); b.setAttribute('aria-pressed', Math.abs(ov.hours - h) < 0.001); b.disabled = !on; chips.append(b); });
     time.append(chips);
-    box.append(slider(K.over.title, 'op', [0, 100, 5], ov.pos, pct, on, x => { ov.pos = x; }), time);
+    if (!K.over.onOff) box.append(slider(K.over.title, 'op', [0, 100, 5], ov.pos, pct, on, x => { ov.pos = x; }));
+    box.append(time);
     tell();
     const f = el('div', 'rw-foot');
     if (said) f.append(saidBox());
@@ -211,8 +238,8 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
   async function startOver() {
     if (sending) return;
     const { pos, hours } = ov, minutes = Math.round(hours * 60);
-    if (!(await confirmDrawer(K.over.askTitle, K.over.ask(`To ${pct(pos)} until ${until(hours)}, then ${K.over.back(S)}.`), 'Start override'))) return;
-    await send('Override', K.overCmd, { ...target(), changes: pos === 0 ? { mode: 'close', minutes } : { mode: 'hold', value: pos, minutes } });
+    if (!(await confirmDrawer(K.over.askTitle, K.over.ask(`${K.over.onOff ? 'On' : `To ${pct(pos)}`} until ${until(hours)}, then ${K.over.back(S)}.`), 'Start override'))) return;
+    await send('Override', K.overCmd, { ...target(), changes: K.over.onOff ? { mode: 'on', minutes } : pos === 0 ? { mode: 'close', minutes } : { mode: 'hold', value: pos, minutes } });
   }
   async function endOver() {
     if (sending) return;
@@ -225,8 +252,9 @@ export function openMode(fv, { dev, zone }, K, { after } = {}) {
     const box = el('details', 'rw-adv');
     box.open = advanced; box.ontoggle = () => { advanced = box.open; };
     box.append(el('summary', null, 'Advanced'));
+    const shown = typeof K.shown === 'function' ? K.shown(S) : K.shown;
     K.blocks.forEach(k => {
-      const list = (m[k]?.list || []).filter(p => p.EEN !== false && p.SF !== 0 && !K.shown[k]?.includes(p.N));   // shown: already on the page above
+      const list = (m[k]?.list || []).filter(p => p.EEN !== false && p.SF !== 0 && !shown[k]?.includes(p.N));   // shown: already on the page above
       if (!list.length) return;
       const sec = el('div', 'fc-params fvd-sec'); sec.append(el('div', 'cx-kind-label', m[k].fun.name));
       list.forEach(p => { const r = el('div', 'fc-param'), name = String(p.N).trim(); r.append(el('span', null, K.names?.[name] || name), el('b', null, settingText(p) + (isDiy(p) ? ' (DIY)' : ''))); sec.append(r); });

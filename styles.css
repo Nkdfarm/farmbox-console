@@ -4264,6 +4264,7 @@ input.set-cap { width: 5.5em; }
 .rw-switch .is-X[aria-pressed="true"] { background: #d4d4d8; color: #16161a; }
 .rw-switch.is-two { grid-template-columns: repeat(2, 1fr); }
 .rw-sec.is-auto .rw-range { accent-color: var(--accent); }
+.rw-chip.is-dev { min-height: 44px; } .rw-chip.is-dev.btn[aria-pressed="true"] { background: var(--surface-2); border-color: var(--accent); color: var(--text); }
 .rw-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .rw-now { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .rw-now > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }

@@ -368,6 +368,14 @@ const FARMNET = [
       minutes: { type: 'int', min: 10, max: 1440, unit: 'min', label: 'how long (close and hold)' } } } },
     hint: 'A person only: a timed override of one shade screen at priority 1; its Auto settings are not changed and come back at the end.',
     preview: a => a.changes?.mode === 'off' ? 'End the override of a shade screen' : `Shade screen at ${a.changes?.mode === 'hold' ? a.changes?.value ?? '…' : 0} % for ${a.changes?.minutes ?? '…'} min` },
+  // the fogging or a fan (owner, 26 Dec 2026; farmview/switchpage.js). A person's
+  { name: 'switch_override_set', family: 'climate', label: 'Run the fogging or a fan for a time', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
+    args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },
+            devId: { type: 'int', required: true, min: 0, label: 'The fogging or the fan' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
+      mode: { type: 'string', required: true, enum: ['on', 'off'], label: 'on for a time, or end the override' },
+      minutes: { type: 'int', min: 10, max: 1440, unit: 'min', label: 'how long (on only; fogging 240 at most)' } } } },
+    hint: 'A person only: the fogging or one fan runs for a time; its Auto settings are not changed and come back at the end.',
+    preview: a => a.changes?.mode === 'off' ? 'End the override of the fogging or a fan' : `The fogging or a fan on for ${a.changes?.minutes ?? '…'} min` },
   // a roof window kept closed with no end, or back to Auto (owner, 22 Dec 2026). A person's: the AI never proposes it
   { name: 'vent_off_set', family: 'climate', label: 'Keep a roof window closed, or put it back to Auto', pages: ['#/dashboard/overview'], revert: 'B', stageable: false,
     args: { ghId: { type: 'int', required: true, min: 0, label: 'Climate zone' }, typeId: { type: 'int', required: true, min: 0, label: 'Device type' },

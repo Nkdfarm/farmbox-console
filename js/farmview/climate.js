@@ -206,7 +206,7 @@ function deviceCell(kind, label, devs, v, lift, open, zoneFn) {
   c.title = tip;
   // a click opens the device's window (misting, fan, the lift); a cell with no device in FarmNet has none to open
   if (open && kind === 'lift' && lift.name) hit(c, () => open({ dev: lift.name, label: label, zone: zoneFn }), `${label}: details`);
-  else if (open && devs.length) hit(c, () => open({ dev: devs[0].name, label, zone: zoneFn, devs: devs.map(d => ({ name: d.name, label: d.name })) }), `${label}: details`);
+  else if (open && devs.length) hit(c, () => open({ dev: devs[0].name, label, zone: zoneFn, devs: devs.map(d => ({ name: d.name, label: d.name })) }, vals.find(o => o.x != null && o.x > 0)?.d.name), `${label}: details`);
   return c;
 }
 
@@ -277,6 +277,8 @@ export function drawClimate(slot, fv) {
   const openSpec = spec => openDevice(fv, spec, () => last);
   // the strawberry lift has a page of its own, like the roof windows' (owner, 23 Dec 2026)
   const openLift = spec => import('./liftpage.js').then(m => m.openLift(fv, spec));
+  // the fogging and the fans (owner, 26 Dec 2026): all of a kind in one page, opened on one that runs
+  const openSwitch = kind => (spec, on) => import('./switchpage.js').then(m => (kind === 'mist' ? m.openFog : m.openFan)(fv, { dev: on || spec.dev, zone: spec.zone, devs: spec.devs.map(d => d.name) }));
   // and so have the shade screens (owner, 24 Dec 2026)
   const shadeWords = new Map(), shadeTypes = new Map(), shadeOld = new Set();
   const shadeMode = zone => ({ word: shadeWords.get(zone.fn) || null, old: shadeOld.has(zone.fn), open: () => import('./shadepage.js').then(m => m.openShade(fv, { dev: zone.shade, zone: zone.fn }, { after: () => { shadesAt = 0; shades(); } })) });
@@ -423,7 +425,7 @@ export function drawClimate(slot, fv) {
     const devs = (zone.devs || []).filter(d => !HIDDEN.test(d.name));
     const r3 = el('div', 'fvc-row fvc-r-dev');
     const cellsRow = el('div', 'fvc-devs');
-    KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v, undefined, openSpec, zone.fn)));
+    KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v, undefined, openSwitch(kind), zone.fn)));
     if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS, name: zone.liftS?.path?.[1] }, openLift, zone.fn));
     const routes = devs.filter(d => routeOf(d.name)).sort((x, y) => routeOf(y.name).localeCompare(routeOf(x.name)));   // B first: its window opens first
     if (routes.length) cellsRow.append(deviceCell('chiller', 'Water chiller', routes, v, undefined, openSpec, zone.fn));

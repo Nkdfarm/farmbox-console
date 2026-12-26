@@ -8,7 +8,7 @@
 // Reads through askNow (never a kept copy shown as fresh). The kind K:
 //   title, overCmd, state(m) → S (over, overPos, overLeft, moving, autoOn, onValue, offValue, held, onDiy: its on/off follows DIY periods …),
 //   word(S) (the Auto word), auto { name, noneText, lockText(S), start(S) → {…} | null, sliders(S), hint(ed, S), change(from, to, S), changes(m, from, to), askTitle, ask(S, text, to) },
-//   over { title, ask(text), end(S), heldText(S), back(S), onOff?: no position, it is on; hours? { list, start } }, now?(S), overWord?(S), off? { text, ask, block }, notes?(m, S, view), blocks, shown, names?
+//   over { title, ask(text, S), end(S), heldText(S), back(S), onOff?: no position, it is on; hours? { list, start } }, now?(S), overWord?(S), off? { text, ask, block }, notes?(m, S, view), blocks, shown, names?
 import { el, drawer, toast, confirmDrawer, fmtTime } from '../ui.js';
 import { askNow, soft, mayChange, farmnetSlow } from '../farmnet/shell.js';
 import { WM2, isKlux, toWm2 } from '../farmnet/light.js';
@@ -95,12 +95,14 @@ export function openMode(fv, { dev, zone, devs = [] }, K, { after } = {}) {
   // ── drawing ────────────────────────────────────────────────────────────────
   const btn = (text, f, cls, on) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.type = 'button'; if (f) b.dataset.f = f; b.onclick = on; return b; };
   const saidBox = rest => el('div', (/^(Stopped|Not sent)/.test(said) ? 'note bad' : 'hint') + ' rw-say', said || rest || '');
-  // what changes by itself: the time of the reading and its error. Drawn at every reading, also under somebody's hand
-  let errBox = null;
+  // what changes by itself: the time of the reading and its error, what the device does now and its notes. Drawn at every reading, also under somebody's hand
+  let errBox = null, nowBox = null, noteBox = null;
   function paintNow() {
     if (closed) return;
     stamp.textContent = at ? `Read ${fmtTime(at)}` : 'Not read yet';
     if (errBox) { errBox.hidden = !error; errBox.textContent = error ? `FarmNet: ${error}` : ''; }
+    if (S && nowBox) nowBox.textContent = dev + (K.now ? ` · ${K.now(S)}` : '');
+    if (S && noteBox) noteBox.replaceChildren(...(K.notes?.(m, S, view) || []).map(t => el('div', 'note warn', t)));
   }
   const views = [['A', 'Auto'], ['O', 'Override'], ...(K.off ? [['X', 'Off']] : [])];
   const offWord = K.off ? 'OFF' : 'AUTO off';
@@ -116,13 +118,13 @@ export function openMode(fv, { dev, zone, devs = [] }, K, { after } = {}) {
     if (!S) { if (!error) nodes.push(el('div', 'hint', 'Reading FarmNet…')); d.body.replaceChildren(...nodes); paintNow(); return; }
     if (!view) view = S.over ? 'O' : K.off && S.autoOn === false ? 'X' : 'A';
     const head = el('div', 'rw-head'), names = el('div');
-    names.append(el('h3', null, zone), el('div', 'hint', dev + (K.now ? ` · ${K.now(S)}` : '')));
+    names.append(el('h3', null, zone), nowBox = el('div', 'hint'));
     head.append(names, el('div', 'spacer'), el('span', 'rw-word is-' + (S.over ? 'over' : S.autoOn ? 'auto' : 'off'), S.over ? K.overWord?.(S) ?? `OVR ${pct(S.overPos)}` : S.autoOn ? K.word(S) : S.autoOn === null ? '—' : offWord));
     const sw = el('div', 'rw-switch' + (views.length === 2 ? ' is-two' : '')); sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', K.off ? 'Auto, override or off' : 'Auto or override');
     views.forEach(([k, t]) => { const b = btn(t, 'v:' + k, 'is-' + k, () => { view = k; said = ''; draw(); }); b.setAttribute('aria-pressed', view === k); sw.append(b); });
     nodes.push(head, sw);
     if (S.held) nodes.push(el('div', 'note warn', K.over.heldText(S)));
-    (K.notes?.(m, S, view) || []).forEach(t => nodes.push(el('div', 'note warn', t)));
+    noteBox = el('div', 'rw-notes'); nodes.push(noteBox);
     if (may?.may && !may.actions?.[K.overCmd]) nodes.push(el('div', 'note warn', 'The override needs the new version of the farmnet function.'));
     if (may && !may.may) nodes.push(el('div', 'hint', 'To read. The farm\'s Admin and Farm manager change it.'));
     nodes.push(view === 'A' ? autoPart() : view === 'O' ? overPart() : offPart(), advancedPart());
@@ -238,7 +240,7 @@ export function openMode(fv, { dev, zone, devs = [] }, K, { after } = {}) {
   async function startOver() {
     if (sending) return;
     const { pos, hours } = ov, minutes = Math.round(hours * 60);
-    if (!(await confirmDrawer(K.over.askTitle, K.over.ask(`${K.over.onOff ? 'On' : `To ${pct(pos)}`} until ${until(hours)}, then ${K.over.back(S)}.`), 'Start override'))) return;
+    if (!(await confirmDrawer(K.over.askTitle, K.over.ask(`${K.over.onOff ? 'On' : `To ${pct(pos)}`} until ${until(hours)}, then ${K.over.back(S)}.`, S), 'Start override'))) return;
     await send('Override', K.overCmd, { ...target(), changes: K.over.onOff ? { mode: 'on', minutes } : pos === 0 ? { mode: 'close', minutes } : { mode: 'hold', value: pos, minutes } });
   }
   async function endOver() {

@@ -61,7 +61,7 @@ export function screensCard(farm) {
     }
   };
   const refresh = async () => {
-    try { paint(await rpc('kiosk_screens', { p_farm: farm.id }) || []); }
+    try { paint(await rpc('kiosk_screens', { p_farm: farm.id }, { quiet: true }) || []); }
     catch (e) { body.textContent = ''; body.append(el('div', 'note bad', say(e))); }
   };
   refresh();

@@ -434,7 +434,12 @@ export async function api(path, opts = {}) {
 // the answer, every joiner its own copy (structuredClone), an error goes to all of them.
 let readGen = 0;
 const joinable = new Map();
-const readsMoved = () => { readGen++; };
+const readsMoved = () => { readGen++; changes++; };
+// moves with every change known here, made in this tab or told by another device: what was read before it may be out of date. FarmNet's
+// function is left out: a page of it asks every 5 s, and what it does is in no list of the database but its own log
+let changes = 0;
+const QUIET_READ = /^\/(functions\/v1\/farmnet|rest\/v1\/rpc\/(ai_chat_latest|ai_permissions|ai_cards_waiting|farmnet_commands|valve_zones|operations))$/;
+export const changeMark = () => changes;
 addEventListener('fbc:moved', readsMoved);   // live.js: somebody else changed something
 const plainRead = opts => Object.keys(opts).every(k => k === 'method' || k === 'body');
 async function api0(path, opts = {}) {
@@ -454,7 +459,12 @@ async function api1(path, opts, read) {
   // the key and the person are fixed when the request leaves: an answer landing after a sign-out (or after the
   // next person signed in) must not be kept, nor kept under somebody else's name (review 3 Oct 2026)
   const s0 = session, key = read ? keyOf(path, opts) : null, t0 = Date.now(), k0 = kioskTicket;
-  if (!read) readGen++;
+  const changing = !read && !opts.quiet && path !== '/functions/v1/farmnet';
+  // these, asked quietly, are reads (FarmNet's own, what the assistant, the refill bar and the history ask as a page opens): beside one, the same question of a page
+  // and of the menu still goes once (26 Dec 2026). Not every quiet call: the entrance screen's PIN changes who is asking
+  const moves = !read && !(opts.quiet && QUIET_READ.test(path));
+  if (moves) readGen++;
+  if (changing) changes++;
   try {
     const body = await live(path, opts);
     setOnline(true);
@@ -481,7 +491,8 @@ async function api1(path, opts, read) {
     servedFromCopy(copy.saved_at);
     return copy.body;
   } finally {
-    if (!read) readGen++;   // a read asked while the change was on its way does not answer one asked after it
+    if (moves) readGen++;   // a read asked while the change was on its way does not answer one asked after it
+    if (changing) changes++;
   }
 }
 

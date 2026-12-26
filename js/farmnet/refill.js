@@ -13,7 +13,7 @@ const tell = (r, ok) => { toast(r?.warning ? r.warning : ok, r?.warning ? 'bad' 
 
 // ── for every page: the bar, and the device alerts ─────────────────────────
 // the log's rows for a page of FarmNet (kept like its other reads)
-export const refillLog = farm => refillRows(n => commandLog(farm, n));
+export const refillLog = farm => refillRows(n => commandLog(farm, n), Date.now(), farm.id);
 // a unit's open refills with what FarmNet shows of them. One look a minute: the bar and the device alerts share it
 const looks = new Map();
 export function refillWatch(unit, open, now = false) {

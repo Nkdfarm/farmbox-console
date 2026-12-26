@@ -72,7 +72,7 @@ async function check(unit, kinds, seen, told) {
   // Choices kept before this kind existed have no 'refill': on
   if (kinds.refill !== false && !BOX) jobs.push((async () => {
     const { refillRows, refillsOf } = await import('./farmnet/refill-state.js');
-    const open = refillsOf(await refillRows(n => rpc('farmnet_commands', { p_farm: unit.id, p_limit: n }, { quiet: true })));
+    const open = refillsOf(await refillRows(n => rpc('farmnet_commands', { p_farm: unit.id, p_limit: n }, { quiet: true }), Date.now(), unit.id));
     if (!open.length) return;
     (await (await import('./farmnet/refill.js')).refillWatch(unit, open)).forEach(({ refill: r, look }) => look.warns.filter(w => w.bad).forEach(w => found.push({ always: true,
       key: `refill:${r.id}:${w.key}`, title: `Refill mode · ${unit.name || ''}`.replace(/ · $/, ''), body: w.text, route: 'farmnet/irrigation' })));

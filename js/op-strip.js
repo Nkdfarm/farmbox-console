@@ -28,6 +28,8 @@ import { navigate, locate, highlight } from './ai-build-ui.js';
 import { canonical } from './moved.js';   // an old page in the log is where that page is now (17 Dec 2026)
 
 const LIMIT = 200, STEP_MS = 1500, STALE_MS = 60000;
+// folded, only its "N changes today" shows: read well after the page it opens with, and every ten minutes at most (26 Dec 2026)
+const FOLDED_WAIT = 8000, FOLDED_STALE = 600000;
 const ROUTE = /^#\/[a-z0-9_/-]*$/;
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SVG = {
@@ -47,7 +49,7 @@ let opts = { open: false, all: false, thisPage: false }, user = null;
 let ops = [], groups = {}, readKey = '', readAt = 0, state = 'idle', errText = '';
 let items = [], flat = [], marker = null, selId = null;
 const expanded = new Set(), folded = new Set();
-let play = null, tip = null, pop = null, again = null, reading = null;
+let play = null, tip = null, pop = null, again = null, reading = null, later = null;
 
 const route = () => (typeof location !== 'undefined' ? (location.hash || '').split('?')[0] : '');
 const dayOf = iso => farmDayOf(new Date(iso));
@@ -77,13 +79,22 @@ export function stripRouteChanged() {
   if (u !== user) { user = u; loadOpts(); }
   closePop(); hideTip();
   const key = `${ctx.farm()?.id || ''}|${unitsOf().join(',')}`;
-  if (key !== readKey || Date.now() - readAt > STALE_MS) read(key !== readKey);
-  else refilter();
+  if (opts.open) { if (key !== readKey || Date.now() - readAt > STALE_MS) read(key !== readKey); else refilter(); return; }
+  if (key !== readKey) { reading = null; ops = []; groups = {}; readKey = ''; readAt = 0; state = 'idle'; marker = null; selId = null; }   // another unit's count is not this one's, nor one still on its way
+  refilter();
+  clearTimeout(later); later = null;
+  if (key !== readKey || Date.now() - readAt > FOLDED_STALE) later = setTimeout(() => { later = null; if (!play) read(key !== readKey); }, FOLDED_WAIT);
+}
+// opened: what it shows is read now, unless it was a moment ago
+function unfolded() {
+  clearTimeout(later); later = null;
+  const key = `${ctx?.farm()?.id || ''}|${unitsOf().join(',')}`;
+  if (state !== 'ok' || key !== readKey || Date.now() - readAt > STALE_MS) read(key !== readKey);
 }
 // sign-out: nothing of the last person's log stays
 export function forgetStrip() {
   stopPlay(); closePop(); hideTip();
-  clearTimeout(again); reading = null;   // an answer still on its way lands nowhere
+  clearTimeout(again); clearTimeout(later); later = null; reading = null;   // an answer still on its way lands nowhere
   ops = []; groups = {}; readKey = ''; state = 'idle'; marker = null; selId = null; user = null; expanded.clear(); folded.clear();
   if (root) paint();
 }
@@ -152,7 +163,7 @@ function paint() {
   const fold = iconBtn(SVG.fold, opts.open ? 'Fold the history' : 'Open the history', 'tls-fold');
   fold.setAttribute('aria-expanded', String(opts.open));
   fold.setAttribute('aria-controls', 'tlBody');
-  fold.onclick = () => { opts.open = !opts.open; saveOpts(); if (!opts.open) { stopPlay(); closePop(); } paint(); root.querySelector('.tls-fold')?.focus(); };
+  fold.onclick = () => { opts.open = !opts.open; saveOpts(); if (!opts.open) { stopPlay(); closePop(); } else unfolded(); paint(); root.querySelector('.tls-fold')?.focus(); };
   root.append(fold);
   if (!opts.open) {
     const label = el('button', 'tls-label', 'History');

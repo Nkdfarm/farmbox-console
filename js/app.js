@@ -3,7 +3,7 @@ import { getSession, signIn, signInPin, BOX, signOut, me, select, rpc,
          connection, onConnection, newPage, reconnect, pruneData } from './api.js';
 import { el, toast, icon, avatar, pref, setPhotos, loading, setFarmTz, setMyRoles, closeAllDrawers, busy, fmtDate, fmtTime } from './ui.js';
 import { roleLabel } from './people.js';
-import { apiBusy, copySavedAt, rpcOnce } from './api.js';
+import { apiBusy, changeMark, copySavedAt, rpcOnce } from './api.js';
 import { saveCopies, firstWait, oneTab, AGAIN } from './offline-copies.js';
 import { watchForUpdates, VERSION, finishUpdate, checkForUpdate, updateNow } from './update.js';
 import { forgetPass } from './cameras.js';
@@ -548,6 +548,7 @@ function forgetConversations() {
 // the last person, a start that failed on the network was never retried and a reconnect drew the
 // last person's farm with the new token
 function resetState() {
+  dotSeen = { id: null, at: 0, mark: -1 };
   booted = false; farm = null; farms = []; choices = []; myRoles = []; setMyRoles([]);
   startError = null; startRetried = false; bootBar = null;
   liveOpen(null);
@@ -830,14 +831,30 @@ function paintTabs(sec, active) {
   nav.append(tabList(sec, tabs, active[0]));   // on a phone, instead of the row
 }
 
-// the side menu's dot on Pest & diseases (0099): the worst open case or trap on the farm
+// what the menu reads for itself, once the page on screen has asked for its own and been answered: 0.4 s with nothing on its way,
+// 5 s at most (a FarmNet page never stops asking). `now`: at once. One wait at a time: the last page opened counts
+let menuTurn = 0;
+async function afterPage(now) {
+  const turn = ++menuTurn, end = Date.now() + 5000;
+  for (let quiet = 0; !now && quiet < 2 && Date.now() < end;) {
+    await new Promise(r => setTimeout(r, 200));
+    if (turn !== menuTurn) return;
+    quiet = apiBusy() ? 0 : quiet + 1;
+  }
+  paintPestDot(); paintRailNumbers();
+}
+// the side menu's dot on Pest & diseases (0099): the worst open case or trap on the farm. Asked at every page until 26 Dec 2026; now when
+// the farm changed, something was changed (here or on another device), or two minutes have passed
+let dotSeen = { id: null, at: 0, mark: -1 };
 async function paintPestDot() {
   const a = document.querySelector('.rail a[data-route="ipm"]');
   if (!a || !farm) return;
   // a site: the worst of its units (0.7.158)
   const rank = { red: 3, orange: 2, green: 1 };
   const asked = farm;
-  const ds = await Promise.all(unitsOf(farm).map(u => rpc('pest_dot', { p_farm: u.id }).catch(() => null)));
+  if (dotSeen.id === farm.id && dotSeen.mark === changeMark() && Date.now() - dotSeen.at < 120000) return;
+  dotSeen = { id: farm.id, at: Date.now(), mark: changeMark() };
+  const ds = await Promise.all(unitsOf(farm).map(u => rpc('pest_dot', { p_farm: u.id }).catch(() => { dotSeen.at = 0; return null; })));   // not read: asked again at the next page
   if (farm !== asked) return;              // switched FarmBox meanwhile: that farm's dot is not this one's
   const d = ds.reduce((a, x) => (rank[x] || 0) > (rank[a] || 0) ? x : a, null);
   a.querySelector('.rail-dot')?.remove();
@@ -891,7 +908,7 @@ async function paintRefill(now = false) {
   const turn = ++refillTurn;                       // a slow older look never paints over a newer one
   const got = await Promise.all(unitsOf(f).map(async u => {
     try {
-      const open = refillsOf(await refillRows(n => rpc('farmnet_commands', { p_farm: u.id, p_limit: n }, { quiet: true })));
+      const open = refillsOf(await refillRows(n => rpc('farmnet_commands', { p_farm: u.id, p_limit: n }, { quiet: true }), Date.now(), u.id));
       return open.length ? await (await import('./farmnet/refill.js')).refillWatch(u, open, now) : [];
     } catch { return null; }
   }));
@@ -912,8 +929,9 @@ async function route() {
   // drawn, so a change made on Team or the Crop planner before that told no phone, and after a switch of FarmBox the
   // console went on speaking on the channel of the site it had left
   liveOpen(booted && farm ? farm.id : null);
-  paintPestDot();
-  paintRailNumbers();
+  // beside the page, after it (26 Dec 2026): the menu's dot and numbers wait until the page has its own answers. The Dashboard reads the
+  // same two lists as the numbers: asked together they are asked once
+  afterPage(currentRoute().sec === 'dashboard');
   paintRefill();
   const { sec, tab, arg } = currentRoute();
   routeArg = arg;

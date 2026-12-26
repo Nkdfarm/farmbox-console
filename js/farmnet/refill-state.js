@@ -19,10 +19,19 @@ const noAnswer = r => !r.ok && /^no answer/.test(String(r.answer || ''));
 // ordinary day; when they are all recent (an AI build, a busy afternoon) many more are read, whatever they name (another mixer's refill
 // says nothing of this one): an open refill
 // must never fall off the end of the list (verifier, 19 Dec 2026)
-export async function refillRows(read, now = Date.now()) {
+// `unit`: the long list is then read once in LONG_FOR, not at every look (26 Dec 2026: 500 rows every 30 s, on every busy day). The
+// short list is always read, and joins the kept long one only when they overlap: its oldest row is in it, so nothing lies between them.
+const LONG_FOR = 10 * 60000, long = new Map();   // unit → { rows, ids, at }
+export async function refillRows(read, now = Date.now(), unit = null) {
   const rows = await read(ROWS) || [];
   if (rows.length < ROWS || now - Date.parse(rows[rows.length - 1].at) > 3 * DAY) return rows;
-  return await read(500) || rows;
+  const join = more => { const have = new Set(rows.map(r => r.id)); return [...rows, ...more.filter(r => !have.has(r.id))]; };
+  const kept = unit && long.get(unit);
+  if (kept && now >= kept.at && now - kept.at < LONG_FOR && kept.ids.has(rows[rows.length - 1].id)) return join(kept.rows);
+  const more = await read(500);
+  if (!more) return rows;
+  if (unit) long.set(unit, { rows: more, ids: new Set(more.map(r => r.id)), at: now });
+  return join(more);
 }
 
 // the open refills of a farm: [{ id, centre, mixer, at, by, until, lapsed, unsure }], from those rows. Only refill_end

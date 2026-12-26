@@ -11,7 +11,7 @@
 import { el, addDays, farmToday, fmtDate, fmtLocalDay, fmtNum, parseYmd, ymd } from '../ui.js';
 import { rpc } from '../api.js';
 import { askPast } from './shell.js';
-import { DAYS_BEFORE, dayOfRecords, isCycle, kindOf, logOf, valveIdsOf, valveNames, valvesToRead, withSignals } from './irrigation-records.js';
+import { DAYS_BEFORE, cleanSources, dayOfRecords, isCycle, kindOf, logOf, valveIdsOf, valveNames, valvesToRead, withSignals } from './irrigation-records.js';
 import { plannedOn, programsOn, sunOnDay } from './irrigation-schedule.js';
 import { dayOf, programOn, sunOf } from './windows-plan.js';
 import { placeOf } from './bays.js';
@@ -181,8 +181,10 @@ export async function readDay(farm, centre, now, day, had = null) {
   const valves = valvesToRead(programs, [], records, day, programs.map(p => p.on));
   const valveRecs = await each(valves, had?.valveRecs, async d => logOf(await askPast(farm, 'irrigation_records', { id: centre, type: 1, devId: d, start: day, stop: day }), d));
   // the log lacks a cycle's openings when FarmNet lost its run: they are in the valves' signal
-  const signals = valves.length ? await askPast(farm, 'source_history', { srcId: valves.map(d => `1/${centre}/0/${d}/2`).join(','), startTime: `${day} 00:00`, endTime: `${day} 23:59` }).catch(() => null) ?? had?.signals : null;
-  if (valves.length && !signals) missed = true;
+  // (and a disinfector's lost run in its lamp's)
+  const heard = [...valves.map(d => `1/${centre}/0/${d}/2`), ...now.cleaners.flatMap(d => cleanSources(centre, d))];
+  const signals = heard.length ? await askPast(farm, 'source_history', { srcId: heard.join(','), startTime: `${day} 00:00`, endTime: `${day} 23:59` }).catch(() => null) ?? had?.signals : null;
+  if (heard.length && !signals) missed = true;
   const fillRecs = await each(now.mixers, had?.fillRecs, listOf('fert_records'));
   const cleanRecs = await each(now.cleaners, had?.cleanRecs, listOf('disi_records'));
   return { records, valveRecs: withSignals(valveRecs, signals, valveNames(programs.map(p => p.set.par)), day, 1440), signals, fillRecs, cleanRecs, unread: valves.filter(d => !valveRecs[d]), missed, programs, sun, plan, since: kept?.since || null };

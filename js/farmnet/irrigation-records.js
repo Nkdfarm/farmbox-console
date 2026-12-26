@@ -178,6 +178,54 @@ export function fillsOn(records, name, day) {
     }).sort((x, y) => x.a - y.a);
 }
 
+// A disinfector's runs from its own signals (owner, 26 Dec 2026: "why the dismart realized shoots are not visible?"): FarmNet lists
+// a run once it has ended and loses the one under way when its controller starts again (26 Dec, about 02:18: the 00:01 run is in no
+// record). Its UV lamp's switch says when it cleaned, its flow how much. Asked in one question with the valves' signals.
+// Minutes: NEAR, a lamp run shorter is none; EDGE, what sticks out of a listed run by less is that run's (the lamp comes on 2 to 4 min
+// after it starts, goes off up to 2 after it ends, and is written every minute or two); SILENT, no reading for longer: not known, so not cleaned
+const LAMP = 9, FLOW = 4, NEAR = 3, EDGE = 6, SILENT = 10;
+export const cleanSources = (centre, id) => [LAMP, FLOW].map(k => `1/${centre}/2/${id}/${k}`);
+// signals: source_history's answer → [{ a, b: minutes, vol, open: the lamp was still on at the last reading }]; [] when it says nothing
+export function lampRuns(signals, centre, id, day) {
+  const rows = Array.isArray(signals?.dataList) ? signals.dataList : [];
+  const [lamp, flow] = cleanSources(centre, id).map(k => (Array.isArray(signals?.idList) ? signals.idList : []).findIndex(x => String(x?.id ?? '') === k) + 1);
+  if (!lamp) return [];
+  const value = (r, i) => { const v = i ? num(r?.[i]) : null; return v === 65535 ? null : v; };   // 65535: no reading
+  const out = [];
+  let run = null, last = null;
+  rows.forEach(r => {
+    const at = String(r?.[0] ?? ''), m = at.startsWith(day) ? tod(at) : null, v = value(r, lamp);
+    if (m === null || v === null) return;
+    if (run && m - last.m > SILENT) { run.open = false; out.push(run); run = null; last = null; }
+    if (run) { run.b = m; if (last && m > last.m) run.vol += (Math.max(0, last.flow) * Math.min(m - last.m, 5)) / 60; }
+    if (v > 0) { run ||= { a: m, b: m, vol: 0, open: true }; last = { m, flow: value(r, flow) ?? 0 }; }
+    else if (run) { run.open = false; out.push(run); run = null; last = null; }
+  });
+  if (run) out.push(run);
+  return out;
+}
+// the runs FarmNet lists (fillsOn's) and those only the lamp shows; now: it cleans at this moment, or whether it does is not known: a
+// lamp still on is the run going on → { bars, since: when that one began, null when the lamp does not say }
+export function withLamp(bars, runs, now = false) {
+  const going = now ? runs.find(r => r.open) || null : null;
+  // a run in the list is that one: only what it does not cover is added
+  const extra = runs.filter(r => r !== going).flatMap(r => bars.reduce((left, k) => left.flatMap(([a, b]) => (k.b <= a || k.a >= b ? [[a, b]] : [[a, k.a], [k.b, b]])), [[r.a, r.b]])
+    .filter(([a, b]) => b - a >= (bars.some(k => k.b === a || k.a === b) ? EDGE : NEAR)).map(([a, b]) => ({ a, b, vol: r.vol * ((b - a) / (r.b - r.a)), recipe: null, why: '', manual: false, signal: true })));
+  // the lamp on since a run that is listed by now, or that one's end not read yet: the going run began at that end
+  return { bars: [...bars, ...extra].sort((x, y) => x.a - y.a), since: going ? bars.reduce((a, k) => (k.a <= a + NEAR && k.b > a ? k.b : a), going.a) : null };
+}
+// One line of a disinfector on a day → { bars, since }. name: its program; names: every program of the machine; first: the machine's
+// first line, which takes a run whose program has another name now and those only the lamp shows (it does not say which program ran;
+// what any of them has listed is not told twice). going: it cleans now, or that is not known (a kept copy of its status)
+export function cleansOf({ records, signals, centre, id, day, name, names, first, going }) {
+  const several = names.length > 1;
+  const mine = (records || []).filter(r => { const n = String(r?.NM ?? '').trim(); return !several || n === name || (first && !names.includes(n)); });
+  const listed = fillsOn(mine, null, day);
+  if (several && !first) return { bars: listed, since: null };
+  const lamp = withLamp(several ? fillsOn(records, null, day) : listed, lampRuns(signals, centre, id, day), going);
+  return { bars: [...listed, ...lamp.bars.filter(b => b.signal)].sort((x, y) => x.a - y.a), since: several ? null : lamp.since };
+}
+
 // What each mixer mixes now, from the centre's status (irrigation_detail) → [{ mixer, recipe, to, state, left, on, fill: the day tank's }]; on: the
 // mixer runs (else it is opening its valves). FarmNet keeps the filling of the day tank in a mixer's list all day, "Wait Run",
 // also while a crop program waters through that mixer: that row is not a run (owner, 19 Dec 2026: "the day tank recipe looks

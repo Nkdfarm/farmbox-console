@@ -1,5 +1,5 @@
 {
-  "version": "0.51.04",
+  "version": "0.51.05",
   "released": "2026-12-26",
-  "note": "Sensor outage alert on the Overview"
+  "note": "Dismart runs that FarmNet lost are shown"
 }

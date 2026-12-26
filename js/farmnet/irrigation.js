@@ -41,7 +41,7 @@ import { refillsOf } from './refill-state.js';
 import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, programsNow, readDay } from './irrigation-day.js';
-import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, fillsOn, fromDayTank, handStartsToday, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, sumpId, sumpLevel, switchedOnToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
+import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, cleanSources, fillsOn, fromDayTank, handStartsToday, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, sumpId, sumpLevel, switchedOnToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
 import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table, valveZones } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -128,8 +128,10 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       // which shows a shot while the valve log does not list it yet (owner, 16 Dec 2026: "no blue dot on EBB New of this
       // morning" — its 06:34–06:44 shot was in the signal, not in the log). Not filled for every valve (Bay 5 and NFT
       // Group stayed 0 on 16 Dec): a valve whose signal is 0 simply adds nothing.
-      const signals = valves.length ? await soft(ask(farm, 'source_history', {
-        srcId: valves.map(d => `1/${c.id}/0/${d}/2`).join(','), startTime: `${day} 00:00`, endTime: nowLocal().slice(0, 16) })) : { v: null };
+      // The disinfectors' lamp and flow in the same question, for a run FarmNet lost (26 Dec 2026)
+      const heard = [...valves.map(d => `1/${c.id}/0/${d}/2`), ...cleaners.flatMap(d => cleanSources(c.id, d.id))];
+      const signals = heard.length ? await soft(ask(farm, 'source_history', {
+        srcId: heard.join(','), startTime: `${day} 00:00`, endTime: nowLocal().slice(0, 16) })) : { v: null };
       return { programs, manual, formulas, records, params, mixProgs, mixPars, mixers, fillRecs, cleaners, suns, valveRecs, signals, tree };
     }));
     const live = (await extra).v || { temp: null, chiller: null, routes: null, level: null, sump: null, probe: null, airPump: null };
@@ -219,7 +221,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
         const of = cleaners.find(x => x.id === d.id), progs = of?.progs.length ? of.progs : [{ p: null, par: null }];
         const r = past ? past.data.cleanRecs?.[d.id] : of?.recs.v?.record;
         return progs.map(x => decorate => cleanRow(ctx, c, d, { ...x, all: progs.map(y => String(y.p?.NM ?? '').trim()), first: progs[0].p?.ID },
-          { records: r, unread: !r, day: past ? past.day : today, past: !!past, stale: !fresh, open: () => openCleaning(ctx, c, d, live.routes) }, decorate));
+          { records: r, signals: past ? past.data.signals : signals.v, unread: !r, day: past ? past.day : today, past: !!past, stale: !fresh, open: () => openCleaning(ctx, c, d, live.routes) }, decorate));
       });
 
       const th = el('div', 'fc-head fc-subhead');

@@ -11,7 +11,7 @@ import { askNow, bad, nowLocal, num, short } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { historyOf } from './irrigation-actions.js';
 import { kindIcon, pct as at } from './irrigation-day.js';
-import { fillsOn, tod } from './irrigation-records.js';
+import { cleansOf, fillsOn, tod } from './irrigation-records.js';
 import { CHILLER, DAYS_MODE, WEEK, chillerDiff, chillerWrong, cleaningDiff, cleansOnDay, cutShort, daysText, daysWrong, deviceOf, hhmm, hours, perDay, readChiller, readCleaning, runSince, secsOf, timesText, timesWrong } from './cleaning-plan.js';
 
 const DAY = 86400;
@@ -102,8 +102,8 @@ export async function openCleaning(ctx, c, d, routes) {
 // ── its line on the 24-hour clock, under all the programs (owner, 20 Dec 2026): the times it is set to, pale, and the runs FarmNet
 // lists, solid; the run going on is not listed until it ends, so it is drawn from the machine's status. A press opens the window.
 // x: { p: its program or null (not read), par: in full or null, all: every program's name }; records: the machine's (unread: FarmNet
-// did not give them); past: the day on show is not today (then what was planned is not known); stale: a kept copy of the status
-export function cleanRow(ctx, c, d, x, { records, unread, day, past, stale, open }, decorate) {
+// did not give them); signals: the day's signals, its lamp's and its flow's among them, for a run FarmNet lost; past: the day on show is not today (then what was planned is not known); stale: a kept copy of the status
+export function cleanRow(ctx, c, d, x, { records, signals, unread, day, past, stale, open }, decorate) {
   const { p, par } = x, name = String(p?.NM ?? '').trim(), was = par ? readCleaning(par) : null;
   const row = el('div', 'ir-row is-open is-clean'), several = x.all.length > 1;
   row.dataset.clean = `${d.id}-${p?.ID ?? 0}`; row.dataset.kind = 'uv';
@@ -111,12 +111,12 @@ export function cleanRow(ctx, c, d, x, { records, unread, day, past, stale, open
   row.onclick = open;
   row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
 
-  // a run whose program has another name now belongs to the first line
-  const mine = (records || []).filter(r => { const n = String(r?.NM ?? '').trim(); return !several || n === name || (p?.ID === x.first && !x.all.includes(n)); });
-  const bars = fillsOn(mine, null, day), vol = bars.reduce((a, b) => a + b.vol, 0), broke = bars.filter(b => cutShort(b.why));
   const now = past ? null : tod(nowLocal());
   const run = past || stale || !d.run ? null : (d.disiList || []).find(y => !several || (String(y?.N ?? '').trim() === name && /^(running|正在运行|运行中)$/i.test(String(y?.ST ?? '').trim()))) || (several ? null : {});
-  const since = run && was ? runSince(was.slots, now, bars) : null;
+  const { bars, since: lit } = cleansOf({ records, signals, centre: c.id, id: d.id, day, name, names: x.all, first: !several || p?.ID === x.first, going: !past && (stale || !!d.run) });
+  const vol = bars.reduce((a, b) => a + b.vol, 0), broke = bars.filter(b => cutShort(b.why));
+  // the lamp comes on some minutes after the run's time: then it is that time
+  const set = run && was ? runSince(was.slots, now, bars) : null, since = !run ? null : lit === null || (set !== null && lit >= set && lit - set <= 6) ? set : lit;
   const left = /^\d+:\d{2}/.exec(String(run?.TM ?? ''))?.[0];
 
   const title = el('b', null, several ? `${d.name} · ${name}` : d.name); title.prepend(kindIcon('uv'));
@@ -134,8 +134,8 @@ export function cleanRow(ctx, c, d, x, { records, unread, day, past, stale, open
   if (!past && was?.timed && was.on !== false && cleansOnDay(was.days, day) !== false) {
     was.slots.filter(s => s.use && s.st !== null && s.et !== null && s.et > s.st).forEach(s => piece('ir-plan', s.st / 60, s.et / 60, `planned ${hhmm(s.st)}–${hhmm(s.et)} · ${hours(s.et - s.st)}`));
   }
-  bars.forEach(b => piece(`ir-done${cutShort(b.why) ? ' is-cut' : ''}`, b.a, b.b, `cleaned ${hhmm(b.a * 60)}–${hhmm(b.b * 60)} · ${hours((b.b - b.a) * 60)}${b.vol > 0 ? ` · ${fmtNum(b.vol, 2)} m³` : ''}`
-    + `${b.manual ? ' · started by hand' : ''}${b.why ? ` · ended: ${b.why}` : ''}`));
+  bars.forEach(b => piece(`ir-done${cutShort(b.why) ? ' is-cut' : ''}`, b.a, b.b, `cleaned ${b.signal ? 'about ' : ''}${hhmm(b.a * 60)}–${hhmm(b.b * 60)} · ${hours((b.b - b.a) * 60)}${b.vol > 0 ? ` · ${fmtNum(b.vol, 2)} m³` : ''}`
+    + `${b.manual ? ' · started by hand' : ''}${b.signal ? ` · ${unread ? 'FarmNet\'s list was not read' : 'not in FarmNet\'s list'}: from its UV lamp` : ''}${b.why ? ` · ended: ${b.why}` : ''}`));
   if (run && now !== null) piece('ir-done is-now', since ?? now, now, `cleaning now${since === null ? '' : ` since ${hhmm(since * 60)}`}${left ? ` · ${left} left` : ''}. FarmNet lists a run once it has ended`);
   decorate(tr);
   if (unread) { const n = el('span', 'ir-fill-note hint', 'its runs could not be read'); if (tr.querySelector('.ir-plan, .ir-done')) tr.title = n.textContent; else tr.append(n); }

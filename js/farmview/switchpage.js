@@ -24,7 +24,7 @@ export function wayOf(m) {
 export function switchState(m, way) {
   const n = (b, k) => m[b]?.n(k) ?? null, s = stateOf(m), b = m[way], en = b?.get('Enable') || null;
   const [A, Z] = way === 'humid' ? ['Start RH', 'Stop RH'] : ['Start Temp', 'Stop Temp'], start = b?.get(A) || null, stop = b?.get(Z) || null;
-  return { way, over: s.over, overLeft: s.overLeft, moving: false, running: (n('status', 'Switch Status') ?? 0) > 0,
+  return { way, over: s.over, overLeft: s.overLeft, moving: false, running: (n('status', 'Switch Status') ?? 0) > 0, between: (n('status', 'Active') ?? 0) > 0,
     start: start ? val(start.V) : null, stop: stop ? val(stop.V) : null, now: n(way, way === 'humid' ? 'Measured RH' : 'Measured Temp'),
     every: n('pulse', 'Pulse Period'), lasts: n('pulse', 'Pulse Width'), signal: signalOf(m),
     autoOn: en ? (val(en.V) ?? 0) > 0 : null, onValue: en ? val(en.H) : null, offValue: en ? val(en.L) : null,
@@ -54,7 +54,8 @@ function kind({ title, thing, care, hours }) {
     title, overCmd: 'switch_override_set', state: m => switchState(m, fog ? 'humid' : wayOf(m)), word: S => (two(S) ? `AUTO ${text(S)(S.start)}` : 'AUTO'), overWord: () => 'OVR ON',
     // "S1_CirFan2" → "Circ. fan 2"; a name not of that form stays FarmNet's
     devName: x => String(x).replace(/^(S\d+_)?Cir\w*?Fan(\d*)$/i, (_, _s, n) => `Circ. fan${n ? ' ' + n : ''}`).replace(/_/g, ' '),
-    now: S => (S.running ? 'running now' : 'not running now'),
+    // a pulse has a pause: FarmNet's Switch Status is 0 in it, its Active stays on (seen on the fogging, 26 Dec 2026)
+    now: S => (S.running ? 'running now' : S.between && pulse(S) ? 'running, between two pulses' : 'not running now'),
     auto: {
       name: 'Auto setting', title: 'Auto', block: S => S.way, noneText: `FarmNet shows no Auto setting for this device.`, askTitle: `Change the Auto of ${thing.toLowerCase()}?`,
       lockText: S => (S.diy ? 'These settings follow periods of the day: they are changed on FarmNet.' : null),

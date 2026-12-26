@@ -11,7 +11,7 @@
 import { el, addDays, farmToday, fmtDate, fmtLocalDay, fmtNum, parseYmd, ymd } from '../ui.js';
 import { rpc } from '../api.js';
 import { askPast } from './shell.js';
-import { DAYS_BEFORE, cleanSources, dayOfRecords, isCycle, kindOf, logOf, valveIdsOf, valveNames, valvesToRead, withSignals } from './irrigation-records.js';
+import { DAYS_BEFORE, cleanSources, dayOfRecords, isCycle, joinSignals, kindOf, logOf, signalHalves, valveIdsOf, valveNames, valvesToRead, withSignals } from './irrigation-records.js';
 import { plannedOn, programsOn, sunOnDay } from './irrigation-schedule.js';
 import { dayOf, programOn, sunOf } from './windows-plan.js';
 import { placeOf } from './bays.js';
@@ -183,7 +183,8 @@ export async function readDay(farm, centre, now, day, had = null) {
   // the log lacks a cycle's openings when FarmNet lost its run: they are in the valves' signal
   // (and a disinfector's lost run in its lamp's)
   const heard = [...valves.map(d => `1/${centre}/0/${d}/2`), ...now.cleaners.flatMap(d => cleanSources(centre, d))];
-  const signals = heard.length ? await askPast(farm, 'source_history', { srcId: heard.join(','), startTime: `${day} 00:00`, endTime: `${day} 23:59` }).catch(() => null) ?? had?.signals : null;
+  const asked = async () => { const out = []; for (const half of signalHalves(day)) out.push(await askPast(farm, 'source_history', { srcId: heard.join(','), ...half })); return joinSignals(out); };
+  const signals = heard.length ? await asked().catch(() => null) ?? had?.signals : null;
   if (heard.length && !signals) missed = true;
   const fillRecs = await each(now.mixers, had?.fillRecs, listOf('fert_records'));
   const cleanRecs = await each(now.cleaners, had?.cleanRecs, listOf('disi_records'));

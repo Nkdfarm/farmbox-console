@@ -29,6 +29,10 @@ const keyArgs = a => {
   if (s === null || e === null) return a;
   const { startTime, endTime, ...rest } = a;
   const now = fnTime(nowLocal());
+  // the day's signals in two halves (irrigation-records.js signalHalves): the morning is one key, while it runs and once it is over
+  const day = String(startTime).slice(0, 10), from = String(startTime).slice(11, 16), till = String(endTime);
+  if (from === '00:00' && till.startsWith(day) && till.slice(11, 16) <= '11:59') return { ...rest, day, to: 'noon' };
+  if (from === '12:00' && till.startsWith(day) && now !== null && Math.abs(e - now) < 5 * 60000) return { ...rest, day, from, to: 'now' };
   if (/ 00:00(:00)?$/.test(String(startTime)) && now !== null && Math.abs(e - now) < 5 * 60000)
     return { ...rest, day: String(startTime).slice(0, 10), to: 'now' };
   return { ...rest, span: Math.round((e - s) / 60000) };
@@ -38,6 +42,10 @@ const keepGet = k => {
   if (!raw) return null;
   try { const c = JSON.parse(raw); return c && Date.now() - c.at < KEEP_MAX ? c : null; } catch { return null; }
 };
+// from when on a kept answer of this question is whole and never changes again: the signals of a morning, 5 min after noon. null: any other
+const wholeFrom = a => { const k = keyArgs(a); return k?.to === 'noon' ? fnTime(`${k.day} 12:05`) : null; };
+// and its rows reach noon: an answer that came late, or from a FarmNet that was behind, is asked again
+const isWhole = (c, from) => from !== null && c.at >= from && fnTime(c.v?.dataList?.at(-1)?.[0]) >= from - 15 * 60000;
 function keepPut(k, v) {
   if (v === undefined) return;
   let raw;
@@ -62,17 +70,17 @@ export function forgetFarmnet() {
 const keptAt = new WeakMap();
 export const keptAtOf = v => (v && typeof v === 'object' ? keptAt.get(v) ?? null : null);
 const fromKept = c => { if (c.v && typeof c.v === 'object') keptAt.set(c.v, c.at); return c.v; };
-export function cached(k, load) {
+export function cached(k, load, whole = null) {   // whole: wholeFrom's; such an answer is not old, whenever it was read
   if (replaying) {
     const c = keepGet(k);
     if (!c) { missed = true; return Promise.reject(new Error('not kept')); }
-    oldest = Math.min(oldest, c.at);
+    if (!isWhole(c, whole)) oldest = Math.min(oldest, c.at);
     return Promise.resolve(fromKept(c));
   }
   return load().then(v => { keepPut(k, v); return v; }, e => {
     const c = unreached(e) ? keepGet(k) : null;
     if (!c) throw e;
-    fellBack = Math.min(fellBack, c.at);
+    if (!isWhole(c, whole)) fellBack = Math.min(fellBack, c.at);
     return fromKept(c);
   });
 }
@@ -261,9 +269,10 @@ function refreshBehind(k, load, log = false) {
 // age too), so the page says so and has nothing to press but Pause, Resume and Stop until they have come — each part as its own
 // lists come (opts.parts, ctx.waits), and what only shows what ran (history) keeps nothing locked.
 let lists = null;   // the draw under way, when it may be drawn before its lists: { first, since: when the page opened, at: the oldest one still on its way, parts, late: key → its part }
-function keptForNow(k, max, load, slow = false, log = false) {
+function keptForNow(k, max, load, slow = false, log = false, whole = null) {
   if (!autoRead || replaying) return null;
   const c = keepGet(k);
+  if (c && isWhole(c, whole)) return c;   // not asked again, at the opening either; a Refresh by hand does
   if (!c || (autoRead === 'open' && Date.now() - c.at >= (slow || lists?.first ? OPEN_MAX : max))) return null;
   if (Date.now() - c.at >= max) {
     refreshBehind(k, load, log);
@@ -281,7 +290,7 @@ export const ask = (farm, action, args = {}, now = false) => {
   const live = LIVE.has(action);
   const read = () => fnRead({ farm: farm.id, action, args, ...(live ? { live: true } : {}) }).then(r => r?.data);
   const log = action === 'irrigation_records' && args.devId !== undefined;
-  const load = log ? () => oneValveLog(read) : read;
+  const load = log ? () => oneValveLog(read) : read, whole = action === 'source_history' ? wholeFrom(args) : null;
   if (live) {
     if (liveSeen && !replaying) liveSeen.push({ farm, action, args });
     const f = liveFlying.get(k);
@@ -289,7 +298,7 @@ export const ask = (farm, action, args = {}, now = false) => {
     if (f && !replaying && autoRead && (!f.done || Date.now() - f.done < liveReuse)) return sameLive(f.p);
   } else {
     const slow = SLOW.has(action) && !now;
-    const c = keptForNow(k, slow ? SLOW_MAX : MID_MAX, load, slow, log);
+    const c = keptForNow(k, slow ? SLOW_MAX : MID_MAX, load, slow, log, whole);
     if (c) return Promise.resolve(c.v);
     // a read that failed lately (and so has no kept answer) is not asked again by a beat before MID_MAX either
     const f = failedAt.get(k);
@@ -297,8 +306,8 @@ export const ask = (farm, action, args = {}, now = false) => {
   }
   // the kept copy being drawn: FarmNet is not asked, so a miss is no failure of FarmNet's (22 Dec 2026: it was noted as one, and
   // the live draw that follows showed "not kept" for up to 30 s instead of asking) and a hit does not end one
-  if (replaying) return cached(k, load);
-  const p = cached(k, load).then(v => { failedAt.delete(k); return v; }, e => { failedAt.set(k, { at: Date.now(), e }); throw e; });
+  if (replaying) return cached(k, load, whole);
+  const p = cached(k, load, whole).then(v => { failedAt.delete(k); return v; }, e => { failedAt.set(k, { at: Date.now(), e }); throw e; });
   if (live) {
     const rec = { p, done: 0 };
     liveFlying.set(k, rec);
@@ -308,6 +317,8 @@ export const ask = (farm, action, args = {}, now = false) => {
   }
   return p;
 };
+// is an answer to this question kept (a page drawn from its copy that can do without)
+export const isKept = (farm, action, args = {}) => !!keepGet(`${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`);
 // FarmNet now, never the kept copy: what an editor builds a change on (the answer is still kept for the pages)
 export const askNow = (farm, action, args = {}) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;

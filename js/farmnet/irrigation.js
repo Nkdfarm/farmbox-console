@@ -41,8 +41,8 @@ import { refillsOf } from './refill-state.js';
 import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, programsNow, readDay } from './irrigation-day.js';
-import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, cleanSources, fillsOn, fromDayTank, handStartsToday, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, sumpId, sumpLevel, switchedOnToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
-import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table, valveZones } from './shell.js';
+import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, cleanSources, fillsOn, fromDayTank, handStartsToday, joinSignals, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, signalHalves, sumpId, sumpLevel, switchedOnToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
+import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, isKept, isReplay, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table, valveZones } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
 const T = { RAW: 4, DAY: 5, DISINFECTED: 6, NOT_DISINFECTED: 7, ACID: 8 };
@@ -130,8 +130,16 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       // Group stayed 0 on 16 Dec): a valve whose signal is 0 simply adds nothing.
       // The disinfectors' lamp and flow in the same question, for a run FarmNet lost (26 Dec 2026)
       const heard = [...valves.map(d => `1/${c.id}/0/${d}/2`), ...cleaners.flatMap(d => cleanSources(c.id, d.id))];
-      const signals = heard.length ? await soft(ask(farm, 'source_history', {
-        srcId: heard.join(','), startTime: `${day} 00:00`, endTime: nowLocal().slice(0, 16) })) : { v: null };
+      const halves = signalHalves(day, tod(nowLocal())).map(h => ({ srcId: heard.join(','), ...h }));
+      const signals = heard.length ? await soft((async () => {
+        const out = [];
+        // one after the other, as the valves' logs. The afternoon not given, or not kept yet in the copy a page opens on: the morning alone
+        for (const h of halves) {
+          if (!out.length) out.push(await ask(farm, 'source_history', h));
+          else if (!isReplay() || isKept(farm, 'source_history', h)) await ask(farm, 'source_history', h).then(v => out.push(v), () => {});
+        }
+        return joinSignals(out);
+      })()) : { v: null };
       return { programs, manual, formulas, records, params, mixProgs, mixPars, mixers, fillRecs, cleaners, suns, valveRecs, signals, tree };
     }));
     const live = (await extra).v || { temp: null, chiller: null, routes: null, level: null, sump: null, probe: null, airPump: null };

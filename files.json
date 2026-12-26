@@ -1,5 +1,5 @@
 {
-  "version": "0.52.02",
+  "version": "0.52.03",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,7 +8,7 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "aeaddbf62e0685bd2edee0dbb6106541eac8b75d" },
+    { "path": "index.html", "git": "2fa2b5f85d226d63064a29a27843613b26c7cc6e" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
@@ -44,10 +44,10 @@
     { "path": "js/farmnet/commands.js", "git": "ef308a66169762e301e3e9f79ec686fc741bab0f" },
     { "path": "js/farmnet/control.js", "git": "4e6003c5704d9550fac10352b61b073bc724b8d8" },
     { "path": "js/farmnet/irrigation-actions.js", "git": "a54ef6659f940dd6c9b671a588bb4da7596cf436" },
-    { "path": "js/farmnet/irrigation-day.js", "git": "4ac2646c98a3562eab7070881da12b336d17b572" },
-    { "path": "js/farmnet/irrigation-records.js", "git": "149206b58f3463bd6350d7f266fded73e0276530" },
+    { "path": "js/farmnet/irrigation-day.js", "git": "128a9a70bd1fccc4aa6016f6a1c9791ab0134a12" },
+    { "path": "js/farmnet/irrigation-records.js", "git": "e27ae8efcb37285dd72981c7a1e7909e7250037a" },
     { "path": "js/farmnet/irrigation-schedule.js", "git": "7b4c8381d285c74b03681e1d26bba0bbb19836e3" },
-    { "path": "js/farmnet/irrigation.js", "git": "ef120a2f23ce9c9faf155eeb8eda926c9fb46871" },
+    { "path": "js/farmnet/irrigation.js", "git": "8ac164f3602cd7a162f655936ee112b80f63e83c" },
     { "path": "js/farmnet/light.js", "git": "a4c8c65f5b37aa2af9460e8ef19d24703bb3ef03" },
     { "path": "js/farmnet/mixing.js", "git": "e96159d1fef3fdef245d15b5a6d0a079015c7518" },
     { "path": "js/farmnet/overview.js", "git": "732371e50c619dd90736cc8ac07791bf19a0eafe" },
@@ -56,7 +56,7 @@
     { "path": "js/farmnet/refill-state.js", "git": "7c0acde04b7daf029d79065a52e47f66e9d0cfd3" },
     { "path": "js/farmnet/refill.js", "git": "50a25f5858ca5ec7a476b954e85117df98c0b4fe" },
     { "path": "js/farmnet/sensors.js", "git": "a0e88607c8cdd638865cae9a6e29876b7aaf62ea" },
-    { "path": "js/farmnet/shell.js", "git": "e627721f437bcf7837fd3a23a6472b0d534b72b4" },
+    { "path": "js/farmnet/shell.js", "git": "98e0b97e8c8843e0f7bae687368eab0ee605f53d" },
     { "path": "js/farmnet/suncycle.js", "git": "f951060eb8c1c47494f22c57fcfbc180b26382b5" },
     { "path": "js/farmnet/valves.js", "git": "c03376fc43687b427f866700ec5ee3a5b6a3c1f1" },
     { "path": "js/farmnet/windows-plan.js", "git": "9929afd12e2d9e11016efdead6626f4c99a14c75" },
@@ -186,7 +186,7 @@
     { "path": "js/ui.js", "git": "5b31d5c1ecf3f079bac02245da92a4f855c35e4e" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "644bc2433803c2dbb73d5c37680dc65cd84edbfc" },
+    { "path": "js/update.js", "git": "5e09ce39100f5ffbc1084a33c6963c0ffba53c18" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -210,7 +210,7 @@
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
     { "path": "styles.css", "git": "74de94c8d8e3250c4ae4238ac518d4baa3bb596b" },
-    { "path": "sw.js", "git": "823880c8b0a618f4eddcc3872e9b3336accce3e8" },
-    { "path": "version.json", "git": "e6a931d355d1f53d41171c9c52166d7f15aa01dc" }
+    { "path": "sw.js", "git": "e6944804760286f4329543b9d66d3c69de277103" },
+    { "path": "version.json", "git": "66e1ea0913f71117c2ae11365b805e4eb59ad816" }
   ]
 }

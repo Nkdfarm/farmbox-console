@@ -432,6 +432,24 @@ export function valvesToRead(programs, params, records, day, ons = []) {
 // each valve's name, by number, from the programs' settings
 export const valveNames = params => Object.fromEntries(params.flatMap(par => (Array.isArray(par?.SRC) ? par.SRC : []).flatMap(x => x?.VAL || [])).map(v => [Number(v?.ID), String(v?.NM ?? '').trim()]));
 
+// A day's signals are asked in two halves (26 Dec 2026: Strawberry's shots of 1 min, half of them not drawn): of up to 12 h
+// FarmNet gives every minute, of longer every second one, and a short shot falls between two. now: minutes, today; null: a past day
+// → source_history's times. The half that is over is kept (shell.js ask), so a re-read of today asks for one half, as it always did
+export function signalHalves(day, now = null) {
+  const hm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+  const till = now === null ? 1439 : Math.min(1439, now);
+  return [[0, Math.min(719, till)], ...(till >= 720 ? [[720, Math.max(721, till)]] : [])].map(([a, b]) => ({ startTime: `${day} ${hm(a)}`, endTime: `${day} ${hm(b)}` }));
+}
+// the halves' answers as one; null when one was not given (half a day's signal would tell a run's start wrong). 65535: no reading
+export function joinSignals(halves) {
+  if (!halves.length || halves.some(h => !Array.isArray(h?.dataList) || !Array.isArray(h?.idList))) return null;
+  const idList = [...new Map(halves.flatMap(h => h.idList).map(x => [x?.id, x])).values()];
+  return { ...halves[0], idList, dataList: halves.flatMap(h => {
+    const at = idList.map(x => h.idList.findIndex(y => y?.id === x?.id) + 1);
+    return h.dataList.map(r => [r[0], ...at.map(i => (i ? r[i] : '65535'))]);
+  }) };
+}
+
 // A day's openings: FarmNet's valve log, and from its "Switch Status" signal (source_history, to the minute or two) those the log does
 // not list — a cycle program's come in it only once its run closes (16 Dec 2026), and never when the run is lost: NFT's of 23 Dec 2026,
 // 00:02 to 17:46, are in the signal alone (owner, 24 Dec: "looks as not irrigation on nft yesterday"). A past day's now is 1440. A signal within 3 min of a logged opening is that

@@ -1,5 +1,5 @@
 {
-  "version": "0.52.08",
+  "version": "0.52.09",
   "released": "2026-12-27",
-  "note": "The irrigation clock follows FarmNet's own order, and one program at a time on a pump"
+  "note": "Irrigation clock: restarts in red, the time now in blue"
 }

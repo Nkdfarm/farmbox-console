@@ -1880,8 +1880,8 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .ir-axis .ir-track:has(.ir-sunhour) { height: 28px; }
 .ir-sunhour.is-set { color: var(--text-muted); }
 /* FarmNet restarted: every cycle began again (27 Dec 2026) */
-.ir-restart { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dotted var(--warning); }
-.ir-now { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--error); }
+.ir-restart { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dotted var(--error); }
+.ir-now { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--accent); }
 .ir-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; --rc: var(--text-muted); --rc-done: var(--accent); }
 .ir-key span { display: inline-flex; align-items: center; gap: 6px; }
 .ir-key i { position: relative; display: inline-block; width: 18px; height: 10px; top: auto; bottom: auto; margin: 0; }

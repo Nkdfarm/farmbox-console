@@ -1,5 +1,5 @@
 {
-  "version": "0.52.08",
+  "version": "0.52.09",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,7 +8,7 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "800237add7c82c22ee979fd806fc8542c0184c62" },
+    { "path": "index.html", "git": "30a7d9fa5b950c48255b268010d4de14b9e48c4e" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
@@ -186,7 +186,7 @@
     { "path": "js/ui.js", "git": "cb41ccef28e4a8f89bebdfe7b2e75446349f7672" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "3f49cb034c17a3eb092f569b03e26f63f9a5b772" },
+    { "path": "js/update.js", "git": "5d01f321ee6992f55e91913abd9dc42df8d1297f" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -209,8 +209,8 @@
     { "path": "manifest.json", "git": "fb4a965e077b7e3c91f8e49e880047a9ec35b89f" },
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
-    { "path": "styles.css", "git": "9d5b1c0d2f7e6ccb1133dc0ec8090687733e3e9e" },
-    { "path": "sw.js", "git": "7704f375b687bc8df991245718f3ef21b5b3445b" },
-    { "path": "version.json", "git": "afa29aebf4ebc51999e13b2f7aaf1e4d74de0cae" }
+    { "path": "styles.css", "git": "12e6727517de43733485b7c440cba7009a32bae5" },
+    { "path": "sw.js", "git": "553c76c8482fc26056e9cfc2ea5834d29cb8710c" },
+    { "path": "version.json", "git": "259566523d4e103704259bb6284c53b01bcaa758" }
   ]
 }

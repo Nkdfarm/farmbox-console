@@ -8,7 +8,7 @@
 // Reads through askNow (never a kept copy shown as fresh). The kind K:
 //   title, overCmd, state(m) → S (over, overPos, overLeft, moving, autoOn, onValue, offValue, held, onDiy: its on/off follows DIY periods …),
 //   word(S) (the Auto word), auto { name, noneText, lockText(S), start(S) → {…} | null, sliders(S), hint(ed, S), change(from, to, S), changes(m, from, to), askTitle, ask(S, text, to) },
-//   over { title, ask(text, S), end(S), heldText(S), back(S), onOff?: no position, it is on; hours? { list, start } }, now?(S), overWord?(S), off? { text, ask, block }, notes?(m, S, view), blocks, shown, names?
+//   over { title, ask(text, S), end(S), heldText(S), back(S), onOff?: no position, it is on; hours? { list, start } }, now?(S), overWord?(S), off? { text, ask, block }, more?(m, ask, where) (one more read), notes?(m, S, view), blocks, shown, names?
 import { el, drawer, toast, confirmDrawer, fmtTime } from '../ui.js';
 import { askNow, soft, mayChange, farmnetSlow } from '../farmnet/shell.js';
 import { WM2, isKlux, toWm2 } from '../farmnet/light.js';
@@ -68,6 +68,7 @@ export function openMode(fv, { dev, zone, devs = [] }, K, { after } = {}) {
       }
       const got = deviceOf((await askNow(unit, 'climate_params', { ghId: where.ghId, typeId: where.typeId }))?.funList, dev);
       if (!got.status || !got.override) throw new Error(`FarmNet sent no settings for ${dev}`);
+      if (K.more) await K.more(got, (action, args) => askNow(unit, action, args), where);
       return got;
     })());
     if (closed || my !== seq || where0 !== where) return false;
@@ -195,7 +196,7 @@ export function openMode(fv, { dev, zone, devs = [] }, K, { after } = {}) {
   function offPart() {
     const box = el('div', 'rw-part'), off = S.autoOn === false, f = el('div', 'rw-foot');
     if (S.over) box.append(overNote(off ? 'An override is running: Off counts once it is over.' : 'An override is running: end it, or wait for its end, and Off counts then.', 'End the override'));
-    if (S.onDiy) box.append(el('div', 'note warn', 'Its on/off follows periods of the day: it is changed on FarmNet.'));
+    if (S.onDiy) box.append(el('div', 'note warn', S.rule ? 'It follows a rule set on FarmNet: it is switched off there. The override works from here.' : 'Its on/off follows periods of the day: it is changed on FarmNet.'));
     box.append(el('div', 'rw-sec', off ? say(K.off.isText) : say(K.off.text)), f);
     f.append(saidBox());
     if (may?.may) {

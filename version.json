@@ -1,5 +1,5 @@
 {
-  "version": "0.52.05",
+  "version": "0.52.06",
   "released": "2026-12-27",
-  "note": "The chiller's fan is shown with the chiller"
+  "note": "The fan page shows the temperature the fans follow"
 }

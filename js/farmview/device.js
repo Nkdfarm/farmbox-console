@@ -297,15 +297,17 @@ function open(title, subtitle, read, paint, opts = {}) {
   return { redo, footer: d.footer, again: () => run(true), closed: () => closed };
 }
 
-// the device window. spec: { dev, label, zone, devs?: [{ name, label }] (a cell that holds several), vent?: bool }; ctx: { fv, state() }
+// the device window. spec: { dev, label, zone, devs?: [{ name, label, zone? }] (a cell that holds several; zone: its own, when FarmNet lists it in another), vent?: bool }; ctx: { fv, state() }
 export function openDevice(fv, spec, getState) {
   const unit = fv.farm, cache = {}, wcache = {};
   let sel = Math.max(0, (spec.devs || []).findIndex(d => d.name === spec.dev));
   const cur = () => (spec.devs && spec.devs[sel]) || { name: spec.dev, label: spec.label };
+  const zoneNow = () => cur().zone || spec.zone;
+  const where = () => (cur().zone && cur().zone !== spec.zone ? `FarmNet lists it in ${cur().zone}` : spec.zone);
   const isVent = !!spec.vent && hasWind(fv.site);
   const head = cur();
   const title = head.label || head.name;
-  const sub = `${head.name === title ? '' : head.name + ' · '}${spec.zone}`;
+  const sub = `${head.name === title ? '' : head.name + ' · '}${where()}`;
   const read = async () => {
     const c = cur(), state = getState?.();
     if (isVent) {
@@ -313,14 +315,14 @@ export function openDevice(fv, spec, getState) {
       const vm = vs.v?.map.get(c.name) || null, rule = await soft(readStormRule(unit, vm));
       return { m: vm, rule: rule.v || null, ruleErr: rule.e || null, models: vs.v?.map, e: vs.e || (vs.v && !vs.v.map.get(c.name) ? `FarmNet's vent list has no ${c.name}.` : null), vErrs: vs.v?.errors || [], w: w.v || null, we: w.e || null, state };
     }
-    const r = await soft(readDevice(unit, cache, spec, c.name));
+    const r = await soft(readDevice(unit, cache, { ...spec, zone: zoneNow() }, c.name));
     return { m: r.v || null, e: r.e || null, state };
   };
   const paint = (got, redo) => {
     const nodes = [];
     if (spec.devs && spec.devs.length > 1) {        // which of the cell's devices is on show: a view choice, nothing sent
       const sw = el('div', 'fvd-pick'); sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', 'Device shown');
-      spec.devs.forEach((d, i) => { const b = el('button', 'fvd-pickbtn' + (i === sel ? ' is-on' : ''), d.label || d.name); b.type = 'button'; b.onclick = () => { sel = i; const c = cur(); redo(c.label || c.name, `${c.name === (c.label || c.name) ? '' : c.name + ' · '}${spec.zone}`); }; sw.append(b); });
+      spec.devs.forEach((d, i) => { const b = el('button', 'fvd-pickbtn' + (i === sel ? ' is-on' : ''), d.label || d.name); b.type = 'button'; b.onclick = () => { sel = i; const c = cur(); redo(c.label || c.name, `${c.name === (c.label || c.name) ? '' : c.name + ' · '}${where()}`); }; sw.append(b); });
       nodes.push(sw);
     }
     if (got.error) nodes.push(bad(got.error));
@@ -337,8 +339,8 @@ export function openDevice(fv, spec, getState) {
   const win = open(title, sub, read, paint, isVent ? { foot: 'Refreshed every 30 s while open' } : {});
   // every setting of the zone, by device type, this device's first: FarmNet › Climate's Setpoints… (that page went, 21 Dec 2026)
   const sp = el('button', 'btn', 'Setpoints…'); sp.type = 'button';
-  sp.title = `Every setting of ${spec.zone} as FarmNet holds them, by device type; changed here by the farm's Admin and Farm manager`;
-  sp.onclick = () => openSetpoints(fv, spec.zone, cur().name);
+  sp.onmouseenter = sp.onfocus = () => { sp.title = `Every setting of ${zoneNow()} as FarmNet holds them, by device type; changed here by the farm's Admin and Farm manager`; };
+  sp.onclick = () => openSetpoints(fv, zoneNow(), cur().name);
   win.footer.append(sp);
   if (!isVent) return;
   // every roof window together, the zones and their settings (21 Dec 2026)

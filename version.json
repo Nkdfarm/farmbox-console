@@ -1,5 +1,5 @@
 {
-  "version": "0.52.04",
+  "version": "0.52.05",
   "released": "2026-12-27",
-  "note": "Harvests, orders and hours are counted once"
+  "note": "The chiller's fan is shown with the chiller"
 }

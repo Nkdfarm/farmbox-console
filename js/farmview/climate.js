@@ -149,7 +149,10 @@ const KINDS = [
   ['mist', /mist|fog|spray|humid/i, 'Misting'],
   ['fan', /fan|circ/i, 'Fan'],
 ];
-const kindOf = name => (KINDS.find(k => k[1].test(name)) || [null])[0];
+// the chiller's own fan (owner, 27 Dec 2026): FarmNet lists it in the Strawberries zone, where it was taken for the house's fan
+const CHILLER_FAN = /^cooling[\s_-]*fan$/i;
+const isChillerFan = d => CHILLER_FAN.test(d.name.trim());
+const kindOf = name => (CHILLER_FAN.test(name.trim()) ? null : (KINDS.find(k => k[1].test(name)) || [null])[0]);
 // devices FarmNet lists in a zone that the board leaves out (owner, 9 Dec 2026: "remove cooling pump")
 const HIDDEN = /cooling[\s_-]*pump/i;
 // the water chiller (owner, 12 Dec 2026): FarmNet has no device of that name, only its two water routes, "Route A" and
@@ -193,6 +196,7 @@ function deviceCell(kind, label, devs, v, lift, open, zoneFn) {
     on = b != null && b > 0;
     badge = a == null && b == null ? '—' : on ? 'ON' : 'OFF';
     tip = `Water chiller: ${badge === '—' ? 'no reading' : badge} · Route A (round the chiller) ${say(a)} · Route B (through the chiller) ${say(b)}`;
+    vals.filter(o => isChillerFan(o.d)).forEach(o => { tip += ` · its fan ${o.x == null ? 'no reading' : o.x > 0 ? 'ON' : 'OFF'}`; });
     if (a != null && b != null && (a > 0) === (b > 0)) tip += ` · both routes ${a > 0 ? 'open' : 'closed'}: check in FarmNet`;
   } else if (!devs.length) {
     c.classList.add('is-none'); badge = '—'; tip = `No ${label.toLowerCase()} in FarmNet for this zone`;
@@ -206,7 +210,7 @@ function deviceCell(kind, label, devs, v, lift, open, zoneFn) {
   c.title = tip;
   // a click opens the device's window (misting, fan, the lift); a cell with no device in FarmNet has none to open
   if (open && kind === 'lift' && lift.name) hit(c, () => open({ dev: lift.name, label: label, zone: zoneFn }), `${label}: details`);
-  else if (open && devs.length) hit(c, () => open({ dev: devs[0].name, label, zone: zoneFn, devs: devs.map(d => ({ name: d.name, label: d.name })) }, vals.find(o => o.x != null && o.x > 0)?.d.name), `${label}: details`);
+  else if (open && devs.length) hit(c, () => open({ dev: devs[0].name, label, zone: zoneFn, devs: devs.map(d => ({ name: d.name, label: isChillerFan(d) ? 'Chiller fan' : d.name, zone: d.zoneFn })) }, vals.find(o => o.x != null && o.x > 0)?.d.name), `${label}: details`);
   return c;
 }
 
@@ -428,13 +432,15 @@ export function drawClimate(slot, fv) {
     KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v, undefined, openSwitch(kind), zone.fn)));
     if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS, name: zone.liftS?.path?.[1] }, openLift, zone.fn));
     const routes = devs.filter(d => routeOf(d.name)).sort((x, y) => routeOf(y.name).localeCompare(routeOf(x.name)));   // B first: its window opens first
-    if (routes.length) cellsRow.append(deviceCell('chiller', 'Water chiller', routes, v, undefined, openSpec, zone.fn));
+    // its fan with it, whatever the zone FarmNet lists it in; on a farm with no route it stays a chip of its zone
+    const fans = plan.zones.flatMap(z => (z.devs || []).filter(isChillerFan).map(d => ({ ...d, zoneFn: z.fn }))), routed = plan.zones.some(z => (z.devs || []).some(d => routeOf(d.name)));
+    if (routes.length) cellsRow.append(deviceCell('chiller', 'Water chiller', [...routes, ...fans], v, undefined, openSpec, zone.fn));
     // the air pump: a cell of its own, like the chiller, only where the zone has one (owner, 21 Dec 2026; it was a chip)
     const airPumps = devs.filter(d => AIR_PUMP.test(d.name.trim()));
     if (airPumps.length) cellsRow.append(deviceCell('air', 'Air pump', airPumps, v, undefined, openSpec, zone.fn));
     cellsRow.style.gridTemplateColumns = `repeat(${cellsRow.children.length}, minmax(0, 1fr))`;
     r3.append(cellsRow);
-    const odd = devs.filter(d => !kindOf(d.name) && !routeOf(d.name) && !AIR_PUMP.test(d.name.trim()));
+    const odd = devs.filter(d => !(routed && isChillerFan(d)) && !kindOf(d.name) && !routeOf(d.name) && !AIR_PUMP.test(d.name.trim()));
     if (odd.length) {
       const chips = el('div', 'fvc-chips');
       odd.forEach(d => {

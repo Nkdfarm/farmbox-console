@@ -343,6 +343,8 @@ async function switchSun(ctx, c, p, name, to) {
   const problems = W.checkDiy('en', en, body, new Set((srcs.v || []).map(x => x.id)),
     { switchOn: to, offNow: !W.enNowOf(par, en).some(Boolean), lim: par.EN });
   if (problems.length) { toast(`Not sent: on/off — ${problems[0]}`, 'bad'); return null; }
+  // never on while it may run together with the others on its pump (owner, 27 Dec 2026): set to wait for them first
+  if (to && Number(par.CMD) === 1) await runCommand('program_set', { id: c.id, proId: p.ID, changes: { cmd: 0 } }, { ctx, summary: `Sun cycle · ${name}: waits for the others on its pump` });
   return runCommand('diy_edit', { id: c.id, type: 0, proId: p.ID, SR: W.srsOf(par).en, diy: body, ...(to ? { switch_on: true } : {}) },
     { ctx, summary: `Sun cycle · ${name}: switched ${to ? 'on' : 'off'} from its row` });
 }

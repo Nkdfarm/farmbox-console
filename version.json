@@ -1,5 +1,5 @@
 {
-  "version": "0.52.07",
+  "version": "0.52.08",
   "released": "2026-12-27",
-  "note": "Roof windows: settings FarmNet did not answer are asked again within seconds"
+  "note": "The irrigation clock follows FarmNet's own order, and one program at a time on a pump"
 }

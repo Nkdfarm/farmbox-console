@@ -256,9 +256,12 @@ export function simulate(plan, sun) {
   }
   return { starts, perPeriod, on };
 }
+// FarmNet's own time between two steps (a pause that ended and the shot, a shot that ended and the next in the queue): 4 to 10 s
+// on FB1's valves, 25 to 27 Dec 2026. Small, but it adds up: NFT's 48 shots drift by 5 min a day
+export const LAG = 6;
 // how FarmNet chains the shots of a day → { kOf: the period of a second of the day, nextBound: the next period start,
 // nextAfter: the first shot after one that ended }
-function chainOf(plan, d) {
+export function chainOf(plan, d) {
   const kOf = s => periodAt(d, ((s % DAY) + DAY) % DAY);
   const nextBound = s => {   // the next period start after s
     let best = null;
@@ -269,14 +272,16 @@ function chainOf(plan, d) {
   // countdown is the new period's interval from that same end (16 Dec 2026, EBB New: a 06:33 shot, P1 359 min, P2 999 min;
   // no 12:42 shot — at 13:40 FarmNet's countdown said 23:22, the 06:43 end + 999 min). So the next shot is the first
   // moment, period by period from the end, at which the period's interval has passed since the end (at a period's start
-  // when it passed already); a period set to no irrigation is skipped.
+  // when it passed already); a period set to no irrigation is skipped, and the one after it begins with a shot whatever the pause:
+  // the program is switched on again there ("Irrig. Once at Start Time"; Strawberry, 27 Dec 2026: watered at 06:01, again at 07:16)
   const nextAfter = (end, waited = false, from = end) => {
+    let at0 = waited;
     for (let g = 0; g < 8; g++) {
       const off = plan.periods[kOf(from)]?.off, bound = nextBound(from);
       if (off !== null && off !== undefined) {
-        const c = waited ? from : Math.max(from, end + Math.max(60, Math.round(off * 60)));
+        const c = at0 ? from : Math.max(from, end + Math.max(60, Math.round(off * 60)) + LAG);
         if (c < bound) return c;
-      }
+      } else at0 = true;
       from = bound;
     }
     return null;
@@ -299,7 +304,7 @@ export function nextShot(plan, sun, raw, now, says) {
   const { kOf, nextBound, nextAfter } = chainOf(plan, d), k = kOf(now), bound = nextBound(now);
   if (plan.periods[k].off !== null && says < Math.min(bound, DAY)) return says;
   if (!(raw?.[k] > 0)) return says;
-  const at = bound < DAY ? nextAfter(says - raw[k], false, bound) : null;
+  const at = bound < DAY ? nextAfter(says - raw[k], plan.periods[k].off === null, bound) : null;
   if (at !== null && at < DAY) return at;
   const first = plan.days?.mode ? null : simulate(plan, sun).starts[0];   // not every day: which day is next is not worked out here
   return first ? first.at + DAY : null;
@@ -313,35 +318,36 @@ export function medianVolume(records, name) {
 }
 
 // what the person should know but may still send: the first cycle at the anchor falls in a period that is OFF
-export function warningsOf(plan, sun) {
+export function warningsOf(plan, sun, sim = simulate(plan, sun)) {
   const d = dayOf(plan, sun); if (!d) return [];
   // (no anchor since 21 Nov 2026: the cycle starts when the program is switched on)
   // a shot that starts before a period with no irrigation and runs into it (owner, 17 Dec 2026: EBB New's 2 afternoon
   // cycles gave 328 min off and an 18:19–18:29 shot, P3 from 18:20; FarmNet closed the program's run at 18:20 that day)
-  return cutShots(plan, sun).map(x => `The ${clock(x.at)} irrigation runs ${Math.ceil(x.over / 60)} min into the ${PERIOD_NAME[x.into]} (no irrigation): FarmNet stops the program there, so it may be cut short. A shorter cycle ends it in time.`);
+  return cutShots(plan, sun, sim).map(x => `The ${clock(x.at)} irrigation runs ${Math.ceil(x.over / 60)} min into the ${PERIOD_NAME[x.into]} (no irrigation): FarmNet stops the program there, so it may be cut short. A shorter cycle ends it in time.`);
 }
 export const PERIOD_NAME = ['morning', 'afternoon', 'night'];
 // a cycle longer than its period: at most one irrigation there, and none on a day when the one before was not long enough ago
-export function longCycles(plan, sun) {
-  const d = dayOf(plan, sun), sim = simulate(plan, sun); if (!d) return [];
+export function longCycles(plan, sun, sim = simulate(plan, sun)) {
+  const d = dayOf(plan, sun); if (!d) return [];
   return plan.periods.flatMap((_, k) => { const c = cycleOf(plan, k), len = d.periods[k].len;
     return c !== null && len > 0 && c > len ? [`Every ${span(c)} is longer than the ${PERIOD_NAME[k]} (${span(Math.round(len / 60) * 60)}): ${sim.perPeriod[k] ? 'it waters once at most' : 'it does not water at all on a day like today'}.`] : []; });
 }
 // With a night, the first morning irrigation does not come with the morning's start: FarmNet counts the pause from the last shot's
 // end (owner, 25 Dec 2026: "usually the first shot in the morning is sync with the period start"). Said when it is more than 5 min
 // late, with the night cycle that lines it up: in quarters of an hour, the nearest shorter one, else the nearest longer. → [] or [words]
-export function morningLate(plan, sun) {
+// sim: the day with the other programs, for the time that is said (a wait for its turn is not the night cycle's doing)
+export function morningLate(plan, sun, sim = null) {
   const d = dayOf(plan, sun), night = cycleOf(plan, 2); if (!d || night === null || cycleOf(plan, 0) === null) return [];
   const start = d.periods[0].start, first = p => simulate(p, sun).starts.find(s => s.k === 0)?.at ?? null, at = first(plan);
   if (at !== null && at - start <= 300) return [];
-  const fits = [];
+  const fits = [], said = sim?.starts.find(s => s.k === 0)?.at ?? at;
   for (let c = 900; c <= d.periods[2].len; c += 900) {
     if (c < d.on + 60) continue;
     const p = { ...plan, periods: plan.periods.map(x => ({ ...x })) }; setCycle(p, 2, c);
     const x = first(p); if (x !== null && x - start <= 60) fits.push({ c, n: simulate(p, sun).starts.length });
   }
   const best = fits.filter(f => f.c < night).pop() || fits.find(f => f.c > night), n = simulate(plan, sun).starts.length;
-  return [`${at === null ? `No morning irrigation on a day like today (the morning starts at ${clock(start)})` : `First morning irrigation at ${clock(at)}, ${span(Math.round((at - start) / 60) * 60)} after the morning starts`}: the pause counts from the last night irrigation.`
+  return [`${at === null ? `No morning irrigation on a day like today (the morning starts at ${clock(start)})` : `First morning irrigation at ${clock(said)}, ${span(Math.round((said - start) / 60) * 60)} after the morning starts`}: the pause counts from the last night irrigation.`
     + (best ? ` A night cycle of ${span(best.c)} starts it at ${clock(start)}${best.n === n ? '' : ` (${best.n} irrigations a day instead of ${n})`}.` : '')];
 }
 // the shots of a day like today that start before a period with no irrigation and end in it → [{ at, k, into, over: s }]

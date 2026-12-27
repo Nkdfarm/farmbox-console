@@ -137,6 +137,8 @@ export async function openProgram(ctx, c, p, recipes, at, after, more = {}) {
     const { valve: v, fid } = more.water;
     st.sources = [{ sid: v.sid, name: v.src, ff: v.ff, fid: v.ff ? fid : -1, valves: [{ id: v.id, name: v.name, stm: 120, lock: false }] }];
   } else if (more.water) d.body.append(el('div', 'note warn', `Its bay was not set: ${tree ? 'FarmNet gave it a valve already' : 'FarmNet did not list its valves'}. Choose the valve (${more.water.valve.name}) and the recipe under Water${tree ? '' : ', once you have opened it again'}.`));
+  const together = full.CMD !== undefined && Number(full.CMD) !== 0;
+  if (together && ctx.may) d.body.append(el('div', 'note warn', 'FarmNet runs this program together with the others on its pump. Save sets it to wait for its turn (sequential).'));
   const runSecs = () => Math.max(60, st.sources.flatMap(s => s.valves).reduce((a, v) => a + (v.stm || 0), 0)) || 120;
 
   // ── name, on/off ──
@@ -387,9 +389,11 @@ export async function openProgram(ctx, c, p, recipes, at, after, more = {}) {
       });
       was.sources.filter(o => !st.sources.some(s => s.sid === o.sid)).forEach(o => words.push(`Water source ${o.name}: taken away`));
     }
+    // always sequential (owner, 27 Dec 2026): one fertigator, one pump — sent with any save, or alone
+    if (together) { body.cmd = 0; words.push('Sharing a pump: runs together → waits for its turn'); }
     return { words, body };
   }
-  dirty = () => Object.keys(diff().body).length > 0;
+  dirty = () => Object.keys(diff().body).some(k => k !== 'cmd');
 
   const save = tagCmd(el('button', 'btn btn-primary', 'Save…'), 'program_set', p.ID);
   save.onclick = async () => {
@@ -461,7 +465,7 @@ export async function openProgram(ctx, c, p, recipes, at, after, more = {}) {
     if (dirty()) { toast('Save or undo your changes first', 'bad'); return; }
     dirty = () => false; d.close();
     const { openSunCycle } = await import('./suncycle.js');
-    openSunCycle(ctx, c, p, { recipes, records: more.records || [], programs: more.programs || [], after: after || ctx.redraw, places: more.places || [] });
+    openSunCycle(ctx, c, p, { recipes, records: more.records || [], programs: more.programs || [], after: after || ctx.redraw, places: more.places || [], others: more.others || [] });
   };
   d.footer.append(del, copy, ...(ctx.may ? [conv] : []), save);
 }

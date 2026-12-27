@@ -64,7 +64,7 @@ const PROGRAM_CHANGES = {
     name: fnName(false),
     on: { type: 'boolean', label: 'switched on (true) or off; on only when the person asked for it in words' },
     mode: { type: 'int', enum: [0, 1], label: '0 timer, 1 cycle (from a timer: with cycle, the interval)' },
-    cmd: { type: 'int', enum: [0, 1], label: 'programs sharing a pump: 0 wait, 1 run together' },
+    cmd: { type: 'int', enum: [0], label: 'programs sharing a pump: always 0, they wait for each other (one pump: never together)' },
     rsif: { type: 'boolean', label: 'irrigate once at the start time' },
     mint: secs('the minimum gap between runs', 0, 60000),
     maxt: secs('the maximum gap between runs', 0, 60000),

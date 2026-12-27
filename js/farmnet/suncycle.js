@@ -12,12 +12,13 @@
 // periods with the sun; Naked Heart has no loop.
 // Not in this version (owner's word, 21 Nov 2026): Auto on a moisture sensor — FarmNet has no "start when moisture drops by
 // x %" for a moisture sensor, only an influence on the off time whose arithmetic its document does not give: after a trial.
-import { el, field, drawer, toast, busy, confirmDrawer, loading } from '../ui.js';
+import { el, field, drawer, toast, busy, confirmDrawer, farmToday, loading } from '../ui.js';
 import { askNow, bad, num, readyCtx, soft, sourcesOf } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { treeOf } from './programs.js';
 import { placeOf } from './bays.js';
 import * as W from './windows-plan.js';
+import { plannedDay } from './irrigation-schedule.js';
 
 const DAY = 86400, STEP = 15, SHIFT = 120;
 const PN = ['Morning', 'Afternoon', 'Night'];
@@ -40,7 +41,7 @@ async function readProgram(ctx, c, id) {
 // a program in the new format, one being converted, or (p null) a new one: the sun-cycle panel. A new program is made on
 // FarmNet only when Save is pressed (owner, 21 Nov 2026: "program name has to be in the same window")
 const BLANK = { ID: 0, NM: '', SMD: 1, CMD: 0, RSIF: true, EN: { SR: 1, V: '0' }, CST: { SR: 3, V: '1800' }, MINT: { V: '0' }, MAXT: { V: '0' }, DT: { DMD: 0 }, TM: [], SRC: [] };
-export async function openSunCycle(ctx, c, p, { recipes = [], records = [], programs = [], fresh = false, after, places = [], bay = null } = {}) {
+export async function openSunCycle(ctx, c, p, { recipes = [], records = [], programs = [], fresh = false, after, places = [], bay = null, others = [] } = {}) {
   let dirty = () => false;
   const isNew = !p;
   if (isNew) fresh = true;
@@ -120,8 +121,16 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
   // what follows from the settings: the bar, each period's times, the summary and what is not ready. Drawn again alone while a
   // person types, so the box they are in keeps the cursor
   const bar = el('div'), says = el('div'), times = [0, 1, 2].map(() => el('div', 'hint sc-times'));
+  // a day like today with the farm's other programs: those of one pump wait for each other, as FarmNet runs them (and as the clock
+  // draws it). others: irrigation-day.js programsNow's; a new program is the last of FarmNet's list
+  const simDay = () => {
+    const id = prog?.ID ?? null, me = { ID: id, NM: '', on: true, valves: [], set: { par: { SRC: r.par.SRC } }, plan };
+    const at = others.findIndex(o => Number(o.ID) === Number(id)), all = id !== null && at >= 0 ? others.map((o, i) => (i === at ? me : o)) : [...others, me];
+    const marks = plannedDay(all, sun, farmToday()).get(id)?.marks || [];
+    return { starts: marks.map(m => ({ at: m.a * 60, k: m.k })), perPeriod: [0, 1, 2].map(k => marks.filter(m => m.k === k).length), on: num(plan.on) ?? W.dayOf(plan, sun)?.on ?? 0 };
+  };
   const drawDay = () => {
-    const sim = W.simulate(plan, sun), probs = W.problemsOf(plan, sun);
+    const sim = simDay(), probs = W.problemsOf(plan, sun);
     bar.replaceChildren(dayBar());
     // the irrigations of a period, as FarmNet will chain them (owner, 18 Dec 2026: the times make it plain)
     times.forEach((x, k) => {
@@ -129,8 +138,8 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
       x.textContent = !at.length ? 'none on a day like today' : at.length > 6 ? `${at.slice(0, 3).join(' · ')} … ${at[at.length - 1]}` : at.join(' · ');
     });
     says.replaceChildren(summary(sim), ...(probs.length ? [el('div', 'note bad', `Not ready: ${probs.join(' · ')}`)]
-      : [...[...W.warningsOf(plan, sun), ...W.longCycles(plan, sun)].map(w => el('div', 'note warn', w)),
-        ...W.morningLate(plan, sun).map(w => el('div', 'note', w))]));
+      : [...[...W.warningsOf(plan, sun, sim), ...W.longCycles(plan, sun, sim)].map(w => el('div', 'note warn', w)),
+        ...W.morningLate(plan, sun, sim).map(w => el('div', 'note', w))]));
   };
   const out = el('div', 'win-result');
   d.body.append(body, out);
@@ -240,7 +249,7 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('viewBox', '0 0 1440 170'); svg.setAttribute('class', 'sc-bar'); svg.setAttribute('role', 'img');
-    const dd = W.dayOf(plan, sun), sim = W.simulate(plan, sun);
+    const dd = W.dayOf(plan, sun), sim = simDay();
     svg.setAttribute('aria-label', `A day like today: ${sim?.starts.length ?? 0} irrigations`);
     const add = (tag, attrs) => { const n = document.createElementNS(ns, tag); Object.entries(attrs).forEach(([a, v]) => n.setAttribute(a, String(v))); svg.append(n); return n; };
     const m = s => (((s % DAY) + DAY) % DAY) / 60;

@@ -41,7 +41,7 @@ import { refillsOf } from './refill-state.js';
 import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, programsNow, readDay } from './irrigation-day.js';
-import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, cleanSources, fillsOn, fromDayTank, handStartsToday, joinSignals, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, signalHalves, sumpId, sumpLevel, switchedOnToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
+import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, cleanSources, fillsOn, fromDayTank, handStartsToday, joinSignals, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, signalHalves, sumpId, sumpLevel, switchedOnToday, changedToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
 import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, isKept, isReplay, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table, valveZones } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -239,7 +239,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       // the bays, in the order of the greenhouse
       const links = (zones.v?.links || []).filter(l => Number(l.centre_id) === Number(c.id)), systems = zones.v?.systems || [];
       const places = placesOf({ tree: tree.v, params: params.map(x => x.v), links, systems });
-      const addSun = bay => newSunCycle(ctx, c, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw, places, bay });
+      const addSun = bay => newSunCycle(ctx, c, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw, places, bay, others: programsNow(asNow) });
       const addTo = place => { const b = tagCmd(el('button', 'btn btn-sm', '＋ Add'), 'program_add'); b.type = 'button'; b.title = `A new sun-cycle program for bay ${place.word}`; b.onclick = () => addSun(place); return b; };
       if (ctx.may && !programs.e) {
         const nb = tagCmd(el('button', 'btn btn-sm', '＋ Add a program'), 'program_add'); nb.type = 'button';
@@ -254,14 +254,15 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const recipeIn = par => (Array.isArray(par?.SRC) ? par.SRC : []).map(x => recipes.find(r => Number(r.ID) === Number(x?.FID))?.NM).find(Boolean) || null;
       // a press on a program's line; at: the minute pressed on today's clock
       const openIt = (p, at) => (isSunCycle(parOf(p.ID))
-        ? openSunCycle(px, c, p, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw, places })
-        : openProgram(px, c, p, recipes, at, undefined, { records: runRecs, programs: programs.v || [], places }));
+        ? openSunCycle(px, c, p, { recipes, records: runRecs, programs: programs.v || [], after: ctx.redraw, places, others: programsNow(asNow) })
+        : openProgram(px, c, p, recipes, at, undefined, { records: runRecs, programs: programs.v || [], places, others: programsNow(asNow) }));
       const asNow = { programs: programs.v || [], params: params.map(x => x.v || null), suns };
       const todayBox = () => {
         const names = valveNames(asNow.params), ons = (programs.v || []).map((_, j) => programOn(asNow.params[j], suns[j]));
         const logs = Object.fromEntries(Object.entries(valveRecs).map(([d, r]) => [d, logOf(r.v, d)]).filter(([, l]) => l));
         const data = { records: runRecs, valveRecs: withSignals(logs, signals.v, names, today, minute), unread: Object.keys(valveRecs).filter(d => !logs[d]).map(Number), missed: false, noRuns: !!records.e, plan: 'known',
-          programs: programsNow(asNow, switchedOnToday(cmds.v, today, farmLocal, c.id, programs.v)), sun: suns.map(x => (x && !x.e ? sunOf(x.cst, x.en) : null)).find(Boolean) || null,
+          fillRecs: Object.fromEntries(Object.entries(fillRecs).map(([d, r]) => [d, r?.v?.record || []])),
+          programs: programsNow(asNow, switchedOnToday(cmds.v, today, farmLocal, c.id, programs.v), changedToday(cmds.v, today, farmLocal, c.id)), sun: suns.map(x => (x && !x.e ? sunOf(x.cst, x.en) : null)).find(Boolean) || null,
           hands: handStartsToday(cmds.v, today, farmLocal, c.id),
           // a kept copy of the status says what ran then, not now
           open: fresh ? (runList || []).filter(openValve).map(x => ({ name: String(x.PN ?? '').trim(), valve: String(x.VN ?? '').trim(), hand: byHand(x) })) : [] };

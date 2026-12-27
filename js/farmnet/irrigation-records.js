@@ -81,6 +81,10 @@ export function renamedPrograms(rows, programs, centre = null) {
 export const underNewNames = (rows, names, key) => (!Array.isArray(rows) || !names?.size ? rows
   : rows.map(r => { const to = names.get(String(r?.[key] ?? '').replace(/\s+/g, ' ').trim()); return to ? { ...r, [key]: to } : r; }));
 
+// the programs whose settings were changed today from Naked Heart → Set(program number): their pause was another before
+export const changedToday = (rows, day, local, centre = null) => new Set((Array.isArray(rows) ? rows : [])
+  .filter(r => /^(program_set|diy_)/.test(String(r?.action)) && r.ok !== false && r.at && (centre === null || num(r.args?.id) === num(centre)) && String(local(r.at) || '').startsWith(day))
+  .map(r => num(r.args?.proId)).filter(x => x !== null));
 // today's Water now of each program from the command log → { program number: [minutes after midnight] }
 export function handStartsToday(rows, day, local, centre = null) {
   const out = {};

@@ -3,8 +3,8 @@
 // every change (0283, 0289), so what it was at a moment is the first copy taken after it, and with none, what it is now
 // (farmnet_schedule_copies, 0311). A change made on FarmNet's own screen leaves no copy: it cannot be known here.
 // No page and no network here, so scripts/check-irrigation-day.mjs can test it.
-import { isSunCycle, num, planFromFarmnet, programOn, simulate, srsOf, sunOf } from './windows-plan.js';
-import { isCycle, tod, valveIdsOf } from './irrigation-records.js';
+import { DAY, LAG, chainOf, dayOf, isSunCycle, num, planFromFarmnet, programOn, srsOf, sunOf } from './windows-plan.js';
+import { isCycle, spanOn, tod, valveIdsOf } from './irrigation-records.js';
 
 const diyV = x => (x && typeof x === 'object' && 'V' in x ? x.V : x);
 const NONE = { isDrain: () => false, isWeather: () => false };
@@ -56,7 +56,7 @@ export function programsOn({ day, kept, programs, params, suns }) {
     while (y > 0 && partOn(parts[y - 1]) && parts[y - 1].b === parts[y].a) y--;
     const { par, cst, en, unknown = false } = parts[z] || last;
     return { ID: id, NM: name, names: [...new Set(names.filter(Boolean))], gone: i < 0 || ends.some(x => x > last.t),
-      valves: [...new Set(pars.flatMap(valveIdsOf))], cycle: pars.some(isCycle), on: z >= 0, set: { par, cst, en, unknown },
+      valves: [...new Set(pars.flatMap(valveIdsOf))], cycle: pars.some(isCycle), changed: parts.length > 1, on: z >= 0, set: { par, cst, en, unknown },
       from: parts[0].a, to: last.b, since: z >= 0 && parts[y].a > 0 && !parts[y - 1]?.unknown ? parts[y].a : null, until: z >= 0 && parts[z].b < 1440 && !parts[z + 1]?.unknown ? parts[z].b : null };
   }).filter(Boolean);
 }
@@ -107,30 +107,147 @@ export function windowShots(par, x, shot) {
   return out;
 }
 
-// The day a program's settings make, whole: { marks: [{ a: minutes, secs, why }], plan: a sun cycle's, for its three periods, or
-// null, unknown: its settings are not known }. It never looks at what ran, nor at when the program was switched on or changed
-// (owner, 24 Dec 2026: "the theoretical shots of the day, with the last saved parameters, over the log of realized shots").
-// prog: programsOn's or irrigation-day.js programsNow's
-export function plannedOn(prog, sun, day) {
-  const { par, cst, en, unknown } = prog.set, marks = [], none = { marks, plan: null, unknown: false };
-  if (unknown || !par) return { ...none, unknown: true };
-  if (!prog.on || !dueOn(par.DT, day)) return none;
-  if (isSunCycle(par)) {
-    if (!sun) return { ...none, unknown: true };
-    const plan = planFromFarmnet({ NM: prog.NM }, par, { cst, en, ...NONE }), sim = simulate(plan, sun);
-    (sim?.starts || []).forEach(x => marks.push({ a: x.at / 60, secs: sim.on, why: ['morning', 'afternoon', 'night'][x.k] || '' }));
-    return { marks, plan, unknown: false };
+// The day the programs' settings make, whole and together, as FarmNet runs them → Map(program number → { marks: [{ a: minutes,
+// secs, why, k: the period of a sun cycle, wait: seconds it waits for its turn }], plan: a sun cycle's, for its three periods, or
+// null, unknown: its settings are not known }).
+// FarmNet's rules, read on its own screens and worked out from FB1's valves of 25 to 27 Dec 2026 (owner: "no more discrepancy"):
+//   · programs of one water source set to "Sequential" (CMD 0) water one after another; those waiting go in the order of its list
+//     (26 Dec: Tomato due 15:54:19, Pepper 15:54:41, both held by a mixing: Pepper went first)
+//   · a tank's mixing holds what needs that mixer, and a shot by hand what needs another recipe from it (25 Dec: a Cucumber by
+//     hand held Pepper, not Cucumber's own cycle; 26 Dec: an EBB 1B by hand did not hold NFT, both from the Day Tank): busy
+//   · a cycle's pause counts from the end of its last real shot: a shot that waited moves all that follow
+//   · a program not made yet, switched off or deleted at that hour holds nobody (its own whole day is still drawn)
+//   · when FarmNet restarts, every cycle that is on begins again with a shot at that moment (restarts)
+// It never looks at which shots ran, nor at when a program was switched on or changed (owner, 24 Dec 2026: "the theoretical
+// shots of the day, with the last saved parameters, over the log of realized shots").
+// programs: programsOn's or irrigation-day.js programsNow's, in FarmNet's order; plan on one: used as it is (a panel being
+// edited). restarts: [minutes]; busy: [{ sid, a, b: minutes, fid: the recipe, none for a mixing }]
+export function plannedDay(programs, sun, day, { restarts = [], busy = [] } = {}) {
+  const out = new Map(), jobs = [];
+  programs.forEach(prog => {
+    const { par, cst, en, unknown } = prog.set, r = { marks: [], plan: null, unknown: false };
+    out.set(prog.ID, r);
+    if (!prog.plan && (unknown || !par)) { r.unknown = true; return; }
+    if (!prog.on || !dueOn(par?.DT, day)) return;
+    const job = { r, seq: Number(par?.CMD) !== 1, uses: usesOf(par, prog.plan), due: null, until: 0,
+      there: [Math.max(prog.from ?? 0, prog.since ?? 0) * 60, Math.min(prog.to ?? 1440, prog.until ?? 1440) * 60] };
+    if (prog.plan || isSunCycle(par)) {
+      const plan = prog.plan || planFromFarmnet({ NM: prog.NM }, par, { cst, en, ...NONE }), d = sun ? dayOf(plan, sun) : null;
+      if (!d) { r.unknown = true; return; }
+      r.plan = plan;
+      const secs = num(plan.on) ?? d.on; if (!(secs > 0)) return;
+      const { kOf, nextAfter } = chainOf(plan, d);
+      Object.assign(job, { cycle: true, shot: t => ({ secs, k: kOf(t), why: ['morning', 'afternoon', 'night'][kOf(t)] || '' }), runs: t => plan.periods[kOf(t)].off !== null,
+        begin: t => nextAfter(t, true), next: end => nextAfter(end) });
+      job.due = job.begin(0);
+    } else {
+      const list = fixedStarts(par, r);
+      Object.assign(job, { shot: () => list[0], runs: () => true, next: () => { list.shift(); return list.length ? list[0].a * 60 : null; } });
+      job.due = list.length ? list[0].a * 60 : null;
+    }
+    jobs.push(job);
+  });
+  const free = new Map();                                          // a water source → when its last shot ends
+  const turn = (job, due) => {                                     // when it really starts
+    if (!job.seq) return due;
+    let t = due;
+    for (let again = true, g = 0; again && g < 500; g++) {
+      again = false;
+      const until = Math.max(-1, ...job.uses.map(u => free.get(u.sid) ?? -1),
+        ...busy.filter(b => b.a * 60 <= t && b.b * 60 > t && job.uses.some(u => u.sid === b.sid && u.fid >= 0 && u.fid !== b.fid)).map(b => b.b * 60));
+      if (until > t) { t = until + LAG; again = true; }
+    }
+    return t;
+  };
+  for (const stop of [...restarts.map(m => m * 60).filter(t => t > 0 && t < DAY).sort((x, y) => x - y), DAY]) {
+    for (let g = 0; g < 5000; g++) {
+      const first = jobs.filter(j => j.due !== null && j.due < stop).map(j => ({ job: j, at: turn(j, j.due) })).reduce((x, y) => (x && x.at <= y.at ? x : y), null);
+      if (!first || first.at >= stop) break;
+      const { job, at } = first;
+      if (!job.runs(at)) { job.due = job.begin(at); continue; }    // its period ended while it waited
+      const { secs, ...shot } = job.shot(at), end = at + secs;
+      job.r.marks.push({ ...shot, a: at / 60, secs, wait: Math.round(at - job.due) });
+      job.until = end;
+      if (job.seq && at >= job.there[0] && at < job.there[1]) job.uses.forEach(u => free.set(u.sid, Math.max(free.get(u.sid) ?? 0, end)));
+      job.due = job.next(end);
+    }
+    if (stop === DAY) break;
+    free.clear();
+    jobs.forEach(j => {
+      if (!j.cycle) { if (j.seq && j.until > stop && stop >= j.there[0] && stop < j.there[1]) j.uses.forEach(u => free.set(u.sid, j.until)); return; }
+      const last = j.r.marks[j.r.marks.length - 1];
+      if (last && last.a * 60 + last.secs > stop) { last.secs = Math.round(stop - last.a * 60); if (last.secs < 30) j.r.marks.pop(); }
+      j.due = j.begin(stop);
+    });
   }
-  const starts = (Array.isArray(par.TM) ? par.TM : []).filter(x => x && x.USE !== false), shot = shotOf(par) || 2;
-  let known = true;
+  return out;
+}
+// the water sources a program's valves are on, each with its recipe (fid, -1 none): [{ sid, fid }]
+export function usesOf(par, plan = null) {
+  const src = (Array.isArray(par?.SRC) ? par.SRC : []), fid = s => num(src.find(x => Number(x?.SID) === s)?.FID) ?? -1;
+  const sids = plan ? plan.valves.map(v => v.sid) : src.filter(s => (s?.VAL || []).length).map(s => s.SID);
+  return [...new Set(sids.map(Number).filter(Number.isFinite))].map(sid => ({ sid, fid: plan?.sources?.find(x => Number(x.sid) === sid)?.fid ?? fid(sid) }));
+}
+// the starts of a program that is not a sun cycle, before any waiting: [{ a: minutes, secs, why }]
+function fixedStarts(par, r) {
+  const out = [], starts = (Array.isArray(par.TM) ? par.TM : []).filter(x => x && x.USE !== false), shot = shotOf(par) || 2;
   if (Number(par.SMD) === 1) starts.forEach(x => {
     const shots = windowShots(par, x, shot);
-    if (!shots) known = false;
-    else shots.forEach(s => marks.push({ a: s.t, secs: s.run * 60, why: `every ${Math.round(tod(diyV(par.CST)))} min` }));
+    if (!shots) r.unknown = true;
+    else shots.forEach(s => out.push({ a: s.t, secs: s.run * 60, why: `every ${Math.round(tod(diyV(par.CST)))} min` }));
   });
   else starts.forEach(x => {
     const a = tod(diyV(x.ST)), b = tod(diyV(x.ET));
-    if (a !== null) marks.push({ a, secs: (b !== null && b > a ? b - a : shot) * 60, why: '' });
+    if (a !== null) out.push({ a, secs: (b !== null && b > a ? b - a : shot) * 60, why: '' });
   });
-  return { marks: marks.sort((x, y) => x.a - y.a), plan: null, unknown: !known };
+  return out.sort((x, y) => x.a - y.a);
+}
+
+// what held a water source that day besides the programs' own shots: { rows: dayOfRecords', programs, fills: the mixings, { mixer:
+// its records } } → plannedDay's busy
+export function busyOn({ rows, programs, fills = {}, day, now = null }) {
+  const sidOf = new Map(programs.flatMap(p => (Array.isArray(p.set.par?.SRC) ? p.set.par.SRC : []).flatMap(s => (s?.VAL || []).map(v => [Number(v.ID), Number(s.SID)]))));
+  const hands = rows.flatMap(x => {
+    const uses = usesOf(programs.find(p => p.ID === x.id)?.set.par);
+    return x.bars.filter(b => b.hand && b.kind !== 'on').flatMap(b => [...new Set(b.on.map(v => sidOf.get(Number(v))).filter(s => s !== undefined))]
+      .flatMap(sid => b.pieces.map(([a, z]) => ({ sid, a, b: z, fid: uses.find(u => u.sid === sid)?.fid }))));
+  });
+  const mixings = Object.entries(fills).flatMap(([mixer, list]) => (list || []).map(r => spanOn(r, day, now)).filter(x => x && x[1] > x[0]).map(([a, b]) => ({ sid: Number(mixer), a, b })));
+  return [...hands, ...mixings];
+}
+
+// When FarmNet restarted that day → [minutes]. It keeps no record of it, but each cycle that is on starts a new run then, all within
+// seconds, and with it a shot long before its pause is over. Two programs or more must agree:
+//   · their runs began within 20 s, not at midnight, at a period's start or at a switch-on (a run FarmNet ended at once counts: a
+//     program in its night). A run still going is not in the records, so by day the second sign is needed
+//   · they watered, not by hand, sooner than the shortest pause they have, through the same valve. One changed that day is left out, and one that does it most
+//     of the day (changed on FarmNet's own screen): its pause was another
+// bars: Map(program number → its shots, irrigation-records.js dayOfRecords)
+export function restartsOf({ programs, records, bars, sun, day }) {
+  const progs = programs.map(p => {
+    const { par, cst, en, unknown } = p.set;
+    if (unknown || !par || !isSunCycle(par) || !sun) return null;
+    const plan = planFromFarmnet({ NM: p.NM }, par, { cst, en, ...NONE }), d = dayOf(plan, sun);
+    return d && { p, names: p.names || [p.NM], pause: Math.min(...plan.periods.map(x => x.off ?? Infinity)), natural: [0, 1440, ...d.periods.map(q => q.start / 60), ...(p.since !== null && p.since !== undefined ? [p.since] : [])] };
+  }).filter(Boolean);
+  const near = (x, t) => x.natural.some(n => Math.abs(t - n) < 3);
+  const two = (list, within) => {                                  // the first moment of each group of two programs or more
+    const out = [], all = list.sort((x, y) => x.t - y.t);
+    for (let i = 0; i < all.length;) {
+      const group = all.filter((x, j) => j >= i && x.t - all[i].t <= within);
+      if (new Set(group.map(x => x.id)).size > 1) { out.push(all[i].t); i += group.length; } else i++;
+    }
+    return out;
+  };
+  const began = two((records || []).filter(r => /cycle|循环/i.test(String(r?.MD ?? '')) && String(r.ST || '').startsWith(day)).flatMap(r => {
+    const t = tod(r.ST), x = progs.find(y => y.names.includes(String(r.NM ?? '').trim()));
+    return t !== null && x && !near(x, t) ? [{ t, id: x.p.ID }] : [];
+  }), 20 / 60);
+  const soon = two(progs.filter(x => x.p.on && !x.p.changed).flatMap(x => {
+    const shots = (bars.get(x.p.ID) || []).filter(b => b.kind === 'shot' && !b.hand), valve = shots[0]?.on?.[0];
+    const own = shots.filter(b => valve === undefined || (b.on || []).includes(valve)), early = own.filter((b, i) => i > 0 && b.a - own[i - 1].b < x.pause - 2);
+    if (own.length > 3 && early.length > (own.length - 1) / 2) return [];
+    return early.filter(b => !near(x, b.a)).map(b => ({ t: b.a, id: x.p.ID }));
+  }), 15);
+  return [...began, ...soon.filter(t => !began.some(b => t > b - 2 && t < b + 20))].sort((x, y) => x - y);
 }

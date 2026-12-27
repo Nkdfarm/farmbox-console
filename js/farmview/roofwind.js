@@ -22,6 +22,9 @@ const NS = 'http://www.w3.org/2000/svg';
 const sv = (tag, attrs = {}, cls) => { const n = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, x]) => x != null && n.setAttribute(k, String(x))); if (cls) n.setAttribute('class', cls); return n; };
 const n1 = x => (x === null || x === undefined ? '—' : String(Math.round(x * 10) / 10));
 const LIVE_EVERY = 5000, FULL_EVERY = 30000;
+// settings FarmNet did not answer for are asked again after 5, 10 and 20 s, then every 30 s (owner, 27 Dec 2026: on a slow evening this page
+// said in red what the next try would have read). Until CALM is over it says it is still reading
+const AGAIN = [5000, 10000, 20000, 30000], CALM = 45000;
 const SECTOR_NAME = { face: 'Wind on the window', ridge: 'Wind along the ridge', lee: 'Wind from behind' };
 const TEMP = [15, 35];   // the opening temperature this page offers; FarmNet's own bounds hold too
 const TOP = 18;          // m/s at the right end of a sector's bar
@@ -31,11 +34,11 @@ let openNow = null;
 // after(): something was sent (the card's word is read again)
 export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
   openNow?.();
-  const unit = fv.farm, face = Number(fv.site?.ridge?.northFace ?? NORTH_FACE), ask = (action, args) => askNow(unit, action, args);
+  const unit = fv.farm, face = Number(fv.site?.ridge?.northFace ?? NORTH_FACE), ask = (action, args) => askNow(unit, action, args), askOne = (action, args) => askNow(unit, action, args, { counts: false });   // askOne: one of many settings, asked again when it does not come
   // the rose is turned as the greenhouse is drawn on the plan: the north slope to the right, the ridge up and down (the sectors lie
   // square on the house; the dashboard's rose uses the plan's own north, 3° from it)
   const turn = 360 - face;
-  const S = { vents: [], src: null, meas: {}, design: null, rules: new Map(), unread: [], caps: null, live: null, errors: {}, may: null, types: new Map(), read: false };
+  const S = { vents: [], src: null, meas: {}, design: null, rules: new Map(), unread: [], caps: null, capsUnread: [], since: 0, tries: 0, turn: 0, live: null, errors: {}, may: null, types: new Map(), read: false };
   let closed = false, house = zoneName, view = null, slope = 'S', ed = null, base = null, sending = false, dragging = false, said = '', advanced = false;
   const ov = { pos: 50, hours: 1 };
   const timers = [];
@@ -56,24 +59,54 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
   async function diy(v, block, param) {
     const p = v.m[block]?.get(param);
     if (!p) return v.m.vent || v.m.override ? { fixed: true } : { e: `FarmNet sent no ${param}` };   // a window without that setting: another rule, not an unread one
-    return p.DEN !== true ? { fixed: true } : soft(ask('climate_diy_get', { deviceId: v.devId, funId: Number(v.m[block].fun.id), SR: Number(p.SR) }));
+    return p.DEN !== true ? { fixed: true } : soft(askOne('climate_diy_get', { deviceId: v.devId, funId: Number(v.m[block].fun.id), SR: Number(p.SR) }));
   }
   // rules: a window's storm limits, null when it follows another rule; unread: the windows FarmNet did not answer for (never taken for
   // "another rule": no storm change is sent while one is unknown); caps: the largest opening and its two storm steps
-  async function readRules(vents, caps = true) {
-    const out = { rules: new Map(), unread: [], caps: new Map() };
+  // the limits of all the windows first, then the steps: asked together they are some 32 reads at once, and on a slow FarmNet the last
+  // ones run out of time (27 Dec 2026)
+  async function readRules(vents) {
+    const out = { rules: new Map(), unread: [] };
     await Promise.all(vents.map(async v => {
-      const [r, c] = await Promise.all([diy(v, 'storm', 'Storm Wind Speed'), caps ? diy(v, 'vent', 'Max Position') : null]);
+      const r = await diy(v, 'storm', 'Storm Wind Speed');
       if (r.e || (!r.fixed && !r.v)) out.unread.push(v.name);
       out.rules.set(v.name, r.v ? stormRule(r.v) : null);
-      if (caps) out.caps.set(v.name, c.fixed ? { fixed: true } : c.v ? M.stepsOn(c.v) : null);
     }));
     return out;
   }
+  async function readCaps(vents) {
+    const out = { caps: new Map(), unread: [] };
+    await Promise.all(vents.map(async v => {
+      const c = await diy(v, 'vent', 'Max Position');
+      if (c.e || (!c.fixed && !c.v)) out.unread.push(v.name);
+      out.caps.set(v.name, c.fixed ? { fixed: true } : c.v ? M.stepsOn(c.v) : null);
+    }));
+    return out;
+  }
+  // what is missing, as one word: '' when nothing is. late: missing for longer than CALM
+  const noVents = () => !S.vents.length && !!S.errors.windows;
+  const missing = () => (S.unread.length || S.capsUnread.length || S.design?.lost || noVents() ? JSON.stringify([S.unread, S.capsUnread, !!S.design?.lost, noVents()]) : '');
+  let shown = '';   // what the page last said of it (draw): redrawn when it is no longer so
+  const gap = () => missing() + (missing() && late());
+  const late = () => !!S.since && Date.now() - S.since >= CALM;
+  const noteMissing = () => { if (!missing()) { S.since = 0; S.tries = 0; } else S.since ||= Date.now(); };
+  async function readSources() { const src = await soft(sourcesOf(unit)); S.src = src.v || []; S.srcLost = !!src.e; S.meas = M.findMeasures(S.src); }
+  // only what is missing is asked again. S.turn: a whole reading (a save's) began or ended meanwhile: its answers hold, not these
+  async function fill() {
+    const of = names => S.vents.filter(v => names.includes(v.name)), turn = S.turn;
+    if (S.unread.length || S.design.lost) {
+      if (S.design.lost && S.srcLost) await readSources();
+      const [design, r] = await Promise.all([S.design.lost ? readDesign(S.meas) : S.design, readRules(of(S.unread))]);
+      if (turn !== S.turn) return;
+      r.rules.forEach((x, k) => S.rules.set(k, x));
+      Object.assign(S, { design, unread: r.unread });
+    }
+    if (S.capsUnread.length) { const c = await readCaps(of(S.capsUnread)); if (turn !== S.turn) return; c.caps.forEach((x, k) => S.caps.set(k, x)); S.capsUnread = c.unread; }
+  }
   async function readDesign(meas) {
     const roles = ['ridge', 'south', 'north', 'stepsExp', 'stepsRidge', 'stepsShel'], ms = {};
-    let lost = false;
-    await Promise.all(roles.map(async k => { const id = M.measureNo(meas[k]?.id); if (id) { const r = await soft(ask('custom_measure', { id })); if (r.v) ms[k] = r.v; else lost = true; } }));
+    let lost = !!S.srcLost;   // the list the measures are found in was not read: they are unread, not gone
+    await Promise.all(roles.map(async k => { const id = M.measureNo(meas[k]?.id); if (id) { const r = await soft(askOne('custom_measure', { id })); if (r.v) ms[k] = r.v; else lost = true; } }));
     return { ...M.designOf(ms), lost, ids: Object.fromEntries(roles.map(k => [k, M.measureNo(meas[k]?.id)])) };
   }
   function liveIds() {
@@ -107,15 +140,20 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
     if (may) S.may = may.v || null;
     S.errors.windows = vs.e || null;
     if (vs.v) S.vents = vs.v;
+    if (S.vents.length && !houses().includes(house)) house = houses()[0] || null;
     if (all || !S.design) {
-      if (!S.src?.length) { const src = await soft(sourcesOf(unit)); S.errors.measures = src.e || null; S.src = src.v || []; S.meas = M.findMeasures(S.src); }
-      const [design, r] = await Promise.all([readDesign(S.meas), readRules(S.vents, caps)]);
-      Object.assign(S, { design, rules: r.rules, unread: r.unread }, caps ? { caps: r.caps } : {});
-    } else if (S.unread.length || S.design.lost) {   // only what is missing is asked again
-      const [design, r] = await Promise.all([S.design.lost ? readDesign(S.meas) : S.design, readRules(S.vents.filter(v => S.unread.includes(v.name)), false)]);
-      r.rules.forEach((x, k) => S.rules.set(k, x));
-      Object.assign(S, { design, unread: r.unread });
+      S.turn++;
+      if (!S.src?.length) await readSources();
+      const [design, r] = await Promise.all([readDesign(S.meas), readRules(S.vents)]);
+      Object.assign(S, { design, rules: r.rules, unread: r.unread });
+      if (caps) { const c = await readCaps(S.vents); Object.assign(S, { caps: c.caps, capsUnread: c.unread }); }
+      S.turn++;
+    } else {
+      // windows that came only now (their list was not read at first): their limits and steps are still to read
+      S.vents.forEach(({ name }) => { if (!S.rules.has(name) && !S.unread.includes(name)) S.unread.push(name); if (S.caps && !S.caps.has(name) && !S.capsUnread.includes(name)) S.capsUnread.push(name); });
+      if (missing()) await fill();
     }
+    noteMissing();
     S.read = true;
   }
 
@@ -155,12 +193,13 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
   function draw() {
     if (closed) return;
     const top = d.body.scrollTop, had = document.activeElement?.dataset?.f, nodes = [];
-    marks = []; rose = null;
+    marks = []; rose = null; shown = gap();
+    if (noVents() && !late()) { d.body.replaceChildren(el('div', 'note', 'FarmNet is slow: still reading the windows, trying again…')); return; }
     // one line for one reason, however many readings it stopped
     const why = new Map();
     Object.entries(S.errors).forEach(([k, e]) => { if (e) why.set(e, [...(why.get(e) || []), k]); });
     why.forEach((ks, e) => nodes.push(el('div', 'note bad', `FarmNet (${ks.join(', ')}): ${e}`)));
-    if (!S.vents.length) { d.body.replaceChildren(...nodes, el('div', 'note', S.errors.windows ? 'The windows could not be read.' : 'FarmNet has no roof window on this farm.')); return; }
+    if (!S.vents.length) { d.body.replaceChildren(...nodes, el('div', 'note', S.errors.windows ? 'The windows could not be read. FarmNet is asked again every 30 s.' : 'FarmNet has no roof window on this farm.')); return; }
     const m = mode();
     if (!view) view = m.mode === 'over' ? 'O' : m.mode === 'off' ? 'X' : 'A';
     const head = el('div', 'rw-head'), names = el('div');
@@ -197,7 +236,14 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
       out.push(n);
     }
     if (fixed.length) out.push(el('div', 'note bad', `${names(fixed)}: the largest opening is one fixed value on FarmNet, without the 75 and 50 % storm steps. It is put right on FarmNet.`));
-    if (lost.length) out.push(el('div', 'note warn', `${names(lost)}: the 75 and 50 % storm steps could not be read.`));
+    const odd = lost.filter(v => !S.capsUnread.includes(v.name)), ask = lost.filter(v => S.capsUnread.includes(v.name));
+    if (odd.length) out.push(el('div', 'note warn', `${names(odd)}: the 75 and 50 % storm steps are not as this page knows them on FarmNet.`));
+    if (ask.length && late()) out.push(el('div', 'note warn', `${names(ask)}: the 75 and 50 % storm steps could not be read. FarmNet is asked again every 30 s.`));
+    // one quiet line for all that is still on its way; the windows' own protection runs on FarmNet, read here or not
+    if (missing() && !late()) {
+      const n = new Set([...S.unread, ...S.capsUnread]).size;
+      out.push(el('div', 'note', `FarmNet is slow: still reading ${n ? `the storm settings of ${n} of ${S.vents.length} windows` : 'the wind measures'}, trying again…`));
+    }
     return out;
   }
   async function stepsBack(ws) {
@@ -253,10 +299,15 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
     h.append(el('h4', null, 'Storm protection'), el('span', 'hint', `the whole roof: ${houses().join(', ')}`));
     box.append(h);
     const left = other(), L = liveSettings();
-    if (S.unread.length) box.append(el('div', 'note bad', `${S.unread.join(', ')}: the storm limits could not be read. The storm protection is not changed until they are.`));
-    if (S.design?.problems?.length) box.append(el('div', 'note warn', `The wind measures on FarmNet are not as this page sets them: ${S.design.problems.join('; ')}.`));
+    const gone = [...(S.unread.length ? [`${S.unread.join(', ')}: the storm limits could not be read.`] : []), ...(S.design?.lost ? ['The wind measures could not be read.'] : [])];
+    if (gone.length && late()) box.append(el('div', 'note bad', `${gone.join(' ')} FarmNet goes on with its own; they cannot be changed here until they are read. Asked again every 30 s.`));
+    if (S.design?.problems?.length && !S.design.lost) box.append(el('div', 'note warn', `The wind measures on FarmNet are not as this page sets them: ${S.design.problems.join('; ')}.`));
     if (canStorm()) M.settingsChecks(L, L).warn.filter(t => t.startsWith('Cap steps')).forEach(t => box.append(el('div', 'note warn', t + '. Press − or + in that sector and save: the steps follow.')));
-    if (!ed.z) { box.append(el('div', 'note warn', 'The storm limits could not be read, or FarmNet holds another rule than the one known here: nothing is changed from this page.')); return box; }
+    if (!ed.z) {
+      if (!gone.length) box.append(el('div', 'note warn', 'FarmNet holds another storm rule than the one known here: nothing is changed from this page.'));
+      else if (!late()) box.append(el('div', 'hint', 'Reading the storm limits…'));
+      return box;
+    }
     if (left.length) box.append(el('div', 'note warn', `${left.map(v => v.name).join(', ')} follow another rule on FarmNet and are left as they are.`));
     if (L.odd.length) {
       const n = el('div', 'note warn rw-row');
@@ -541,23 +592,33 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
   // ── running ────────────────────────────────────────────────────────────────
   let reading = true;
   // one clock for both readings: with two, the 30 s one fell on a 5 s one each time and was always skipped (22 Dec 2026)
-  let fullAt = Date.now();
+  let fullAt = Date.now(), askedAt = Date.now();   // askedAt: the last try for what is missing
+  // the limits came while something else was being changed: they take their place, unless the storm protection itself was touched
+  function stormIn() {
+    if (!ed || !base || JSON.stringify([ed.w, ed.z]) !== JSON.stringify([base.w, base.z])) return;
+    const s = M.simpleOf(liveSettings());
+    [ed, base].forEach(x => { x.w = s?.w ?? null; x.z = structuredClone(s?.z ?? null); });
+  }
   timers.push(setInterval(async () => {
     if (closed || reading || sending || dragging || document.hidden) return;
     reading = true;
-    const all = Date.now() - fullAt >= FULL_EVERY - 100, gap = () => JSON.stringify([S.unread, !!S.design?.lost]), was = gap();
+    const all = Date.now() - fullAt >= FULL_EVERY - 100, fillNow = !all && !!missing() && Date.now() - askedAt >= AGAIN[Math.min(S.tries, AGAIN.length - 1)] - 100;
     try {
-      if (all) { fullAt = Date.now(); await full(false); }
+      if (all || fillNow) S.tries++;
+      if (all || (fillNow && !S.vents.length)) { fullAt = Date.now(); await full(false); }
+      else if (fillNow) { await fill(); noteMissing(); }
+      if (all || fillNow) askedAt = Date.now();
       await live();
       if (closed || sending || dragging) return;
       // the windows' own state; the page is redrawn only when nothing is being changed, or when what was missing has come
-      if (all && dirty() && was !== gap()) { if (/^The storm protection could not/.test(said)) said = ''; draw(); }
-      else if (all && !dirty() && !d.body.contains(document.activeElement?.closest?.('input'))) { restart(); draw(); } else paintNow();
+      const news = shown !== gap();
+      if (news && dirty()) { if (!missing() && /^The storm protection could not/.test(said)) said = ''; stormIn(); draw(); }
+      else if ((all || news) && !dirty() && !d.body.contains(document.activeElement?.closest?.('input'))) { restart(); draw(); } else paintNow();
     } catch { /* each read keeps its own error */ } finally { reading = false; }
   }, LIVE_EVERY));
   (async () => {
-    try { await full(true); if (!houses().includes(house)) house = houses()[0] || null; await live(); if (S.vents.length) restart(); draw(); }
+    try { await full(true); await live(); if (S.vents.length) restart(); draw(); }
     catch (e) { if (!closed) d.body.replaceChildren(el('div', 'note bad', `FarmNet: ${e.message || e}`)); }
-    finally { reading = false; }
+    finally { reading = false; askedAt = fullAt = Date.now(); }
   })();
 }

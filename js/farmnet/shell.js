@@ -185,7 +185,9 @@ function sendWaiting() {
     });
   }
 }
-function fnRead(body) {
+// counts: false for one of many settings that are asked again anyway (roofwind.js): four of them without an answer say nothing of FarmNet as
+// a whole, and must not stop the live values of the tab for a minute (27 Dec 2026)
+function fnRead(body, counts = true) {
   if (Date.now() < freshUntil) body = { ...body, fresh: true };
   let probe = false;
   if (misses >= PAUSE_AFTER) {
@@ -195,8 +197,8 @@ function fnRead(body) {
   const done = () => { if (probe) probing = false; };
   return fnAsk(body).then(r => { done(); answered++; misses = 0; pausedUntil = 0; lastVia = r?.via ?? null; return r; }, e => {
     done();
-    if (unreached(e)) lastVia = null;
-    if (unreached(e) && ++misses >= PAUSE_AFTER) pausedUntil = Date.now() + PAUSE_MS;
+    if (unreached(e) && counts) lastVia = null;
+    if (unreached(e) && (counts || probe) && ++misses >= PAUSE_AFTER) pausedUntil = Date.now() + PAUSE_MS;
     throw e;
   });
 }
@@ -320,9 +322,9 @@ export const ask = (farm, action, args = {}, now = false) => {
 // is an answer to this question kept (a page drawn from its copy that can do without)
 export const isKept = (farm, action, args = {}) => !!keepGet(`${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`);
 // FarmNet now, never the kept copy: what an editor builds a change on (the answer is still kept for the pages)
-export const askNow = (farm, action, args = {}) => {
+export const askNow = (farm, action, args = {}, { counts = true } = {}) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
-  return fnRead({ farm: farm.id, action, args, fresh: true }).then(r => { keepPut(k, r?.data); return r?.data; });
+  return fnRead({ farm: farm.id, action, args, fresh: true }, counts).then(r => { keepPut(k, r?.data); return r?.data; });
 };
 // a past day's records (Irrigation's day switcher, 19 Dec 2026): not kept on this computer, a month of them would push out
 // the copies the pages open on

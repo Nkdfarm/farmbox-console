@@ -1,5 +1,5 @@
 // the Friday plan drawer: roster, load, exceptions, Draft and Validate
-import { drawer, el, parseYmd, once, confirmDrawer, toast, busy, avatar, emptyState, farmWhen, fmtDate, fmtNum } from '../ui.js';
+import { drawer, el, once, confirmDrawer, toast, busy, avatar, emptyState, farmWhen, fmtDate } from '../ui.js';
 import { rpc } from '../api.js';
 import { roleLabel } from '../people.js';
 import { focusWeek, load } from './index.js';

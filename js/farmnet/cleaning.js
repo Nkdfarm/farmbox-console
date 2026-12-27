@@ -11,7 +11,7 @@ import { askNow, bad, nowLocal, num, short } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { historyOf } from './irrigation-actions.js';
 import { kindIcon, pct as at } from './irrigation-day.js';
-import { cleansOf, fillsOn, tod } from './irrigation-records.js';
+import { cleansOf, tod } from './irrigation-records.js';
 import { CHILLER, DAYS_MODE, WEEK, chillerDiff, chillerWrong, cleaningDiff, cleansOnDay, cutShort, daysText, daysWrong, deviceOf, hhmm, hours, perDay, readChiller, readCleaning, runSince, secsOf, timesText, timesWrong } from './cleaning-plan.js';
 
 const DAY = 86400;

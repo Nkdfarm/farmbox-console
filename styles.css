@@ -934,7 +934,6 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tk-layout { display: grid; grid-template-columns: 204px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .tk-people { position: sticky; top: calc(var(--head-h, 0px) + var(--space-3)); display: flex; flex-direction: column; gap: 8px;
   background: var(--surface); border: 1px solid var(--divider); border-radius: var(--radius-lg); padding: var(--space-3); }
-.tk-people-head { display: flex; flex-direction: column; gap: 6px; }
 .tk-people-sub { font-size: var(--text-2xs); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); margin-top: 4px; }
 .tk-guide { font-size: var(--text-sm); color: var(--accent); }
 .tk-person { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 6px; border-radius: var(--radius-md);
@@ -1181,7 +1180,6 @@ tr.off { opacity: .6; }
 .pd-wait { font-size: var(--text-sm); font-weight: 600; color: var(--warning); }
 button.vw-tag { cursor: pointer; font: inherit; font-size: var(--text-2xs); font-weight: 600; }
 .tk-hold { font-size: var(--text-xs); margin-left: 2px; flex: none; }
-@media (max-width: 700px) { .pd-zone { grid-template-columns: 1fr 1fr; } }
 
 /* ── Pest & diseases: one page (0.7.101) ──────────────────────────────────── */
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
@@ -4424,7 +4422,7 @@ section.rw-sec:not(.rw-row) { display: flex; flex-direction: column; gap: var(--
 :root[data-size="tablet"][data-orient="portrait"] .tk-cal.tk-bands .tk-band { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 :root[data-size="tablet"][data-orient="portrait"] .tk-cal.tk-bands .tk-band-label { grid-column: 1 / -1; }
 :root[data-size="tablet"][data-orient="portrait"] .tk-people { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-:root[data-size="tablet"][data-orient="portrait"] .tk-people > :is(.tk-people-head, .tk-people-sub) { grid-column: 1 / -1; }
+:root[data-size="tablet"][data-orient="portrait"] .tk-people > .tk-people-sub { grid-column: 1 / -1; }
 :root:is([data-size="tablet"], [data-size="phone"])[data-orient="portrait"] .tk-people { order: 2; }   /* the work first, the people's hours under it */
 :root[data-size="phone"] .tk-bar { position: relative; }
 :root[data-size="phone"] .tk-filters-menu { position: static; }

@@ -11,7 +11,7 @@
 // that way). Sister units are read together unless one is switched off.
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc, URL_BASE } from './api.js';
-import { loading, el, pageHead, drawer, toast, busy, cropAvatar, pref, confirmDrawer, farmDate, ymd, parseYmd, addDays, shortDay, emptyState, fmtDate, fmtNum } from './ui.js';
+import { loading, el, pageHead, drawer, toast, busy, cropAvatar, pref, confirmDrawer, farmDate, ymd, addDays, shortDay, emptyState, fmtDate, fmtNum } from './ui.js';
 
 const SPAN_KEY = 'fbc_basket_span', PROP_KEY = 'fbc_basket_proposed', UNITS_KEY = 'fbc_basket_units';
 const SPANS = [[28, '4 weeks'], [91, '3 months'], [182, '6 months']];

@@ -14,8 +14,7 @@ import { renderYield } from './yield.js';
 import { periodPicker, periodRange, periodValue } from './period.js';
 import { printHarvestList } from './print.js';
 import { exportHarvests } from './export.js';
-import { loading, el, table, pageHead, drawer, field, input, selectBox, toast, busy, num, shortDate, pref, ymd, addDays,
-         mondayOf, subFamilyTag, farmDate, systemLabel } from './ui.js';
+import { loading, el, table, pageHead, drawer, field, input, selectBox, toast, busy, num, shortDate, subFamilyTag, systemLabel } from './ui.js';
 
 const PERIOD_KEY = 'fbc_harvest_period';
 const VALID = ['week', '4weeks', 'season', 'custom'];

@@ -10,7 +10,7 @@
 // than silently moved to today: the plan is at risk, and moving the date
 // would hide that.
 // ═══════════════════════════════════════════════════════════════════════════
-import { rpc, openFast } from './api.js';
+import { rpc, rpcOnce, openFast, connection, OFFLINE_WRITE } from './api.js';
 import { loading, el, table, pageHead, card, drawer, field, input, toast, busy,
          num, shortDate, selectBox, confirmDrawer, isFranchisor, curSign, once, emptyState, ymd, addDays, parseYmd, farmToday } from './ui.js';
 import { expiryPill } from './product.js';
@@ -217,7 +217,7 @@ function stockCard(may) {
         const w = el('span', 'row');
         const b = el('button', 'btn btn-sm', 'Count');
         b.title = 'Correct the ledger after a stock count.';
-        b.onclick = e => { e.stopPropagation(); countStock(r); };
+        b.onclick = e => { e.stopPropagation(); countStock(b, r); };
         const ed = el('button', 'btn btn-sm btn-ghost', 'Edit');
         ed.onclick = e => { e.stopPropagation(); editItem(r); };
         w.append(b, ed);
@@ -319,14 +319,25 @@ async function receive(button, row) {
   d.footer.append(cancel, ok);
 }
 
-function countStock(row) {
+// the ledger as it is now, never a kept copy: the page may be minutes old, and a receipt since then was counted twice (27 Dec 2026)
+const onHandNow = async id => {
+  const r = (await rpcOnce('purchasing', { p_farm: farm.id })).stock?.find(x => x.item_id === id);
+  if (connection().phase !== 'online') throw new Error(OFFLINE_WRITE);   // the line dropped: what came is the copy kept on this device
+  if (!r) throw new Error('This item is no longer in the stock list: open the page again.');
+  return Number(r.on_hand ?? 0);
+};
+
+async function countStock(button, row) {
+  busy(button, true, 'Reading…');
+  let shown;
+  try { shown = await onHandNow(row.item_id); } catch (e) { toast(e.message, 'bad'); return; } finally { busy(button, false, 'Count'); }
   const d = drawer('Stock count', row.item);
   const counted = el('input');
   counted.type = 'number';
   counted.step = '0.01';
-  counted.value = row.on_hand ?? 0;
+  counted.value = shown;
   d.body.append(field(`Counted (${row.unit || 'units'})`, counted,
-    `The ledger says ${num(row.on_hand, 2)}. The difference is written as an adjustment, ` +
+    `The ledger says ${num(shown, 2)}. The difference is written as an adjustment, ` +
     'so the history still adds up.'));
 
   const cancel = el('button', 'btn', 'Cancel');
@@ -335,10 +346,11 @@ function countStock(row) {
   ok.onclick = async () => {
     const n = counted.value === '' ? NaN : Number(counted.value);
     if (!Number.isFinite(n) || n < 0) { toast('How many are there? Type the count (0 or more).', 'bad'); return; }
-    const diff = Math.round((n - Number(row.on_hand ?? 0)) * 1e4) / 1e4;
-    if (!diff) { d.close(); toast('Nothing to correct'); return; }
+    if (n === shown) { d.close(); toast('Nothing to correct'); await load(); return; }   // left as it was: never undoes a receipt made meanwhile
     busy(ok, true, 'Saving…');
     try {
+      const diff = Math.round((n - await onHandNow(row.item_id)) * 1e4) / 1e4;
+      if (!diff) { d.close(); toast('Nothing to correct'); await load(); return; }
       await rpc('adjust_stock', {
         p_farm: farm.id, p_item: row.item_id, p_qty: diff,
         p_reason: 'adjustment', p_note: 'Stock count' });

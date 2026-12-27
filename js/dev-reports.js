@@ -14,7 +14,7 @@
 // Nothing here builds anything: an approved plan waits for a session to build it.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, api, URL_BASE } from './api.js';
-import { el, loading, table, pageHead, drawer, toast, busy, farmDay, farmTime, farmDayOf, farmToday, fmtDateTime } from './ui.js';
+import { el, loading, table, pageHead, drawer, toast, busy, fmtDateTime } from './ui.js';
 
 const STATUS = { sent: ['To review', 'warn'], planned: ['Plan ready', 'info'], approved: ['Approved', 'ok'], fixed: ['Fixed', 'ok'], rejected: ['Rejected', ''] };
 const FILTERS = [['open', 'To decide'], ['sent', 'To review'], ['planned', 'Plan ready'], ['approved', 'Approved'], ['fixed', 'Fixed'], ['rejected', 'Rejected'], ['all', 'All']];

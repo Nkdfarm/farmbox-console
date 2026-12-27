@@ -13,7 +13,7 @@
 import { openFast, rpc } from './api.js';
 import { exportCosts } from './export.js';
 import { periodPicker, periodRange, periodValue } from './period.js';
-import { loading, el, pageHead, drawer, field, selectBox, toast, busy, cropAvatar, confirmDrawer, pref, farmDate, farmToday, curSign, shortDate, ymd, money as fmtMoney, emptyState, fmtDate, fmtNum, fmtKg } from './ui.js';
+import { loading, el, pageHead, drawer, field, selectBox, toast, busy, cropAvatar, confirmDrawer, farmDate, farmToday, curSign, shortDate, ymd, money as fmtMoney, emptyState, fmtDate, fmtNum, fmtKg } from './ui.js';
 
 // Money keeps its calendar periods: a profit and loss is read by month, quarter and year, and ISO weeks would cut a month
 // in two. It gets the same control and the same Custom range (C5); the stored value is one of these or 'custom'.

@@ -1,6 +1,6 @@
 // The photo viewer's shared parts: chips, risk words, signed URLs and small helpers (split from viewer.js, 16 Nov 2026)
 import { api, URL_BASE, me } from '../api.js';
-import { el, num, avatar, g1Face, farmWhen, farmDay, parseYmd, fmtDate } from '../ui.js';
+import { el, num, avatar, g1Face, farmWhen, fmtDate } from '../ui.js';
 
 export const when = farmWhen;
 // a date-only string is a day, never shifted; an instant is printed on the farm's clock

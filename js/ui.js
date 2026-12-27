@@ -11,12 +11,6 @@ export function el(tag, cls, text) {
   return n;
 }
 
-export function frag(...kids) {
-  const f = document.createDocumentFragment();
-  kids.filter(Boolean).forEach(k => f.append(k));
-  return f;
-}
-
 export function field(label, input, hint) {
   const w = el('div', 'field');
   const l = el('label', null, label);

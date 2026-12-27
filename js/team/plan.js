@@ -1,7 +1,7 @@
 // Team page: the plan card (this team tried first, applied on a click)
 import { rpc } from '../api.js';
 import { el, toast, busy, farmToday, fmtDate } from '../ui.js';
-import { paint, reload } from './index.js';
+import { paint } from './index.js';
 import { S, teamWeek } from './state.js';
 
 // ── the plan with this team: tried first, applied on a click ────────────────

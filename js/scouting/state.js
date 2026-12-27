@@ -1,7 +1,7 @@
 // Scouting page: shared state S, constants, small helpers, robot helpers, zone filters, the read queue
 import { rpc } from './zapi.js';
 import { robotStrip } from '../robot.js';
-import { el, parseNoon as parse, readNote, fmtDate } from '../ui.js';
+import { el, readNote, fmtDate } from '../ui.js';
 import { reload } from './index.js';
 
 // the page's shared state (was the module-level `let`s of scouting.js): one object so every part can assign to it

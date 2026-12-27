@@ -11,7 +11,7 @@
 import { openFast, rpc } from './api.js';
 import { exportHours } from './export.js';
 import { periodPicker, periodRange, periodValue } from './period.js';
-import { loading, el, pageHead, drawer, field, selectBox, toast, busy, avatar, confirmDrawer, pref, farmLocal, farmInstant, farmToday, farmDate, parseYmd, curSign, ymd, hours, emptyState, fmtDate, money } from './ui.js';
+import { loading, el, pageHead, drawer, field, selectBox, toast, busy, avatar, confirmDrawer, farmLocal, farmInstant, farmToday, curSign, hours, emptyState, fmtDate, money } from './ui.js';
 
 // the farm's clock, like the In and Out fields of the window: on a laptop set to another zone the list said one hour
 // and the window another (review 13 Oct 2026)

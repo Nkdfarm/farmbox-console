@@ -41,7 +41,6 @@ export const portrait = () => innerHeight > innerWidth;
 export const size = () => root.dataset.size || autoSize();
 export const isPhone = () => size() === 'phone';
 export const isTablet = () => size() === 'tablet' || isPhone();   // what the tablet draws its own way, the phone draws so too
-export const isWall = () => size() === 'wall';
 
 export const pointer = () => coarseQ.matches ? 'coarse' : anyCoarseQ.matches ? 'coarse (also a mouse)' : 'fine';
 export const standalone = () => standaloneQ.matches || navigator.standalone === true;

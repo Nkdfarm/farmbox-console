@@ -125,6 +125,7 @@ function lineRow(o, l) {
   if (data.may_edit && l.status !== 'cancelled') {
     const acts = el('div', 'row');
     const plan = tagCmd(el('button', 'btn btn-sm', l.batches ? 'Plan again' : 'Plan'), 'plan_order_line', l.id);
+    plan.hidden = l.status === 'delivered';   // planned again it was open again, and its delivery counted twice (27 Dec 2026)
     plan.title = 'Place its batches on the Crop planner (as proposals); planning again replaces the proposals, keeps what is decided';
     plan.onclick = async () => {
       busy(plan, true, 'Planning…');

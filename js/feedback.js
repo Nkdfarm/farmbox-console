@@ -13,7 +13,7 @@
 // The AI proposes: nothing here changes a procedure or the app by itself.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast, fn, api, URL_BASE } from './api.js';
-import { loading, el, table, pageHead, drawer, toast, busy, farmDay, farmTime, farmDayOf, farmToday, fmtDate, fmtDateTime } from './ui.js';
+import { loading, el, table, pageHead, drawer, toast, busy, fmtDate, fmtDateTime } from './ui.js';
 
 const STATUS = { new: ['New', 'warn'], accepted: ['Accepted', 'info'], done: ['Done', 'ok'], rejected: ['Rejected', ''] };
 const KIND = { procedure: 'Procedure', app_bug: 'App bug', app_idea: 'App idea', equipment: 'Equipment', safety: 'Safety', other: 'Other' };

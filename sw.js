@@ -9,7 +9,7 @@
 // Bump CACHE when the shell changes; the old one is deleted on activate.
 // TAG is the ?v= index.html puts on styles.css and app.js: the two must match
 // (the precached URL is the requested URL), so bump both together.
-const TAG = '20261228d';
+const TAG = '20261228e';
 const CACHE = 'farmbox-console-' + TAG;
 
 const SHELL = [
@@ -107,7 +107,6 @@ const SHELL = [
   './js/narrow.js',
   './js/kiosk.js',
   './js/sump.js',
-  './js/timeline.js',
   './js/today.js',
   './js/trapmap.js',
   './js/treatments.js',
@@ -168,6 +167,11 @@ const SHELL = [
   './js/farmnet/cleaning.js',
   './js/farmnet/cleaning-plan.js',
   './js/farmnet/windows-plan.js',
+  './js/planner/board.js',
+  './js/planner/index.js',
+  './js/planner/panel.js',
+  './js/planner/state.js',
+  './js/planner/types.js',
   './js/product/editor.js',
   './js/product/effects.js',
   './js/product/facts.js',
@@ -200,15 +204,6 @@ const SHELL = [
   './js/team/screens.js',
   './js/team/state.js',
   './js/team/table.js',
-  './js/timeline/batch.js',
-  './js/timeline/clear.js',
-  './js/timeline/drag.js',
-  './js/timeline/grid.js',
-  './js/timeline/index.js',
-  './js/timeline/state.js',
-  './js/timeline/steady.js',
-  './js/timeline/succession.js',
-  './js/timeline/weeks.js',
   './js/viewer/notes.js',
   './js/viewer/opinions.js',
   './js/viewer/parts.js',

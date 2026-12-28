@@ -192,7 +192,7 @@ const SECTIONS = {
         'The issues: failed checklist steps, and what somebody raised'],
       ['feedback', 'Feedback', [[renderFeedback, null, null]], 'What people said on the phone about a task, a procedure or the app'],
     ])],
-    // the operation log (0286, console 0.19.00; operations.js — timeline.js is the crop planner's); called History since
+    // the operation log (0286, console 0.19.00; operations.js); called History since
     // 17 Dec 2026 (C2: "Timeline" is the crop planner's), the address keeps its name
     ['timeline', 'History', renderOperations]] },
   week: { title: 'Tasks', tabs: [['board', 'Tasks', renderWeek], ['team', 'Team', renderTeam]] },
@@ -777,16 +777,16 @@ setInterval(() => { if (booted && getSession()) warm(); }, 3600e3);
 async function warmOne(id, who, money, network) {
   const p = { p_farm: id };
   // the periods each page reads by default, from the pages' own modules (loaded here, after the first screen: E4)
-  let calendarRange, defaultWeek, nextWeek, timelineRange, basketArgs, yieldRange, hoursRange, harvestRange, holidayRange, moneyRange;
+  let calendarRange, defaultWeek, nextWeek, boardRange, basketArgs, yieldRange, hoursRange, harvestRange, holidayRange, moneyRange;
   try {
-    [{ calendarRange }, { defaultWeek, nextWeek }, { timelineRange }, { basketArgs }, { yieldRange }, { hoursRange }, { harvestRange },
-      { holidayRange }, { moneyRange }] = await Promise.all([import('./dashboard.js'), import('./week.js'), import('./timeline.js'),
+    [{ calendarRange }, { defaultWeek, nextWeek }, { boardRange }, { basketArgs }, { yieldRange }, { hoursRange }, { harvestRange },
+      { holidayRange }, { moneyRange }] = await Promise.all([import('./dashboard.js'), import('./week.js'), import('./crops.js'),
       import('./baskets.js'), import('./yield.js'), import('./hours.js'), import('./harvest.js'), import('./farm.js'), import('./money.js')]);
   } catch { return 'stopped'; }   // a module that would not load (a release meanwhile): no reading ahead this time
   const calls = [
     ['dashboard', p], ['crop_calendar', { ...p, ...calendarRange() }],
     ['labour_week', { ...p, p_week: defaultWeek() }], ['labour_week', { ...p, p_week: nextWeek() }], ['crop_map', p],
-    ['crop_timeline', { ...p, ...timelineRange() }], ['orders', { ...p, p_include_closed: false }], ['basket_plan', basketArgs(id)], ['connections', p], ['customers', { ...p, p_inactive: false }], ['yield_dashboard', { ...p, ...yieldRange() }], ['labour_hours', { ...p, ...hoursRange() }], ['forecast_review', p], ['field_corrections', { ...p, p_status: null }], ['to_decide', p],
+    ['table_board', { ...p, ...boardRange() }], ['orders', { ...p, p_include_closed: false }], ['basket_plan', basketArgs(id)], ['connections', p], ['customers', { ...p, p_inactive: false }], ['yield_dashboard', { ...p, ...yieldRange() }], ['labour_hours', { ...p, ...hoursRange() }], ['forecast_review', p], ['field_corrections', { ...p, p_status: null }], ['to_decide', p],
     ['crop_library', p], ['procedures', p],
     ['maintenance', p], ['purchasing', p], ['seedling_orders', p], ['price_table', p], ['market_trends', p],
     ['issues', { ...p, p_include_closed: false }], ['task_feedback_list', { ...p, p_limit: 500 }], ['ipm', p], ['pest_catalog', {}], ['cases', { ...p, p_include_closed: false }], ['pest_overview', p], ['trap_map', p], ['zone_opinions', p], ['ipm_library', p],

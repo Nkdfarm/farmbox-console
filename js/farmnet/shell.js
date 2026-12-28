@@ -12,12 +12,20 @@ const FN = 'farmnet';
 // ~10 s, 20 Nov 2026), or this computer is offline, a read falls back on its kept answer and the page is drawn from it
 // with a small "not connected · last update" badge instead of an error (owner, 20 Nov 2026).
 const KEEP = 'fbc_fnc_', KEEP_MAX = 7 * 24 * 3600000, KEEP_ONE = 300000;   // characters of one answer
+// what the platform's own store had of a read, for a page that opens (pullKept): key → { at, v }
+const pulled = new Map();
+let wants = null;   // the reads of the draw from what is kept that this computer has not, or only an old copy of: key → { farm, action, args } or { load }
 let replaying = false, missed = false, oldest = Infinity, fellBack = Infinity;
 // FarmNet or the network did not answer (an answer that refuses is not this: it is shown as it is)
 const unreached = e => {
   const st = Number(e?.status);
-  return st === 0 || st === 503 || st === 504 || st === 546 || /could not be reached|did not answer in time/i.test(e?.message || '');
+  return st !== 429 && (st === 0 || st === 503 || st === 504 || st === 546 || /could not be reached|did not answer in time/i.test(e?.message || ''));
 };
+// 429 in these words (handler.ts QUEUED): FarmNet answers, one call at a time, and this read still waits its turn: not FarmNet's silence. The
+// other 429 is a record list FarmNet left without an answer, which rests: said as no answer, not counted among the misses
+const inLine = e => Number(e?.status) === 429 && /answering others first/.test(e?.message || '');
+const waited = new WeakSet();   // the kept answers drawn because the read still waits its turn
+let silent = false;   // among what the draw fell back on, something FarmNet did not answer
 export const isReplay = () => replaying;                 // a memo must not keep an answer drawn from the copy
 const stable = a => JSON.stringify(a, Object.keys(a || {}).sort());
 // a history asks "the last 24 h" with the clock in its arguments: kept by its length, not by the minute it was asked.
@@ -39,6 +47,7 @@ const keyArgs = a => {
 };
 const keepGet = k => {
   const raw = pref.get(k);
+  if (replaying && pulled.has(k)) { const p = pulled.get(k); let at = 0; try { at = JSON.parse(raw)?.at || 0; } catch { /* none */ } if (p.at > at) return p; }
   if (!raw) return null;
   try { const c = JSON.parse(raw); return c && Date.now() - c.at < KEEP_MAX ? c : null; } catch { return null; }
 };
@@ -46,10 +55,10 @@ const keepGet = k => {
 const wholeFrom = a => { const k = keyArgs(a); return k?.to === 'noon' ? fnTime(`${k.day} 12:05`) : null; };
 // and its rows reach noon: an answer that came late, or from a FarmNet that was behind, is asked again
 const isWhole = (c, from) => from !== null && c.at >= from && fnTime(c.v?.dataList?.at(-1)?.[0]) >= from - 15 * 60000;
-function keepPut(k, v) {
+function keepPut(k, v, at = Date.now()) {
   if (v === undefined) return;
   let raw;
-  try { raw = JSON.stringify({ at: Date.now(), v }); } catch { return; }
+  try { raw = JSON.stringify({ at, v }); } catch { return; }
   if (raw.length > KEEP_ONE) return;
   try { localStorage.setItem(k, raw); }
   catch { forgetFarmnet(); try { localStorage.setItem(k, raw); } catch { /* full, or a private window */ } }
@@ -81,8 +90,11 @@ export function cached(k, load, whole = null, counts = true) {   // whole: whole
     // 429: a record list the function lets rest after no answer (28 Dec 2026): the kept copy too, but no miss of FarmNet's (fnRead)
     const c = unreached(e) || Number(e?.status) === 429 ? keepGet(k) : null;
     if (!c) throw e;
+    if (counts && !inLine(e)) silent = true;
     if (counts && !isWhole(c, whole)) fellBack = Math.min(fellBack, c.at);
-    return fromKept(c);
+    const v = fromKept(c);
+    if (inLine(e) && v && typeof v === 'object') waited.add(v);
+    return v;
   });
 }
 // The automatic re-read of an open page (every 30 s, owner 16 Dec 2026) asks FarmNet again only for what changes by the
@@ -221,6 +233,7 @@ const liveAt = new WeakMap();   // a live answer → when it came
 const liveFlying = new Map();   // key → { p, done }: a live read on its way, or answered less than LIVE_REUSE_MS ago
 let liveSeen = null;            // the live reads of the draw under way: { farm, action, args }
 const bgQueue = [], bgLogs = [], bgKeys = new Set(), bgDone = new Map();   // bgDone: key → when its last reading behind a page ended, answered or not
+let bgLine = 0;   // when a list asked behind the page was last found still in line
 let bgBusy = false, bgRun = Promise.resolve();
 // Gently (22 Dec 2026: FarmBox1's 26 programs were asked in full 18 at once, the reads FarmNet's cloud most often left without an
 // answer): BG_AT_ONCE at a time, and beside them the valves' logs (bgLogs) one by one. bgHold: what they wait for before they
@@ -258,8 +271,9 @@ function refreshBehind(k, load, log = false) {
   bgKeys.add(k);
   // an answer kept since this one was asked is newer (a command read everything again meanwhile): it stays
   let from = 0;
-  const job = () => (from = Date.now(), load()).then(v => { if (!(keepGet(k)?.at > from)) keepPut(k, v); failedAt.delete(k); }, e => { failedAt.set(k, { at: Date.now(), e }); })
-    .finally(() => { bgKeys.delete(k); bgDone.set(k, Date.now()); onList(k); });
+  let line = false;   // still in line: this list has not come, the next draw asks for it again and says so
+  const job = () => (from = Date.now(), load()).then(v => { if (!(keepGet(k)?.at > from)) keepPut(k, v); failedAt.delete(k); }, e => { if (inLine(e)) { line = true; bgLine = Date.now(); } else failedAt.set(k, { at: Date.now(), e }); })
+    .finally(() => { bgKeys.delete(k); if (!line) { bgDone.set(k, Date.now()); onList(k); } });
   job.rank = rankOf(partOf(lists?.parts, k));
   (log ? bgLogs : bgQueue).push(job);
   bgPump();
@@ -279,14 +293,14 @@ function keptForNow(k, max, load, slow = false, log = false, whole = null) {
   if (!c || (autoRead === 'open' && Date.now() - c.at >= (slow || lists?.first ? OPEN_MAX : max))) return null;
   if (Date.now() - c.at >= max) {
     refreshBehind(k, load, log);
-    if (failedAt.has(k)) fellBack = Math.min(fellBack, c.at);
+    if (failedAt.has(k)) { fellBack = Math.min(fellBack, c.at); silent = true; }
     // once an opening: a list too long to be kept would be on its way for ever
     if (lists && bgKeys.has(k) && !(bgDone.get(k) >= lists.since)) { lists.at = Math.min(lists.at, c.at); lists.late.set(k, partOf(lists.parts, k)); fromKept(c); }
   }
   return c;
 }
 // a live read found on its way: if it fell back on its kept copy, the draw that takes it says so too
-const sameLive = p => p.then(v => { const a = keptAtOf(v); if (a !== null) fellBack = Math.min(fellBack, a); return v; });
+const sameLive = p => p.then(v => { const a = keptAtOf(v); if (a !== null) { fellBack = Math.min(fellBack, a); if (!waited.has(v)) silent = true; } return v; });
 // now: a slow read that is wanted as it is this minute (its kept answer is used for MID_MAX, not SLOW_MAX)
 // counts: false for a word beside the live values (the Farm view's AUTO · OVR · OFF): without an answer it neither stops them for a minute nor
 // makes them look old (27 Dec 2026)
@@ -311,8 +325,8 @@ export const ask = (farm, action, args = {}, now = false, counts = true) => {
   }
   // the kept copy being drawn: FarmNet is not asked, so a miss is no failure of FarmNet's (22 Dec 2026: it was noted as one, and
   // the live draw that follows showed "not kept" for up to 30 s instead of asking) and a hit does not end one
-  if (replaying) return cached(k, load, whole);
-  const p = cached(k, load, whole, counts).then(v => { failedAt.delete(k); return v; }, e => { failedAt.set(k, { at: Date.now(), e }); throw e; });
+  if (replaying) { const c = keepGet(k); if (wants && (!c || (Date.now() - c.at > PULL_OLDER && !isWhole(c, whole)))) wants.set(k, { farm, action, args }); return cached(k, load, whole); }
+  const p = cached(k, load, whole, counts).then(v => { failedAt.delete(k); return v; }, e => { if (!inLine(e)) failedAt.set(k, { at: Date.now(), e }); throw e; });
   if (live) {
     const rec = { p, done: 0 };
     liveFlying.set(k, rec);
@@ -338,13 +352,48 @@ export const askPast = (farm, action, args = {}) => {
 // For a board that is not a page() (Farm view, 12 Dec 2026). replay(run): run() reads only what is kept, nothing is asked of
 // FarmNet → { v, at: the oldest answer it used } or null when something it asks was never kept. takeFellBack(): the age of the
 // oldest kept answer the reads since the last call fell back on because FarmNet did not answer (null: all came from FarmNet).
+// What this computer never kept comes from the platform's store (pullKept)
 export async function replay(run) {
-  replaying = true; missed = false; oldest = Infinity;
-  try { const v = await run(); return missed ? null : { v, at: Number.isFinite(oldest) ? oldest : null }; }
-  catch { return null; }
-  finally { replaying = false; }
+  const tried = new Set();
+  for (let round = 0; ; round++) {
+    const want = new Map();
+    let v, ok = true;
+    replaying = true; missed = false; oldest = Infinity; wants = want;
+    try { v = await run(); } catch { ok = false; } finally { replaying = false; wants = null; }
+    if (ok && !missed) { const at = Number.isFinite(oldest) ? oldest : null; pulled.clear(); return { v, at }; }
+    if (round >= PULL_ROUNDS || !want.size || !(await pullKept(want, tried))) { pulled.clear(); return null; }
+  }
 }
-export const takeFellBack = () => { const f = fellBack; fellBack = Infinity; return Number.isFinite(f) ? f : null; };
+// Quick pages (owner, 28 Dec 2026: "i would like to have quick page loading"). FarmNet answers one call at a time and a page asks thirty.
+// The platform keeps every farm's last answers for 3 days (the function's `kept: true`, FarmNet not asked): a page opened on a computer
+// that has no copy, or an old one, is first drawn from those, dimmed, with their hour and nothing to press, as from its own copy.
+// → true when something came that is not what the draw had. A function that has no store gives nothing: as before.
+const PULL_OLDER = OPEN_MAX, PULL_ROUNDS = 8, PULL_BATCH = 40;
+async function pullKept(want, tried) {
+  const ks = [...want].filter(([k]) => !tried.has(k));
+  ks.forEach(([k]) => tried.add(k));
+  let got = false;
+  const reads = ks.filter(([, w]) => !w.load), own = ks.filter(([, w]) => w.load), jobs = own.map(([k, w]) => w.load().then(v => { keepPut(k, v); got = true; }, () => {}));
+  for (let i = 0; i < reads.length; i += PULL_BATCH) {
+    const part = reads.slice(i, i + PULL_BATCH);
+    jobs.push(fn(FN, { farm: part[0][1].farm.id, action: 'batch', kept: true, reads: part.map(([, w]) => ({ action: w.action, args: w.args })) }, { quiet: true }).then(r => part.forEach(([k], j) => {
+      const one = r?.results?.[j];
+      if (!one || one.error || one.data === undefined || typeof one.kept !== 'number') return;
+      const at = Date.now() - one.kept * 1000, had = keepGet(k);
+      if (had && had.at >= at) return;
+      got = true;
+      pulled.set(k, { at, v: one.data });
+      // read before somebody's command: shown, never taken for the farm as it is (keptForNow)
+      if (!one.old) keepPut(k, one.data, at);
+    }), () => {}));
+  }
+  await Promise.all(jobs);
+  return got;
+}
+// …and whether FarmNet was silent for any of it, or only still answering others
+let fellSilent = false;
+export const wasSilent = () => fellSilent;
+export const takeFellBack = () => { const f = fellBack; fellBack = Infinity; fellSilent = silent; silent = false; return Number.isFinite(f) ? f : null; };
 // the platform's own log of commands: on a re-read every 5 s, the kept one while younger than MID_MAX (a command sent from
 // this page draws it again with everything asked)
 export const commandLog = (farm, limit) => {
@@ -352,6 +401,7 @@ export const commandLog = (farm, limit) => {
   const load = () => rpc('farmnet_commands', { p_farm: farm.id, p_limit: limit }, { quiet: true });
   const c = keptForNow(k, MID_MAX, load);
   if (c) return Promise.resolve(c.v);
+  if (replaying && wants && !keepGet(k)) wants.set(k, { load });
   return cached(k, load);
 };
 // op: the registry's side of the command (who, actor, group, page, summary, revert_of), for the operation log (0286)
@@ -416,6 +466,7 @@ export const mayChange = farm => helloOf(farm).then(h => ({ may: !!h?.connected 
 // which zones each valve waters (0288), the platform's own answer: kept for the copy and for a day without network; fresh: after a change
 export function valveZones(farm, fresh = false) {
   const k = `${KEEP}${farm.id}|valve_zones`, copy = e => { const c = keepGet(k); if (!c) throw e; return c.v; };
+  if (replaying && wants && !keepGet(k)) wants.set(k, { load: () => rpc('valve_zones', { p_farm: farm.id }, { quiet: true }) });
   if (replaying) return Promise.resolve().then(() => copy(new Error('the bays are not kept on this device yet')));
   if (fresh) memo.delete(`${farm.id}|valve_zones`);
   return kept(farm, 'valve_zones', 60000, () => rpc('valve_zones', { p_farm: farm.id }, { quiet: true }).then(v => { keepPut(k, v); return v; }, e => { if (!unreached(e)) throw e; return copy(e); }));
@@ -482,12 +533,12 @@ const RETRY = 30000;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = at => { const s = farmLocal(new Date(at).toISOString()); return `${Number(s.slice(8, 10))} ${MON[Number(s.slice(5, 7)) - 1]} ${s.slice(11, 16)}`; };
 // some: FarmNet answered part of the page; what it did not is as old as `at` at most
-function offlineBadge(at, some = false) {
+function offlineBadge(at, some = false, line = false) {
   const b = el('div', 'fn-offline'); b.setAttribute('role', 'status');
   const x = el('span', 'fn-offline-x', '✕'); x.setAttribute('aria-hidden', 'true');
-  const l = farmnetLink()?.long, head = l ?? (some ? 'FarmNet did not answer everything' : 'Not connected to FarmNet');
+  const l = farmnetLink()?.long, head = line ? 'FarmNet is answering, one question at a time' : l ?? (some ? 'FarmNet did not answer everything' : 'Not connected to FarmNet');
   b.append(x, el('span', null, `${head} · ${!at ? 'nothing kept on this computer yet' : some ? `some values are from ${when(at)}` : `last update ${when(at)}`}`));
-  b.title = farmnetPaused() ? 'FarmNet has not answered several times in a row. It is tried again once a minute; Refresh tries now.'
+  b.title = line ? 'What is still missing comes as soon as FarmNet has answered.' : farmnetPaused() ? 'FarmNet has not answered several times in a row. It is tried again once a minute; Refresh tries now.'
     : 'FarmNet did not answer. It is asked again every 30 seconds.';
   return b;
 }
@@ -608,23 +659,31 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
 
   // 1. the kept copy, if there is one and it holds everything the page asks
   let shownStale = false;
-  const kh = !opts.quiet && !opts.noStale ? keepGet(helloKey(farm)) : null;
+  let kh = !opts.quiet && !opts.noStale ? keepGet(helloKey(farm)) : null;
+  // a computer that never opened FarmNet: the platform's own hello first (FarmNet is not asked for it)
+  if (!kh && mode === 'open') { mount.textContent = ''; mount.append(loading('Asking FarmNet…')); await hello.catch(() => {}); if (my !== token) return; kh = keepGet(helloKey(farm)); }
   if (kh?.v?.connected) {
-    const h0 = kh.v;
-    const ctx0 = { farm, may: false, actions: h0.actions || {}, fresh: false, stale: true, waits: () => false, live: () => mount.isConnected && my === token, redraw: () => {} };
-    ctx0.programs = ctx0;
-    const body0 = el('div', 'fn-page fn-stale');
-    replaying = true; missed = false; oldest = Infinity;
-    let ok = true;
-    try { await draw(ctx0, body0); } catch { ok = false; } finally { replaying = false; }
-    if (ok && !missed && my === token && mount.isConnected) {
-      const at = Number.isFinite(oldest) ? oldest : kh.at;
-      staleBtn = refreshBtn(`Refresh · last reading ${farmLocal(new Date(at).toISOString()).slice(5, 16).replace('T', ' ')} · updating…`);
-      mount.dataset.fnAt = String(at); mount.dataset.fnKept = '1'; mount.dataset.fnDown = '0';
-      mount.replaceChildren(headOf(null, ageBox(mount, staleBtn)), body0);
-      paintAge(mount);
-      shownStale = true;
+    const h0 = kh.v, tried = new Set();
+    // each draw from what is kept lasts no longer than the draw itself; between two, what it had not is asked of the platform's store
+    for (let round = 0; round < PULL_ROUNDS; round++) {
+      const ctx0 = { farm, may: false, actions: h0.actions || {}, fresh: false, stale: true, waits: () => false, live: () => mount.isConnected && my === token, redraw: () => {} };
+      ctx0.programs = ctx0;
+      const body0 = el('div', 'fn-page fn-stale'), want = new Map();
+      replaying = true; missed = false; oldest = Infinity; wants = want;
+      let ok = true;
+      try { await draw(ctx0, body0); } catch { ok = false; } finally { replaying = false; wants = null; }
+      if (my !== token) break;
+      if (ok && !missed && mount.isConnected) {
+        const at = Number.isFinite(oldest) ? oldest : kh.at;
+        staleBtn = refreshBtn(`Refresh · last reading ${farmLocal(new Date(at).toISOString()).slice(5, 16).replace('T', ' ')} · updating…`);
+        mount.dataset.fnAt = String(at); mount.dataset.fnKept = '1'; mount.dataset.fnDown = '0';
+        mount.replaceChildren(headOf(null, ageBox(mount, staleBtn)), body0);
+        paintAge(mount);
+        shownStale = true;
+      }
+      if (!want.size || !(await pullKept(want, tried)) || my !== token) break;
     }
+    if (my === token) pulled.clear();
   }
   if (my !== token) return;
   if (!opts.quiet && !shownStale) { mount.textContent = ''; mount.append(loading('Asking FarmNet…')); }
@@ -666,13 +725,14 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
     }
     // an automatic re-read that went wrong otherwise says nothing (the badge turns yellow); one asked for says it
     if (!opts.auto) toast(`FarmNet: ${e.message}`, 'bad');
-    if (shownStale && staleBtn) staleBtn.title = 'Refresh · FarmNet did not answer: this is the last reading';
+    if (shownStale && staleBtn) staleBtn.title = `Refresh · ${inLine(e) ? 'FarmNet is still answering others' : 'not read'}: this is the last reading`;
     paintAge(mount);
     later(Math.max(every, RETRY));   // an error that is not "no answer" is not asked again every 5 s (21 Dec 2026)
   };
   // nothing on screen and nothing kept: say so, and when FarmNet is only out of reach, try again by itself
   const nothing = e => {
     mount.textContent = '';
+    if (inLine(e)) { mount.append(el('div', 'note', e.message)); later(Math.max(every, 5000)); return; }
     if (!unreached(e)) { mount.append(el('div', 'note bad', e.message)); return; }
     const n = offlineBadge(null); n.classList.add('fn-offline-alone');
     mount.append(n);
@@ -714,7 +774,7 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   const body = el('div', 'fn-page');
   let failed = null;
   const had = answered;
-  fellBack = Infinity;                        // the reads below that FarmNet did not answer, drawn from what was kept
+  fellBack = Infinity; silent = false;         // the reads below that FarmNet did not answer, drawn from what was kept
   autoRead = mode;                            // kept answers stand for the non-live reads (keptForNow)
   liveReuse = part ? PART_REUSE_MS : LIVE_REUSE_MS;
   lists = own;
@@ -735,7 +795,7 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   const fb = fellBack; fellBack = Infinity;
   if (failed) {
     if (onScreen) { failedAsk(failed); return; }   // what is on screen is better than an error
-    if (unreached(failed)) { nothing(failed); return; }
+    if (unreached(failed) || inLine(failed)) { nothing(failed); return; }
     body.replaceChildren(el('div', 'note bad', failed.message));
   }
   const offline = Number.isFinite(fb);
@@ -743,18 +803,18 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   mount.dataset.fnLists = partly ? String(partly.at) : '0';
   mount.dataset.fnWaits = waits('programs') ? 'programs' : own && [...own.late.values()].some(x => String(x).startsWith('program:')) ? 'each' : waits() ? 'tanks' : 'history';
   if (partly) lockLists(body, waits);
-  if (offline) body.prepend(offlineBadge(fb, answered > had));
+  if (offline) body.prepend(offlineBadge(fb, answered > had || !silent, !silent));
   // drawn for a part of its lists: its live values are those of the draw before
   if (!part || offline || mount.dataset.fnKept === '1') mount.dataset.fnAt = String(offline ? fb : Date.now());
   mount.dataset.fnKept = offline ? '1' : '0';
-  mount.dataset.fnDown = offline ? '1' : '0';
+  mount.dataset.fnDown = offline && silent ? '1' : '0';
   mount.dataset.fnVia = lastVia || 'cloud';   // an answer with no `via` came the only way there is, the cloud
   const refresh = refreshButton(() => page(mount, farm, blurb, draw, { ...opts, quiet: false, auto: false, byHand: true }), offline
-    ? `Refresh · ${didNot()} · last update ${when(fb)} · asked again by itself`
+    ? `Refresh · ${silent ? didNot() : 'FarmNet is still answering'} · last update ${when(fb)} · asked again by itself`
     : `Refresh · read ${farmLocal(new Date().toISOString()).slice(11)}${every ? ' · live values again every 5 s' : ''}`);
   mount.replaceChildren(headOf(opts.commands && !h.may_control ? READ_ONLY : null, ageBox(mount, refresh)), body);
   paintAge(mount);
-  later(offline ? Math.max(every, RETRY) : every && Math.max(1000, every - (Date.now() - started)));
+  later(offline && silent ? Math.max(every, RETRY) : every && Math.max(1000, every - (Date.now() - started)));
   // the lists have come, or all those of a part something can be pressed in: drawn at once, the live values just read taken as
   // they are (PART_REUSE_MS); the beat, if it is first
   if (partly && every) {
@@ -763,7 +823,8 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
     const here = p => p !== 'history' && ![...left.values()].some(x => (p === 'tanks' ? x !== 'history' : needs(p, x) || (p === 'all' && x === 'programs')));
     onList = k => { const p = left.get(k); if (left.delete(k) && my === token && here(p)) later(1, true); };
     if ([...new Set(partly.late.values())].some(here)) later(1, true);
-    bgRun.then(() => later(1, true));
+    // one still in line: at the next beat, not at once
+    bgRun.then(() => later(Date.now() - bgLine < 1000 ? every : 1, true));
   }
 }
 

@@ -14,7 +14,7 @@
 import { el, pref, farmLocal, emptyState, icon } from '../ui.js';
 import { SITES } from '../site/fb1.js';
 import { fnRead, fnLive } from './data.js';
-import { replay, takeFellBack, farmnetSlow, fnBadge, farmnetVia } from '../farmnet/shell.js';
+import { replay, takeFellBack, wasSilent, farmnetSlow, fnBadge, farmnetVia } from '../farmnet/shell.js';
 import { drawPlan } from './plan2d.js';
 import { drawClimate } from './climate.js';
 import { drawCamStrip } from './camstrip.js';
@@ -406,7 +406,7 @@ export async function renderFarmView(view, farm) {
       // which answers fell back is not known: both ages take the oldest, and the next live read says if the numbers are fresh
       if (fb) { s.at = new Date(fb); s.kept = true; }
       s.partAt = s.at; s.partKept = !!fb;
-      down = !!fb; failMsg = '';
+      down = !!fb && wasSilent(); failMsg = '';
       paintState(s);
     } catch (err) { failMsg = err.message; }
     finally { reading = false; whole = false; refresh.disabled = false; refresh.classList.remove('is-busy'); if (view.isConnected) showAge(); }
@@ -419,7 +419,7 @@ export async function renderFarmView(view, farm) {
       takeFellBack();
       const s = await fnLive(unit, fnState);
       const fb = takeFellBack();
-      if (s || fb) down = !!fb;                   // nothing back and nothing kept says nothing about FarmNet
+      if (s || fb) down = !!fb && wasSilent();                   // nothing back and nothing kept says nothing about FarmNet
       if (s && !fb && view.isConnected) paintState(s);   // a kept copy is nothing newer: the board stays, its age shows
     } catch { /* the next read says */ }
     finally {

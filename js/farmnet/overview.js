@@ -106,7 +106,9 @@ export function planOf(P, src) {
   const weather = [['Outside', w('Outdoor Temp'), 1], ['RH', w('Outdoor RH'), 0], ['Wind', w('Wind Speed'), 1], ['Light', w('Outdoor Light'), 1]];
   // the wind's direction, 0–360° (FN_LINK sensor type 30); its label is not seen yet, so found by its words
   const windDir = take(src.find(s => s.group === 'general' && last(s) === 'Weather Station' && /wind\s*dir/i.test(s.label)));
-  return { bays, zones, weather, windDir, ids };
+  // FarmNet's own angle off the north face, 2-minute mean (20 Dec 2026): what its storm logic goes by, steadier than the vane
+  const windAngle = take(src.find(s => s.group === 'general' && [s.label, last(s)].some(t => /^wind angle average 2/i.test(t))));
+  return { bays, zones, weather, windDir, windAngle, ids };
 }
 
 export const valueOf = (real, s) => { if (!s) return null; const n = num(real.find(x => x.id === s.id)?.value); return n === null || NO_SENSOR(n) ? null : n; };

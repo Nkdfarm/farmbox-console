@@ -67,6 +67,8 @@
   /* the crops, on the planner, Irrigation and Recipes (owner, 28 Dec 2026: neutral, no pink, no violet; apart for colour-blind eyes only with the picture and the name beside them; --crop-ink: the picture on a pale one) */
   --crop-rocket: #baa54e; --crop-leaf: #598f60; --crop-herbs: #75a7b2; --crop-pepper: #ba7227; --crop-cucumber: #3b7097; --crop-tomato: #af3e32; --crop-strawberry: #d6c1a8;
   --crop-other: #7d8590; --crop-ink: #16181b; --uv: #a9b8c6;
+  /* the roof windows by the wind (owner, 28 Dec 2026), and a reading under, in or over its range */
+  --win-ward: #7cc0f0; --win-lee: #2f6ba3; --win-any: #5592c4; --lvl-low: #86bccb; --lvl-mid: #86bd8d; --lvl-high: #e07f66;
 }
 
 * { box-sizing: border-box; }
@@ -739,6 +741,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
    on white, and the state colours darkened for contrast. Chosen in Settings;
    index.html sets data-theme before the first paint. */
 :root[data-theme="light"] {
+  --win-ward: #3f8fcb; --win-lee: #1f4f7e; --win-any: #2f6da2; --lvl-low: #2b6f82; --lvl-mid: #34703f; --lvl-high: #a8371f;
   --crop-rocket: #a8923b; --crop-leaf: #438151; --crop-herbs: #6695a0; --crop-pepper: #ab5e1d; --crop-cucumber: #1f4f7e; --crop-tomato: #8d1d08; --crop-strawberry: #685746;
   --crop-other: #6b7280; --uv: #5f7488;
   color-scheme: light;
@@ -3565,7 +3568,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-read { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .fv-refresh svg { width: 16px; height: 16px; }
 .fv-refresh.is-busy { opacity: .55; }
-.fvc-dev.is-chiller { --dc: #22d3ee; }
+.fvc-dev.is-chiller { --dc: var(--crop-cucumber); }
 .fv-layer-wrap { position: relative; }
 .fv-layers { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 200px; display: grid; gap: 6px;
   padding: var(--space-3); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
@@ -3665,7 +3668,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-climate { align-items: stretch; }
 .fv-climate .fv-col { display: flex; }
 .fvc-card { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--surface);
-  border: 2px solid var(--border); border-radius: var(--radius-md); }
+  border: 1px solid var(--border); border-radius: var(--radius-md); }
 .fvc-card[data-go]:hover { border-color: var(--accent); }
 /* a zone's box keeps the weather card's own ground and border whatever its air (owner, 21 Dec 2026: "same background colour
    for the wind rose and the blocks with vents, no colour change by temperature, just the text"): its figures (air °C, RH,
@@ -3702,63 +3705,75 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-ai { white-space: nowrap; }
 .fvc-al { color: var(--text-muted); font-size: var(--text-base); font-weight: 600; }
 .fvc-light { font-size: var(--text-base); color: var(--text-muted); }
-.fvc-av.is-ok { color: var(--success); } .fvc-av.is-watch { color: var(--warning); } .fvc-av.is-bad { color: var(--error); } .fvc-av.is-none { color: var(--text-faint); }
+.fvc-av.is-low { --lv: var(--lvl-low); } .fvc-av.is-mid { --lv: var(--lvl-mid); } .fvc-av.is-high { --lv: var(--lvl-high); } .fvc-av { color: var(--lv, var(--text-faint)); }
+/* far out of its range: on a ground of its colour, as deep as the map's */
+.fvc-av.is-far { background: color-mix(in srgb, var(--lv) 20%, var(--surface)); border-radius: 7px; padding: 0 .3em; }
+.fvc-mark { font-style: normal; font-size: .5em; margin-left: .3em; vertical-align: .25em; } .fvc-mark:empty { display: none; }
+.fvc-sides { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--text-base); color: var(--text-muted); white-space: nowrap; }
+.fvc-sides span::before { content: ''; display: inline-block; width: .8em; height: .8em; border-radius: .22em; margin-right: .4em; background: var(--wc); }
+:is(.fvc-sides span, .fvc-vent, .fvc-flap, .fvc-rose-side).is-ward { --wc: var(--win-ward); } :is(.fvc-sides span, .fvc-vent, .fvc-flap, .fvc-rose-side).is-lee { --wc: var(--win-lee); } :is(.fvc-sides span, .fvc-vent, .fvc-flap, .fvc-rose-side).is-any { --wc: var(--win-any); }
 .fvc-av small { font-size: var(--text-base); font-weight: 500; color: var(--text-muted); }
 .fvc-wxr .fvc-wx { flex: 1; min-height: 0; }
 
 /* zone boxes: four rows of the same height in every box, so they line up across the board */
 .fvc-zone { gap: 6px; padding: 10px 12px; }
-.fvc-zone h3 { margin: 0; font-size: var(--text-xl); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fvc-zbody { display: grid; grid-template-rows: 188px 100px 112px 150px; gap: 8px; }
+.fvc-zone h3 { margin: 0; font-size: var(--text-xl); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fvc-zone h3 span { margin-left: .4em; font-size: .8em; font-weight: 400; color: var(--text-muted); }
+.fvc-zbody { display: grid; grid-template-rows: 188px 64px 112px 150px; gap: 8px; }
+.fv-page .fvc-zbody { grid-template-rows: 188px minmax(64px, auto) 112px 150px; }      /* a phone: the readings may take two lines */
 .fvc-row { min-height: 0; overflow: hidden; }
 .fvc-roof { width: 100%; height: 100%; display: block; }
-.fvc-gable { fill: none; stroke: var(--text-muted); stroke-width: 3; stroke-linejoin: round; }
+.fvc-loft { fill: var(--surface-2); }
+.fvc-gable { fill: none; stroke: var(--text-faint); stroke-width: 2; stroke-linecap: round; }
 .fvc-gap { fill: none; stroke: var(--text-faint); stroke-width: 1.5; stroke-dasharray: 3 4; }
-.fvc-flap { stroke-width: 7; stroke-linecap: round; stroke: var(--text-faint); }
-.fvc-flap.is-ok { stroke: var(--success); } .fvc-flap.is-watch { stroke: var(--warning); } .fvc-flap.is-bad { stroke: var(--error); }
-.fvc-vpct { font: 800 var(--text-xl) Inter, system-ui, sans-serif; fill: var(--text-faint); }
-.fvc-vpct.is-ok { fill: var(--success); } .fvc-vpct.is-watch { fill: var(--warning); } .fvc-vpct.is-bad { fill: var(--error); }
+.fvc-flap { stroke-width: 7; stroke-linecap: round; stroke: var(--wc); }
+/* a window's opening: the number on a tile of its blue, three depths as the map's tiles */
+.fvc-vtile { fill: color-mix(in srgb, var(--wc) var(--deep), var(--surface)); stroke: var(--border-strong); stroke-width: 1; }
+.fvc-vent.is-shut { --deep: 16%; } .fvc-vent.is-part { --deep: 34%; } .fvc-vent.is-open { --deep: 62%; } .fvc-vent.is-none { --deep: 0%; }
+.fvc-vent.is-part .fvc-vtile { stroke: color-mix(in srgb, var(--wc) 60%, var(--surface)); } .fvc-vent.is-open .fvc-vtile { stroke: var(--wc); stroke-width: 2.5; } .fvc-vent.is-none .fvc-vtile { stroke-dasharray: 4 4; }
+.fvc-vpct { font: 700 var(--text-xl) Inter, system-ui, sans-serif; fill: var(--text); font-variant-numeric: tabular-nums; }
+.fvc-vent.is-shut .fvc-vpct { fill: var(--text-muted); } .fvc-vent.is-none .fvc-vpct { fill: var(--text-faint); } .fvc-vent.is-small .fvc-vpct { font-size: 15px; }
 .fvc-vname { font: 600 var(--text-md) Inter, system-ui, sans-serif; fill: var(--text-muted); }
 .fvc-shtrack { stroke: var(--border-strong); stroke-width: 3; stroke-linecap: round; }
-.fvc-shline { stroke: var(--info); stroke-width: 7; stroke-linecap: round; }
+.fvc-shline { stroke: var(--win-any); stroke-width: 7; stroke-linecap: round; }
 .fvc-shtext { font: 700 20px Inter, system-ui, sans-serif; fill: var(--text); }
 /* the shade screen's word at the right of its line, in the colours of the windows' word (.fvc-mode) */
-.fvc-shmode { font: 700 18px Inter, system-ui, sans-serif; fill: var(--accent); }
+.fvc-shmode { font: 600 18px Inter, system-ui, sans-serif; fill: var(--text-muted); }
 .fvc-shmode.is-small { font-size: 12.5px; } svg:has(.fvc-shmode.is-small) .fvc-shtext { font-size: 14px; } .fvc-shmode.is-old { opacity: 0.45; }
-.fvc-shmode.is-over { fill: #f2b84b; } .fvc-shmode.is-off { fill: var(--text-muted); }
-.fvc-airline { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fvc-shmode.is-over { fill: var(--crop-pepper); } .fvc-shmode.is-off { fill: var(--text-faint); }
+.fvc-airline { display: flex; flex-wrap: wrap; gap: 0 .7em; font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* the one-bay box (Strawberries): T · RH · VPD smaller and allowed onto two lines, so VPD is never cut */
 .fvc-zone.is-narrow .fvc-airline { font-size: 1.2rem; white-space: normal; line-height: 1.35; }
-.fvc-airline b { font-weight: 800; }
+.fvc-airline b, .fvc-air b { font-weight: 700; }
 .fvc-airline small { font-size: var(--text-base); }
 
 /* devices: misting, fan, strawberry lift; a status badge, never a button */
 .fvc-r-dev { display: flex; flex-direction: column; gap: 4px; }
 .fvc-devs { display: grid; gap: 6px; flex: 1; min-height: 0; }
 .fvc-dev { --dc: var(--text-faint); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0;
-  border-radius: var(--radius-md); background: var(--surface-2); border: 2px solid var(--border); }
-.fvc-dev .fvc-ic { fill: var(--text-faint); width: 44px; height: 44px; }
-.fvc-dev.is-mist { --dc: #38bdf8; } .fvc-dev.is-fan { --dc: #fb923c; } .fvc-dev.is-lift { --dc: #f87171; } .fvc-dev.is-air { --dc: #a3e635; }
-.fvc-dev.is-on { border-color: var(--dc); background: color-mix(in srgb, var(--dc) 22%, var(--surface-2)); }
-.fvc-dev.is-on .fvc-ic { fill: var(--dc); }
-.fvc-dev.is-none { opacity: .45; }
+  border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border); }
+/* the picture on a round ground, as the map's crops: a ring at rest, filled while it runs */
+.fvc-disc { display: grid; place-items: center; flex: none; width: 46px; height: 46px; box-sizing: border-box; border-radius: 50%; border: 1px solid var(--border-strong); }
+.fvc-disc .fvc-ic { fill: var(--text-faint); width: 28px; height: 28px; }
+.is-on > .fvc-disc { background: var(--dc); border-color: var(--dc); } .is-on > .fvc-disc .fvc-ic { fill: var(--dk, #fff); } .is-on > .fvc-disc .fvc-ic-hub { fill: var(--dc); }
+.fvc-dev.is-mist { --dc: var(--crop-herbs); --dk: var(--crop-ink); } .fvc-dev.is-fan { --dc: var(--crop-rocket); --dk: var(--crop-ink); } .fvc-dev.is-lift { --dc: var(--crop-pepper); } .fvc-dev.is-air { --dc: var(--crop-leaf); }
+.fvc-dev.is-on, .fvc-irr.is-on { border-color: var(--dc); background: color-mix(in srgb, var(--dc) 30%, var(--surface)); }
+.fvc-dev.is-none { border-style: dashed; background: none; opacity: .6; }
 .fvc-ic-hub { fill: var(--surface); }
 .fvc-badge { font-size: var(--text-lg); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-muted); pointer-events: none; }
 .fvc-dev.is-on .fvc-badge, .fvc-irr.is-on .fvc-badge { color: var(--text); }
 /* fogging, fans, air pump: the word is who is in charge (AUTO 27° · OVR · OFF), the cell's colour that it runs (owner, 27 Dec 2026) */
 .fvc-dev .fvc-badge { text-align: center; line-height: 1.15; }
-.fvc-dev .fvc-badge.is-over { color: #f2b84b; } .fvc-dev .fvc-badge.is-mixed { color: var(--warning); } .fvc-dev .fvc-badge.is-old { opacity: .45; }
+.fvc-dev:not(.is-on) .fvc-badge.is-over { color: var(--crop-pepper); } .fvc-dev .fvc-badge.is-mixed { color: var(--warning); } .fvc-dev .fvc-badge.is-old { opacity: .45; }
 .fvc-dev.is-wrong .fvc-badge { color: var(--error); }
 .fvc-zone.is-narrow .fvc-dev .fvc-badge { font-size: var(--text-md); }
 
 /* irrigation: a cell a valve group, as wide as its bays */
 .fvc-irrs { display: grid; gap: 6px; height: 100%; }
-.fvc-irr { --dc: #1d4ed8; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 4px; cursor: pointer;
-  border-radius: var(--radius-md); background: var(--surface-2); border: 2px solid var(--border); overflow: hidden; }
+.fvc-irr { --dc: var(--win-lee); display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 4px; cursor: pointer;
+  border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
 .fvc-irr:hover { border-color: var(--accent); }
-.fvc-irr .fvc-ic { fill: var(--text-faint); width: 40px; height: 40px; }
-.fvc-irr.is-on { border-color: var(--dc); background: color-mix(in srgb, var(--dc) 20%, var(--surface-2)); }
-.fvc-irr.is-on .fvc-ic { fill: var(--dc); }
+.fvc-irr .fvc-disc { width: 40px; height: 40px; } .fvc-irr .fvc-ic { width: 25px; height: 25px; }
 .fvc-irr-info { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 100%; line-height: 1.2; }
 .fvc-irr-prog { font-size: var(--text-base); font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fvc-irr-rec { font-size: var(--text-base); color: var(--text-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3767,9 +3782,10 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-rose { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 6px; }
 .fvc-rose-ring { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 1.5; }
 .fvc-rose-tick { stroke: var(--text-faint); stroke-width: 1.5; }
-.fvc-rose-pt { fill: var(--text-muted); font: 600 var(--text-xs) Inter, system-ui, sans-serif; } .fvc-rose-pt.is-n { fill: var(--error); font-weight: 800; }
+.fvc-rose-pt { fill: var(--text-muted); font: 600 var(--text-xs) Inter, system-ui, sans-serif; } .fvc-rose-pt.is-n { fill: var(--text); font-weight: 800; }
 .fvc-rose-house { fill: var(--surface); stroke: var(--text-faint); stroke-width: 1; } .fvc-rose-front { stroke: var(--text-muted); stroke-width: 3; }
-.fvc-rose-arrow { stroke: var(--accent); stroke-width: 3; stroke-linecap: round; } .fvc-rose-head { fill: var(--accent); }
+.fvc-rose-side { stroke: var(--wc); stroke-width: 5; stroke-linecap: round; }
+.fvc-rose-arrow { stroke: var(--win-ward); stroke-width: 3; stroke-linecap: round; } .fvc-rose-head { fill: var(--win-ward); }
 .fvc-rose-cap { font-size: var(--text-base); color: var(--text-muted); text-align: center; }
 .fvc-irr-set { font-size: var(--text-base); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fvc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -4286,10 +4302,13 @@ section.rw-sec:not(.rw-row) { display: flex; flex-direction: column; gap: var(--
 /* the word at the top right of a house's card (ventmode.js) */
 .fvc-zhead { display: flex; align-items: center; gap: 8px; }
 .fvc-zhead h3 { flex: 1; min-width: 0; }
+.fv-page .fvc-zhead { flex-wrap: wrap; } .fv-page .fvc-zhead h3 { flex: 1 0 auto; }
 .fvc-mode { flex: none; border: 0; background: none; padding: 4px 6px; margin: -4px -6px; border-radius: 8px; font: inherit; font-weight: 700; font-size: var(--text-md); color: var(--accent); white-space: nowrap; cursor: pointer; }
 .fvc-mode:hover { text-decoration: underline; } .fvc-mode.is-old { opacity: 0.45; }
 .fvc-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.fvc-mode.is-over { color: #f2b84b; } .fvc-mode.is-off { color: var(--text-muted); } .fvc-mode.is-mixed { color: var(--warning); } .fvc-mode.is-storm, .fvc-mode.is-hot { color: var(--error); }
+.fvc-mode.is-low { color: var(--lvl-low); } .fvc-mode.is-mid { color: var(--lvl-mid); } .fvc-mode.is-high { color: var(--lvl-high); }
+.fvc-mode.is-over { color: var(--crop-pepper); } .fvc-mode.is-off { color: var(--text-muted); } .fvc-mode.is-mixed { color: var(--warning); } .fvc-mode.is-hot { color: var(--error); }
+.fvc-storm { margin-left: .5em; padding: .1em .5em; border-radius: 6px; background: var(--error-bg); color: var(--error); font-size: .85em; }
 .fvc-zone.is-narrow .fvc-mode { font-size: var(--text-sm); } .fvc-zone.is-narrow .fvc-zhead { gap: 4px; } .fvc-zone.is-narrow .fvc-zhead h3 { font-size: var(--text-md); }
 /* the storm code's pad (stormcode.js) */
 .drawer.sk-drawer { width: min(340px, 100vw); }

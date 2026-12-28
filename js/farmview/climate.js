@@ -8,7 +8,8 @@ import { weatherTile } from '../weather.js';
 import { BAY_W } from '../site/fb1.js';
 import { AIR_PUMP, recipeWord, routeOf } from '../farmnet/irrigation-records.js';
 import { hit, openDevice, openSetpoints } from './device.js';   // the device windows (read only; 12 Dec 2026)
-import { hasWind } from './wind.js';
+import { hasWind, northFaceOf } from './wind.js';
+import { angDist, sideOfDist } from './windmath.js';
 import { readVents, wordOf } from './ventmode.js';
 import { ask as askFn, farmnetLink, keptAtOf } from '../farmnet/shell.js';
 import { LIGHT_TIP, WM2, isKlux, toWm2 } from '../farmnet/light.js';
@@ -25,12 +26,32 @@ const OPEN = 95, CLOSED = 5;                // vent %: ≥ OPEN fully open, ≤ 
 const inside = (x, [lo, hi]) => x >= lo && x <= hi;
 const tState = t => t == null ? 'none' : inside(t, BAND.t.ok) ? 'ok' : inside(t, BAND.t.watch) ? 'watch' : 'bad';
 const rhState = r => r == null ? 'none' : inside(r, BAND.rh.ok) ? 'ok' : 'watch';
-const vpdState = x => x == null ? 'none' : inside(x, BAND.vpd.ok) ? 'ok' : inside(x, BAND.vpd.watch) ? 'watch' : 'bad';
-const ventState = p => p == null ? 'none' : p >= OPEN ? 'ok' : p <= CLOSED ? 'bad' : 'watch';
+// a window's opening: three depths of its blue, as the map's (owner, 28 Dec 2026: "just the number"): closed, part open, fully open
+const ventState = p => p == null ? 'none' : p >= OPEN ? 'open' : p <= CLOSED ? 'shut' : 'part';
+const VENT_WORD = { open: 'fully open', part: 'part open', shut: 'closed', none: 'no reading' };
+// where a figure stands against its OK band: under it, in it, over it — three colours, and a mark for eyes that do not tell them apart.
+// far: outside the watch band too (it was red)
+const levelOf = (x, { ok, watch }) => { if (x == null) return 'none'; const l = x < ok[0] ? 'low' : x > ok[1] ? 'high' : 'mid'; return l + (l !== 'mid' && watch && !inside(x, watch) ? ' is-far' : ''); };
+const LEVEL_WORD = { low: 'low', mid: 'in its range', high: 'high', none: 'no reading' };
+const MARK = { low: '▼', high: '▲' };
+// the opening temperature against the air: 3 °C either side is the same step as "Off, and hot" (ventmode.js)
+const setLevel = (air, set) => air == null || set == null ? '' : air >= set + 3 ? 'high' : air <= set - 3 ? 'low' : 'mid';
+// the side of the roof the wind blows on ('N' | 'S' | 'both' along the ridge), null without a direction or a ridge: from FarmNet's 2-minute angle off
+// the north face, else from the vane. was: the side of the beat before, held until the wind is 10° past the ridge, so the blues do not swap to and fro
+function windSideOf(fv, state, was) {
+  const p = state?.plan, read = s => (s ? state.v(s) : null);
+  if (!p || !hasWind(fv.site)) return null;
+  const a = read(p.windAngle), dir = read(p.windDir), d = a != null && a >= 0 && a <= 180 ? a : dir == null ? null : angDist(dir, northFaceOf(fv.site));
+  if (d == null) return null;
+  return (was === 'N' && d <= 100) || (was === 'S' && d >= 80) ? was : sideOfDist(d);
+}
+const facing = (wind, side) => wind !== 'N' && wind !== 'S' ? 'any' : wind === side ? 'ward' : 'lee';
 const worst = list => list.includes('bad') ? 'bad' : list.includes('watch') ? 'watch' : list.includes('ok') ? 'ok' : 'none';
 // vapour pressure deficit, kPa, from air °C and RH %
 const vpdOf = (t, rh) => t == null || rh == null ? null : 0.6108 * Math.exp(17.27 * t / (t + 237.3)) * (1 - rh / 100);
 
+const mark = st => { const m = MARK[st.split(' ')[0]]; const i = el('i', 'fvc-mark', m || ''); i.setAttribute('aria-hidden', 'true'); return i; };
+const said = (lab, st) => `${lab}: ${/far/.test(st) ? 'far too ' : ''}${LEVEL_WORD[st.split(' ')[0]]}`;
 const fmt = (x, dp = 0) => fmtNum(x, dp);
 const pct = x => x == null ? '—' : Math.round(x) + ' %';
 
@@ -53,7 +74,7 @@ const svgText = (text, attrs, cls) => Object.assign(svgEl('text', attrs, cls), {
 const svgTitle = text => Object.assign(document.createElementNS(NS, 'title'), { textContent: text });
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const pointOf = b => POINTS[Math.round((((b % 360) + 360) % 360) / 45) % 8];
-function windRose(north, from, speed, unit, hasSource) {
+function windRose(north, from, speed, unit, hasSource, wind) {
   const S = 150, c = S / 2, R = 54;
   const at = (b, r) => { const a = (north + b) * Math.PI / 180; return [c + Math.cos(a) * r, c + Math.sin(a) * r]; };
   const f1 = n => n.toFixed(1);
@@ -67,6 +88,8 @@ function windRose(north, from, speed, unit, hasSource) {
   // the house as on the plan: 97 × 52 m with its service area, the front wall (bottom) thicker
   svg.append(svgEl('rect', { x: c - 19, y: c - 10, width: 38, height: 20 }, 'fvc-rose-house'),
     svgEl('line', { x1: c - 19, y1: c + 10, x2: c + 19, y2: c + 10 }, 'fvc-rose-front'));
+  // its south (left) and north (right) sides in the blues of their windows
+  if (wind) [['S', c - 19], ['N', c + 19]].forEach(([side, x]) => svg.append(svgEl('line', { x1: x, y1: c - 10, x2: x, y2: c + 10 }, 'fvc-rose-side is-' + facing(wind, side))));
   if (from != null) {
     // the arrow blows from the rim at the wind's bearing across to the far side
     const [tx, ty] = at(from + 180, R - 6), [sx, sy] = at(from, R - 2);
@@ -89,7 +112,7 @@ function windRose(north, from, speed, unit, hasSource) {
 // The drawing is redrawn to its row's own width in px (fitRoof), one unit a pixel, so every box draws its text, flaps and
 // shade line at the same size and height: the one-bay box (Strawberries) no longer shrinks its drawing (owner, 10 Dec 2026).
 const GW0 = Math.round(BAY_W * 25), RIDGE_Y = 36, EAVE_Y = 80, FLAP = 46, LIFT = 35, SVG_H = 188;
-function roofSvg(bays, zone, v, width, open, shadeMode) {
+function roofSvg(bays, zone, v, width, open, shadeMode, wind) {
   const n = Math.max(1, bays.length);
   const GW = width ? width / n : GW0;
   const svg = svgEl('svg', { viewBox: `0 0 ${n * GW} ${SVG_H}`, role: 'img', preserveAspectRatio: 'xMidYMin meet' }, 'fvc-roof');
@@ -99,6 +122,7 @@ function roofSvg(bays, zone, v, width, open, shadeMode) {
     const x0 = i * GW, rx = x0 + GW / 2, g = svgEl('g');
     // the roof below each flap; the flap itself is the slope's upper part
     const at = side => [rx + Math.cos(slope[side]) * FLAP, RIDGE_Y + Math.sin(slope[side]) * FLAP];
+    g.append(svgEl('polygon', { points: `${f1(x0 + 3)},${EAVE_Y} ${f1(rx)},${RIDGE_Y} ${f1(x0 + GW - 3)},${EAVE_Y}` }, 'fvc-loft'));
     const [sx, sy] = at('S'), [nx, ny] = at('N');
     g.append(svgEl('line', { x1: f1(x0 + 3), y1: EAVE_Y, x2: f1(sx), y2: f1(sy) }, 'fvc-gable'),
       svgEl('line', { x1: f1(nx), y1: f1(ny), x2: f1(x0 + GW - 3), y2: EAVE_Y }, 'fvc-gable'),
@@ -108,13 +132,15 @@ function roofSvg(bays, zone, v, width, open, shadeMode) {
       const p = vt?.s ? v(vt.s) : null;
       const sgn = side === 'S' ? 1 : -1;       // S is the left slope: lifting turns its end up (clockwise on the screen is +)
       const a = slope[side] + sgn * (Math.max(0, Math.min(100, p ?? 0)) / 100) * LIFT * Math.PI / 180;
-      const fl = svgEl('line', { x1: f1(rx), y1: RIDGE_Y, x2: f1(rx + Math.cos(a) * FLAP), y2: f1(RIDGE_Y + Math.sin(a) * FLAP) }, 'fvc-flap is-' + ventState(p));
+      const fl = svgEl('line', { x1: f1(rx), y1: RIDGE_Y, x2: f1(rx + Math.cos(a) * FLAP), y2: f1(RIDGE_Y + Math.sin(a) * FLAP) }, `fvc-flap is-${facing(wind, side)}`);
       const tx = side === 'S' ? rx - GW / 4 : rx + GW / 4;
-      const tip = vt ? `${vt.label || vt.name} (${vt.name}): ${p == null ? 'no reading' : pct(p) + ' open'}` : `Bay ${b.n} ${side}: no vent in FarmNet`;
+      const tip = vt ? `${vt.label || vt.name} (${vt.name}): ${p == null ? 'no reading' : `${pct(p)} open, ${VENT_WORD[ventState(p)]}`}${wind === 'N' || wind === 'S' ? `, ${facing(wind, side) === 'ward' ? 'windward' : 'leeward'}` : ''}` : `Bay ${b.n} ${side}: no vent in FarmNet`;
       // a transparent target over the vent's half of the gable (down to the shade target at y 148), not over the other half
-      const vg = svgEl('g'); vg.append(svgTitle(tip), svgEl('rect', { x: f1(side === 'S' ? x0 : rx), y: 0, width: f1(GW / 2), height: 148 }, 'fvd-hitarea'), fl,
-        svgText(pct(p), { x: f1(tx), y: 122, 'text-anchor': 'middle' }, 'fvc-vpct is-' + ventState(p)),
-        svgText(vt ? String(vt.label || vt.name).replace(/^Vent\s*/i, '') : `${b.n}${side}`, { x: f1(tx), y: 144, 'text-anchor': 'middle' }, 'fvc-vname'));
+      const tw = Math.min(72, GW / 2 - 8);
+      const vg = svgEl('g', {}, `fvc-vent is-${facing(wind, side)} is-${ventState(p)}${tw < 46 ? ' is-small' : ''}`); vg.append(svgTitle(tip), svgEl('rect', { x: f1(side === 'S' ? x0 : rx), y: 0, width: f1(GW / 2), height: 148 }, 'fvd-hitarea'), fl,
+        svgEl('rect', { x: f1(tx - tw / 2), y: 97, width: f1(tw), height: 32, rx: 7 }, 'fvc-vtile'),
+        svgText(p == null ? '—' : String(Math.round(p)), { x: f1(tx), y: 120, 'text-anchor': 'middle' }, 'fvc-vpct'),
+        svgText(vt ? String(vt.label || vt.name).replace(/^Vent\s*/i, '') : `${b.n}${side}`, { x: f1(tx), y: 146, 'text-anchor': 'middle' }, 'fvc-vname'));
       // a click on the flap or its figures opens the vent's window; the rest of the box opens its zone's Setpoints… (FarmNet › Climate until 21 Dec 2026)
       if (vt && open) hit(vg, () => open({ dev: vt.name, label: vt.label, zone: zone.fn, vent: true }), `${vt.label || vt.name}: details`);
       g.append(vg);
@@ -183,6 +209,8 @@ const icon = {
   drop: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
     s.append(svgEl('path', { d: 'M24 5 C34 18 38 24 38 30 A14 14 0 0 1 10 30 C10 24 14 18 24 5Z' })); return s; },
 };
+// the picture on a round ground, as the map's crops: filled while it runs, a ring when not
+const disc = svg => { const d = el('span', 'fvc-disc'); d.append(svg); return d; };
 // said: { word, old } what the cell's devices are on (switchpage.js switchWord): the word is who is in charge, the colour that one of them runs
 function deviceCell(kind, label, devs, v, lift, open, zoneFn, said) {
   const c = el('div', 'fvc-dev is-' + kind);
@@ -216,7 +244,7 @@ function deviceCell(kind, label, devs, v, lift, open, zoneFn, said) {
     } else if (said?.unread && badge === 'OFF') { badge = '…'; tip = tip.replace(/ OFF\b/g, ' not running') + ' · Auto, Override or Off not read yet'; }   // it does not run: whether it is Off is not known
   }
   c.classList.toggle('is-on', on);
-  c.append(icon[kind](), el('span', 'fvc-badge' + (word ? ` is-${word.mode}${said.old ? ' is-old' : ''}` : ''), badge));
+  c.append(disc(icon[kind]()), el('span', 'fvc-badge' + (word ? ` is-${word.mode}${said.old ? ' is-old' : ''}` : ''), badge));
   c.title = tip;
   // a click opens the device's window (misting, fan, the lift); a cell with no device in FarmNet has none to open
   if (open && kind === 'lift' && lift.name) hit(c, () => open({ dev: lift.name, label: label, zone: zoneFn }), `${label}: details`);
@@ -267,7 +295,7 @@ function irrigationCell(g, state, v) {
   const info = el('div', 'fvc-irr-info');
   info.append(el('span', 'fvc-irr-prog', prog || (state.programs.length || state.runs.length ? 'no program' : '—')), el('span', 'fvc-irr-rec', rec || ((mine[0] || queued[0] || progs[0])?.fromDay ? recipeWord(null, true) : '')),
     el('span', 'fvc-irr-set', sets));
-  c.append(icon.drop(), el('span', 'fvc-badge', allNone ? '—' : on ? 'ON' : 'OFF'), info);
+  c.append(disc(icon.drop()), el('span', 'fvc-badge', allNone ? '—' : on ? 'ON' : 'OFF'), info);
   c.title = [`${bayLabel(g.bays)} · valves: ${names.join(', ') || 'none in FarmNet'}`,
     ...(r ? [`set points: EC ${r.ec ?? '—'} mS/cm · pH ${r.ph ?? '—'}`] : []),
     ...progs.map(p => `${p.name || p.id} (${(p.valves || []).join(', ')}): ${recipeWord(p.recipe, p.fromDay)}${p.recipe && p.fromDay ? ', water from the Day Tank' : ''}${p.next ? ', next ' + p.next : ''}`),
@@ -286,7 +314,7 @@ export function drawClimate(slot, fv) {
     if (t) fv.go(t.dataset.go); else if (typeof dflt === 'function') dflt(); else fv.go(dflt);
   });
 
-  let last = null;
+  let last = null, wind = null;      // wind: the side it blows on, one for the rose, the key and every roof
   // the device window (device.js) reads FarmNet itself and again every 30 s while it is open; nothing here is written
   const openSpec = spec => openDevice(fv, spec, () => last);
   // the strawberry lift has a page of its own, like the roof windows' (owner, 23 Dec 2026)
@@ -332,12 +360,15 @@ export function drawClimate(slot, fv) {
     zoneBoxes.forEach(({ fn, word }) => {
       const mine = vents.filter(v => v.zone === fn), zone = state.plan.zones.find(z => z.fn === fn);
       const q = state.plan.bays.filter(b => b.zone === zone).flatMap(b => b.sensors).find(x => x.t), w = wordOf(mine, q ? state.v(q.t) : null);
+      const air = q ? state.v(q.t) : null, sets = mine.map(v => v.temp).filter(x => x !== null), lvl = w.mode === 'auto' && sets.length ? setLevel(air, Math.min(...sets)) : '';
       word.hidden = !w.text;
       word.textContent = w.text;
-      word.className = `fvc-mode is-${w.mode}${w.storm ? ' is-storm' : ''}${w.hot ? ' is-hot' : ''}`;
-      word.title = `Roof windows: ${w.storm ? 'closed by the storm protection' : w.hot ? 'Off, and hot inside' : { auto: 'automatic', over: 'an override is running', off: 'kept closed', mixed: 'not all on the same' }[w.mode] || ''}. Open to change`;
+      if (MARK[lvl]) word.append(' ', mark(lvl));
+      if (w.storm) word.append(el('span', 'fvc-storm', 'storm'));
+      word.className = `fvc-mode is-${w.mode}${lvl ? ` is-${lvl}` : ''}${w.storm ? ' is-storm' : ''}${w.hot ? ' is-hot' : ''}`;
+      word.title = `Roof windows: ${w.storm ? 'closed by the storm protection' : w.hot ? 'Off, and hot inside' : { auto: 'automatic', over: 'an override is running', off: 'kept closed', mixed: 'not all on the same' }[w.mode] || ''}${lvl ? `. The air is ${{ high: '3 °C or more over', low: '3 °C or more under', mid: 'near' }[lvl]} its opening temperature` : ''}. Open to change`;
       if (tooOld(note)) { word.classList.add('is-old'); word.title = `Not read again since ${fmtDateTime(note.at)}: ${farmnetLink()?.long ?? 'FarmNet did not answer'}. ${word.title}`; }
-      word.setAttribute('aria-label', `${fn}, roof windows ${w.text}. Open to change`);
+      word.setAttribute('aria-label', `${fn}, roof windows ${w.text}${lvl && lvl !== 'mid' ? `, the air is well ${lvl === 'high' ? 'over' : 'under'} that` : ''}${w.storm ? ', closed by the storm protection' : ''}. Open to change`);
     });
   };
 
@@ -374,7 +405,8 @@ export function drawClimate(slot, fv) {
     const box = el('div', 'fvc-card fvc-zone' + (key === 'bay8' ? ' is-narrow' : ''));
     const head = el('div', 'fvc-zhead'), word = el('button', 'fvc-mode'); word.type = 'button'; word.hidden = true;
     word.onclick = () => openRoof(fn);
-    const name = el('h3', null, key === 'bay8' && hasWind(fv.site) ? 'Strab.' : title); name.title = title;   // the narrow card: room for the word
+    const [crop, where] = title.split(' · '), name = el('h3', null, crop); name.title = title;
+    if (!(key === 'bay8' && hasWind(fv.site))) name.append(el('span', null, where));   // the narrow card: room for the word
     head.append(name, word);
     box.append(head);
     const body = el('div', 'fvc-zbody');
@@ -397,7 +429,7 @@ export function drawClimate(slot, fv) {
     const unitKey = WIND[pref.get(WIND_KEY)] ? pref.get(WIND_KEY) : 'ms';
     const [uLab, k] = WIND[unitKey];
     const ms = raw == null ? null : toMs(raw, speedRow[1].unit);
-    const [rose, cap] = windRose(fv.site.north ?? 0, state.plan?.windDir ? v(state.plan.windDir) : null, null, '', !!state.plan?.windDir);
+    const [rose, cap] = windRose(fv.site.north ?? 0, state.plan?.windDir ? v(state.plan.windDir) : null, null, '', !!state.plan?.windDir, wind);
     const force = el('div', 'fvc-wind');
     force.append(el('span', 'fvc-wind-val', ms == null ? '—' : fmtNum(ms * k, unitKey === 'ms' ? 1 : 0)), el('span', 'fvc-wind-unit', uLab));
     force.title = 'Wind force (display unit only)';
@@ -408,17 +440,24 @@ export function drawClimate(slot, fv) {
       b.addEventListener('click', () => { pref.set(WIND_KEY, key); if (last) paintWeather(last); });
       sw.append(b);
     });
-    const wind = el('div', 'fvc-wxwind');
-    wind.append(cap, force, sw);
+    const side = el('div', 'fvc-wxwind');
+    side.append(cap, force, sw);
+    const ws = wind;
+    if (ws) {
+      const key = el('div', 'fvc-sides');
+      (ws === 'both' ? [['any', 'Along the ridge']] : [['ward', `Windward ${ws}`], ['lee', `Leeward ${ws === 'N' ? 'S' : 'N'}`]]).forEach(([k, t]) => { const s = el('span', 'is-' + k, t); key.append(s); });
+      key.title = 'The blue of the roof windows: bright on the side the wind blows on, dark on the sheltered one. The deeper the tile, the more open';
+      side.append(key);
+    }
     // the rose opens Roof windows · Wind (21 Dec 2026: zones, limits, override, settings; roofwind.js); the rest of the card keeps its way to Sensors
     if (hasWind(fv.site)) hit(rose, () => openRoof(null), 'Roof windows: automatic, override or off, and the storm protection');
-    wx.top.replaceChildren(rose, wind);
+    wx.top.replaceChildren(rose, side);
 
     // outside: T · RH · VPD in one line, light small
     const t = val('Outside'), rh = val('RH'), vpd = vpdOf(t, rh);
     const line = el('div', 'fvc-air');
-    const bit = (lab, text, unit, st) => { const s = el('span', 'fvc-av is-' + st); s.append(el('b', null, text), el('small', null, ' ' + unit)); const w = el('span', 'fvc-ai'); w.append(el('small', 'fvc-al', lab + ' '), s); return w; };
-    line.append(bit('T', fmt(t, 0), '°C', tState(t)), bit('RH', fmt(rh), '%', rhState(rh)), bit('VPD', fmt(vpd, 2), 'kPa', vpdState(vpd)));
+    const bit = (lab, text, unit, st) => { const s = el('span', 'fvc-av is-' + st); s.append(el('b', null, text), mark(st), el('small', null, ' ' + unit)); s.title = said(lab, st); const w = el('span', 'fvc-ai'); w.append(el('small', 'fvc-al', lab + ' '), s); return w; };
+    line.append(bit('T', fmt(t, 0), '°C', levelOf(t, BAND.t)), bit('RH', fmt(rh), '%', levelOf(rh, BAND.rh)), bit('VPD', fmt(vpd, 2), 'kPa', levelOf(vpd, BAND.vpd)));
     const lightRow = row('Light'), light = val('Light');
     // in W/m², FarmNet's own Klux in the tooltip
     const klux = isKlux(lightRow?.[1]?.unit), raw1 = lightRow ? `${fmt(light, lightRow[2] ?? 0)} ${lightRow[1]?.unit || ''}`.trim() : '';
@@ -437,7 +476,7 @@ export function drawClimate(slot, fv) {
     // a — roof and shade
     const r1 = el('div', 'fvc-row fvc-r-roof');
     // the newest numbers, not those of the paint that made this (heart-test 17 Dec 2026)
-    zc.drawRoof = () => r1.replaceChildren(roofSvg(bays, zone, (last || state).v, zc.roofW, openSpec, shadeMode(zone)));
+    zc.drawRoof = () => r1.replaceChildren(roofSvg(bays, zone, (last || state).v, zc.roofW, openSpec, shadeMode(zone), wind));
     zc.drawRoof();
     zc.ro?.disconnect();
     zc.ro = new ResizeObserver(([e]) => {
@@ -452,8 +491,8 @@ export function drawClimate(slot, fv) {
     const t = first?.t ? v(first.t) : null, rh = first?.rh ? v(first.rh) : null, vpd = vpdOf(t, rh);
     const r2 = el('div', 'fvc-row fvc-r-air');
     const air = el('div', 'fvc-airline');
-    const seg = (lab, text, unit, st) => { const s = el('span', 'fvc-av is-' + st); s.append(lab + ' ', el('b', null, text), el('small', null, ' ' + unit)); return s; };
-    air.append(seg('T', fmt(t, 0), '°C', tState(t)), ' · ', seg('RH', fmt(rh), '%', rhState(rh)), ' · ', seg('VPD', fmt(vpd, 2), 'kPa', vpdState(vpd)));
+    const seg = (lab, text, unit, st) => { const s = el('span', 'fvc-av is-' + st); s.append(el('small', null, lab + ' '), el('b', null, text), mark(st), el('small', null, ' ' + unit)); s.title = said(lab, st); return s; };
+    air.append(seg('T', fmt(t, 0), '°C', levelOf(t, BAND.t)), seg('RH', fmt(rh), '%', levelOf(rh, BAND.rh)), seg('VPD', fmt(vpd, 2), 'kPa', levelOf(vpd, BAND.vpd)));
     air.title = first ? first.name : 'No air sensor in FarmNet';
     r2.append(air);   // the zone's first sensor only: the moisture sensors' lines are left out (owner, 9 Dec 2026)
 
@@ -510,6 +549,7 @@ export function drawClimate(slot, fv) {
 
   const paint = state => {
     last = state;
+    wind = windSideOf(fv, state, wind);
     paintWeather(state);
     zoneBoxes.forEach(zc => paintZone(zc, state));
     words();

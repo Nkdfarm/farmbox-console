@@ -14,6 +14,7 @@ import { renderYield } from './yield.js';
 import { periodPicker, periodRange, periodValue } from './period.js';
 import { printHarvestList } from './print.js';
 import { exportHarvests } from './export.js';
+import { bayByName } from './bay-link.js';
 import { loading, el, table, pageHead, drawer, field, input, selectBox, toast, busy, num, shortDate, subFamilyTag, systemLabel } from './ui.js';
 
 const PERIOD_KEY = 'fbc_harvest_period';
@@ -53,6 +54,12 @@ async function load(fresh = false) {
   });
 }
 
+// the batch, its position and its system, a link to the bay's page when the system stands in one
+const where = r => {
+  const h = el('div', 'hint', [r.batch, r.position].filter(Boolean).join(' · '));
+  if (r.system) h.append(h.textContent ? ' · ' : '', bayByName(farm, r.system));
+  return h;
+};
 const kg = v => v == null ? '—' : `${num(v, Number(v) < 10 ? 2 : 1)} kg`;
 
 function paint() {
@@ -120,7 +127,7 @@ function paint() {
   // ── standing ──
   const standing = data.standing || [];
   mount.append(cardWith('Still standing', `${standing.length} batch${standing.length === 1 ? '' : 'es'} planted — soonest harvest first`, table([
-    { key: 'crop', label: 'Crop', fmt: (v, r) => { const b = el('div'); b.append(el('b', null, v)); b.append(el('div', 'hint', `${r.batch || ''}${r.position ? ' · ' + r.position : ''}${r.system ? ' · ' + r.system : ''}`)); return b; } },
+    { key: 'crop', label: 'Crop', fmt: (v, r) => { const b = el('div'); b.append(el('b', null, v)); b.append(where(r)); return b; } },
     { key: 'harvest_start', label: 'Harvest', fmt: (v, r) => {
         if (r.due_in_days == null) return el('span', 'pill warn', 'no dates');   // a dateless batch is not "today"
         const d = Number(r.due_in_days);
@@ -137,9 +144,9 @@ function paint() {
   const cuts = data.cuts || [];
   mount.append(cardWith('The cuts', `${cuts.length} in the period, newest first`, table([
     { key: 'date', label: 'Day', fmt: shortDate },
-    { key: 'crop', label: 'Crop', fmt: (v, r) => { const b = el('div'); b.append(el('b', null, v)); b.append(el('div', 'hint', `${r.batch || ''}${r.position ? ' · ' + r.position : ''}`)); return b; } },
+    { key: 'crop', label: 'Crop', fmt: (v, r) => { const b = el('div'); b.append(el('b', null, v)); b.append(where(r)); return b; } },
     { key: 'kg', label: 'Weight', align: 'right', fmt: (v, r) => `${num(v, 2)} ${r.unit || 'kg'}` },
-    { key: 'cut', label: 'Cut', align: 'right', fmt: (v, r) => `${v}${r.final ? ' · last' : ''}` },
+    { key: 'cut', label: 'Cut', align: 'right', fmt: (v, r) => (v == null ? '—' : `${v}${r.final ? ' · last' : ''}`) },   // a picking with no batch has no cut number
     { key: 'waste_kg', label: 'Waste', align: 'right', fmt: (v, r) => Number(v) ? kg(v) + (r.waste_reason ? ` · ${r.waste_reason}` : '') : '—' },
     { key: 'who', label: 'Who', fmt: (v, r) => [v, r.task].filter(Boolean).join(' · ') || '—' },
   ], cuts, { empty: 'No cut recorded in this period.' })));

@@ -1,6 +1,7 @@
 // Scouting page: the health section (insects and growth blocks)
 import { robotFig } from '../robot.js';
 import { sumpBlock } from '../sump.js';
+import { drainChip, drainNow } from '../bay-link.js';
 import { treatBlock } from '../treatments.js';
 import { el, num, drawer, shortDay, emptyState } from '../ui.js';
 import { photoFig, trapCard } from './cards.js';
@@ -48,13 +49,19 @@ export function healthSection(z, day, photos, traps, robotRows = []) {
   treat.keepClosed = true;
   const ins = insectsBlock(z, day, traps);
   const grow = growthBlock();
-  right.append(sump, treat, ins, grow);
+  // the bay's last drain reading beside the sump (28 Dec 2026): nothing when none was ever taken
+  const drain = el('div', 'pd-drain'); drain.hidden = true;
+  right.append(sump, drain, treat, ins, grow);
   grid.append(left, right);
   sec.append(grid);
   sec.load = async () => {
     if (sec.dataset.loaded) return;
     sec.dataset.loaded = '1';
     sump.load();
+    drainNow(S.farm).then(rows => {
+      const d = rows.find(r => r.zone_id === z.zone_id);
+      if (d) { drain.replaceChildren(el('span', 'pd-hlabel', 'Last drain'), drainChip(d, false), ...(d.say || []).map(s => el('div', 'hint', s.text))); drain.hidden = false; }
+    });
     treat.load();
     call('zone_growth', { p_farm: S.farm.id, p_zone: z.zone_id, p_system: z.system_id || null, p_day: day.day })
       .then(g => grow.fill(g)).catch(e => grow.fill(null, e));

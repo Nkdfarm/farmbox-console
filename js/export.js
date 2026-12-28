@@ -9,6 +9,7 @@
 //   exportHarvests(farm, from, to), exportHours(farm, from, to), exportPurchases(farm, from, to), exportCosts(farm, from, to)
 //     from, to: 'YYYY-MM-DD'. Each reads what its page reads (harvest_overview, labour_hours, purchasing, money) with the
 //     person's own rights, and downloads a file named like farm-harvests-2026-12-01-to-2026-12-17.csv.
+//   exportFarmLog(farm, tab, from, to, rows) — a tab of the farm log, with the rows its page already read
 import { rpc } from './api.js';
 import { farmLocal, toast, ymd } from './ui.js';
 
@@ -100,4 +101,34 @@ export async function exportCosts(farm, from, to) {
     { key: 'day', label: 'Date', type: 'date' }, { key: 'category', label: 'Category' }, { key: 'kind', label: 'Kind' },
     { key: 'amount', label: `Amount (${d?.currency || farm?.currency || ''})`.replace(' ()', ''), type: 'number' }, { key: 'description', label: 'Description' },
     { key: 'supplier', label: 'Supplier' }, { key: 'batch', label: 'Batch' }, { key: 'source', label: 'Source' }]), 'cost entries');
+}
+
+// the farm log's table on screen (farmlog.js, 28 Dec 2026): the rows are already read, one line a cultivar for the pickings and
+// one a product for the sprays, so a spreadsheet can filter and add them up
+const each = (rows, list, make) => (rows || []).flatMap(r => { const l = list(r) || []; return (l.length ? l : [null]).map((x, i) => make(r, x, i)); });
+const LOG = {
+  harvest: ['pickings', rows => each(rows, r => r.lines, (r, l, i) => ({ ...r, cultivar: l?.cultivar, kg: l ? l.kg : r.kg, pieces: l ? l.pieces : r.pieces, avg_g: l ? l.avg_g : r.avg_g,
+    waste_kg: i ? null : r.waste_kg,       // the rejects are of the whole picking: on its first line only, so the column adds up
+    weight: r.weight_source === 'average' ? 'from an average' : r.weight_source === 'weighed' ? 'on the scale' : 'not said', flag: i ? '' : (r.flags || []).map(f => f.text).join('; ') })),
+  [['day', 'Day', 'date'], ['zone', 'Bay'], ['crop', 'Crop'], ['cultivar', 'Cultivar'], ['kg', 'kg', 'number'], ['pieces', 'Pieces', 'number'], ['avg_g', 'Average g', 'number'], ['waste_kg', 'Rejects kg', 'number'],
+    ['weight', 'Weight'], ['lot', 'Lot'], ['flag', 'Note'], ['by', 'Recorded by'], ['source_ref', 'Source']]],
+  drain: ['drain readings', rows => rows.map(r => ({ ...r, says: (r.say || []).map(s => s.text).join('; ') })),
+    [['day', 'Day', 'date'], ['time', 'Time'], ['zone', 'Bay'], ['crop', 'Crop'], ['inlet_ml', 'Feed ml', 'number'], ['inlet_ec', 'Feed EC', 'number'], ['inlet_ph', 'Feed pH', 'number'], ['drippers_in', 'Feed drippers', 'number'],
+      ['drain_ml', 'Drain ml', 'number'], ['drain_ec', 'Drain EC', 'number'], ['drain_ph', 'Drain pH', 'number'], ['drippers_out', 'Drain drippers', 'number'], ['pct', 'Drain %', 'number'], ['ec_gap', 'EC gap', 'number'],
+      ['says', 'What it says'], ['note', 'Note'], ['by', 'Recorded by']]],
+  sprays: ['spray lines', rows => each(rows, r => r.products, (r, p) => ({ ...r, bays: (r.zones || []).join(' '), crop_list: (r.crops || []).join('; '), product: p?.name, active: p?.active_ingredient, reg: p?.reg_no, moa: p?.moa_group,
+    dose: p?.dose, unit: p?.unit, phi: p?.phi_unknown ? 'not known' : p?.phi_days, checked_word: r.checked ? 'yes' : 'no' })),
+  [['code', 'Number'], ['day', 'Day', 'date'], ['time', 'Time'], ['bays', 'Bays'], ['crop_list', 'Crops'], ['method', 'Method'], ['product', 'Product'], ['active', 'Active ingredient'], ['reg', 'Reg. no'], ['moa', 'Group'],
+    ['dose', 'Dose per tank', 'number'], ['unit', 'Unit'], ['tanks', 'Tanks', 'number'], ['tank_l', 'Litres a tank', 'number'], ['phi', 'Withholding days'], ['operator', 'Operator'], ['reason', 'Reason'],
+    ['checked_word', 'Checked'], ['note', 'Note'], ['by', 'Recorded by'], ['source_ref', 'Source']]],
+  planting: ['planting rows', rows => each(rows, r => r.rows, (r, x) => ({ ...r, row_no: x?.row_no, cultivar: x?.cultivar, rootstock: x?.rootstock, plants: x ? x.plants : r.plants, planted: x?.planted_on || r.day, trellised: x?.trellised_on, note: x?.note })),
+    [['zone', 'Bay'], ['position', 'Position'], ['crop', 'Crop'], ['lot', 'Lot'], ['row_no', 'Row', 'number'], ['cultivar', 'Cultivar'], ['rootstock', 'Rootstock'], ['plants', 'Plants', 'number'], ['planted', 'Planted', 'date'],
+      ['trellised', 'Trellised', 'date'], ['harvest_start', 'Harvest from', 'date'], ['harvest_end', 'Harvest to', 'date'], ['status', 'Status'], ['note', 'Note']]],
+  seedlings: ['seedling lines', rows => rows,
+    [['supplier', 'Supplier'], ['order_ref', 'Order'], ['line_no', 'Line', 'number'], ['item_text', 'Item'], ['crop', 'Crop'], ['cultivar', 'Cultivar'], ['rootstock', 'Rootstock'], ['qty_ordered', 'Ordered', 'number'], ['due_on', 'Due', 'date'],
+      ['qty_received', 'Received', 'number'], ['received_on', 'Received on', 'date'], ['note', 'Note']]],
+};
+export function exportFarmLog(farm, tab, from, to, rows) {
+  const [what, flat, cols] = LOG[tab];
+  return done(exportCsv(name(farm, what.replace(/ /g, '-'), from, to), flat(rows || []), cols.map(([key, label, type]) => ({ key, label, type }))), what);
 }

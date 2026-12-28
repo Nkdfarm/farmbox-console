@@ -146,7 +146,7 @@ function calendar(t, idx) {
     list.forEach(a => marks.append(mark(idx(a.product), a.product, a.status)));
     cell.append(marks);
     const lines = list.map(a => `${a.product} — ${a.program}${a.status === 'done' ? ' · applied' + (a.who ? ' by ' + a.who : '') : a.status === 'skipped' ? ' · not done' : ' · to come'}`
-      + (a.qty != null ? ` · ${qtyText(Number(a.qty), a.qty_unit)}` : '') + (a.phi_days > 0 ? ` · no harvest for ${a.phi_days} d` : ''));
+      + (a.qty != null ? ` · ${qtyText(Number(a.qty), a.qty_unit)}` : '') + (a.phi_unknown ? ' · withholding period not known: read the label' : a.phi_days > 0 ? ` · no harvest for ${a.phi_days} d` : ''));
     cell.title = [longDay(k), ...lines, cell.classList.contains('hold') && !list.length ? 'inside a withholding period: no harvest' : null].filter(Boolean).join('\n');
     cal.append(cell);
   }

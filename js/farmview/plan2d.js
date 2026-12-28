@@ -166,7 +166,8 @@ export function drawPlan(slot, fv) {
   site.bays.forEach(b => {
     const card = el('div', 'fv-bay-card');
     const crop = go(el('div', 'fv-bc-crop'), '#/grow/planner/' + b.zone, 'crops');
-    crop.append(el('div', 'fv-bc-head', nameOf(b)), el('div', 'fv-bc-main', '…'), el('div', 'fv-bc-sub', ''));
+    crop.append(go(el('div', 'fv-bc-head', nameOf(b)), '#/bay/' + b.zone),   // the bay's name: its own page (28 Dec 2026)
+      el('div', 'fv-bc-main', '…'), el('div', 'fv-bc-sub', ''));
     const scout = go(el('div', 'fv-bc-scout'), '#/ipm/scouting/' + b.zone, 'scouting');
     card.append(crop, scout);
     place(card, b.s0 + 0.5, BAY_L - 1.6, M(b.s1 - b.s0 - 1));
@@ -259,6 +260,7 @@ export function drawPlan(slot, fv) {
       const first = z && systems.find(s => s.zone_id === z.id);
       if (first) c.crop.dataset.go = '#/grow/planner/' + first.code;
       const head = c.crop.querySelector('.fv-bc-head'), main = c.crop.querySelector('.fv-bc-main'), sub = c.crop.querySelector('.fv-bc-sub');
+      if (z) head.dataset.go = '#/bay/' + z.id;
       head.textContent = `${nameOf(b)} · ${z?.name?.split('·').slice(1).join('·').trim() || b.kind}`;
       // what stands in the bay now: active batches, by crop, and the next harvest
       let total = 0, used = 0, next = null;

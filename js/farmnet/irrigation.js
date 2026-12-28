@@ -42,6 +42,7 @@ import { logCard } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, programsNow, readDay } from './irrigation-day.js';
 import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, cleanSources, fillsOn, fromDayTank, handStartsToday, joinSignals, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, signalHalves, sumpId, sumpLevel, switchedOnToday, changedToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
+import { drainStrip } from '../bay-link.js';
 import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, isKept, isReplay, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table, valveZones } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
@@ -59,6 +60,7 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
   const go = () => renderFnIrrigation(mount, farm, null, true, days);
   await page(mount, farm, null, async (ctx, body) => {
     const { at, seg } = spanPicker('fbc_fn_irr_span', DAY_SPANS, go);
+    body.append(drainStrip(farm));   // each bay's last drain reading, a link to the bay; nothing without one (28 Dec 2026)
     const [cl, cmds, zones] = await Promise.all([centres(farm), soft(refillLog(farm)), soft(valveZones(farm))]);
     const log = { ...cmds, v: (cmds.v || []).slice(0, 10) };
     const refills = ctx.refills = ctx.programs.refills = refillsOf(cmds.v);      // refill mode (19 Dec 2026): the mixers paused to refill the tanks

@@ -49,8 +49,12 @@ export const MOVED_SEC = {
   connect: 'farm/devices', units: 'company/farms', roadmap: 'company/roadmap', dev: 'company/reports',
 };
 
+// short addresses that keep all that follows them: #/log/drain, #/bay/<zone id> (28 Dec 2026)
+export const MOVED_KEEP = { log: 'grow/log', bay: 'grow/bay' };
+
 // { sec, tab, arg } → where it is now (arg: the rest of the address, '' when none)
 export function moved(sec, tab, arg = '') {
+  if (MOVED_KEEP[sec]) { const [s, t] = MOVED_KEEP[sec].split('/'); return { sec: s, tab: t, arg: [tab, arg].filter(Boolean).join('/') }; }
   const byTab = MOVED_TAB[`${sec}/${tab}`];
   const to = byTab || MOVED_SEC[sec];
   if (!to) return { sec, tab, arg };

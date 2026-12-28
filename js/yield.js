@@ -17,6 +17,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc } from './api.js';
 import { periodPicker, periodRange, periodValue } from './period.js';
+import { bayByName, bayLink } from './bay-link.js';
 import { loading, el, pageHead, cropAvatar, pref, farmDate, drawer, confirmDrawer, field, input, selectBox, toast, busy, ymd, emptyState, fmtDate, fmtNum, fmtKg } from './ui.js';
 
 const PERIOD_KEY = 'fbc_yield_period';
@@ -230,7 +231,8 @@ function paint(mount, farm, d) {
       const tr = el('tr');
       const av = el('td'); av.append(cropAvatar({ name: r.crop, category: r.category, photo_url: r.photo_url }, 'xs'));
       const year = el('td', 'num yd-year', perM2(r.projected_kg_m2_year)); year.title = YEAR_HINT;
-      tr.append(av, el('td', null, r.crop), el('td', 'hint', [r.zone, r.system !== r.zone ? r.system : null, r.position].filter(Boolean).join(' · ') + (r.m2 ? ` · ${fmtNum(r.m2)} m²` : '')),
+      const at = el('td', 'hint'); at.append(bayByName(farm, r.zone), [r.system !== r.zone ? r.system : null, r.position, r.m2 ? `${fmtNum(r.m2)} m²` : null].filter(Boolean).map(x => ' · ' + x).join(''));
+      tr.append(av, el('td', null, r.crop), at,
                 el('td', 'hint', nice(r.started)), el('td', 'hint', nice(r.first_cut)), el('td', 'num', String(r.cuts || 0)),
                 el('td', 'num', kg(r.kg)), el('td', 'num', kg(r.kg_28)), el('td', 'num', perM2(r.kg_m2)), year);
       body.append(tr);
@@ -268,8 +270,9 @@ function paint(mount, farm, d) {
   };
   // with one crop picked, its line is the tiles above: the per-crop table is for comparing them all
   if (!chosen) grid.append(table('Per crop', crops, r => [cropAvatar({ name: r.crop, category: r.category, photo_url: r.photo_url }, 'xs'), el('span', null, r.crop)]));
-  grid.append(table(chosen ? `Per zone · ${chosen.crop}` : 'Per zone', d.zones || [], r => [el('span', null, r.zone)]));
+  grid.append(table(chosen ? `Per zone · ${chosen.crop}` : 'Per zone', d.zones || [], r => [bayByName(farm, r.zone)]));
   mount.append(grid);
+  mount.append(cultivars(mount, farm, chosen));
 
   const fin = d.finished || [];
   if (fin.length) {
@@ -294,6 +297,41 @@ function paint(mount, farm, d) {
     c.append(wrap);
     mount.append(c);
   }
+}
+
+// ── the cultivars side by side (cultivar_yield, 28 Dec 2026) ─────────────────────
+// The same figures as on a bay's page: per plant on what was really planted, per m² on the cultivar's own share of the ground.
+// Read on its own, so a farm without it keeps the rest of the page.
+export function cultivarTable(rows, { where = null } = {}) {
+  const t = el('table', 'table');
+  t.innerHTML = `<thead><tr><th>Cultivar</th>${where ? '<th>Bay</th>' : ''}<th class="num">kg</th><th class="num">kg/plant</th><th class="num">kg/m²</th><th class="num">Avg g</th><th class="num">Good %</th><th class="num">Plants</th></tr></thead>`;
+  const tb = el('tbody'), f = (v, dp) => (v == null ? '—' : fmtNum(v, dp));
+  rows.forEach(r => {
+    const tr = el('tr'), n = el('td');
+    n.append(el('b', null, r.cultivar || r.crop));
+    if (r.cultivar) n.append(el('span', 'hint', ` ${r.crop}`));
+    tr.append(n);
+    if (where) { const w = el('td'); w.append(where(r)); tr.append(w); }
+    tr.append(el('td', 'num', f(r.kg, 1)), el('td', 'num', f(r.kg_plant, 2)), el('td', 'num', f(r.kg_m2, 1)), el('td', 'num', f(r.avg_g)), el('td', 'num', f(r.good_pct)), el('td', 'num', f(r.plants)));
+    tb.append(tr);
+  });
+  t.append(tb);
+  const wrap = el('div', 'yd-scroll'); wrap.append(t);
+  return wrap;
+}
+function cultivars(mount, farm, chosen) {
+  const box = el('div', 'card card-pad yd-cultivars');
+  box.hidden = true;
+  openFast([['cultivar_yield', { p_farm: farm.id, ...rangeFor(mount) }]], {
+    show: ([all]) => {
+      const rows = (all || []).filter(r => !chosen || r.crop_id === chosen.crop_id);
+      box.hidden = !rows.length;
+      box.replaceChildren(el('div', 'sec-title', 'Cultivars'), cultivarTable(rows, { where: r => (r.zone_id ? bayLink(r.zone_id, r.zone) : el('span', null, '—')) }));
+    },
+    failed: () => { /* the rest of the page stands without it */ },
+    stillHere: () => mount.isConnected && (box.isConnected || !box.parentNode),
+  });
+  return box;
 }
 
 // ── the harvests behind a bar ─────────────────────────────────────────────────

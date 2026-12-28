@@ -1,5 +1,6 @@
 // Scouting page: the zone bar, the zone report and the dashboard
 import { el, num, cropAvatar, shortDay } from '../ui.js';
+import { bayLink } from '../bay-link.js';
 import { openFound, pressureLine } from './found.js';
 import { paint } from './paint.js';
 import { S, cropInZone, cur, dotEl, inUnit, longDay, worst, zoneKey, zones } from './state.js';
@@ -48,6 +49,7 @@ export function zoneReport() {
   tile(open.filter(k => k.status === 'in_progress').length, 'treatments running');
   tile(z.last_read ? shortDay(z.last_read) : '—', 'traps last read');
   box.append(tiles);
+  if (z.zone_id) { const go = bayLink(z.zone_id, 'Harvest, drain and sprays of this bay ›', 'by-more'); box.append(go); }
   const crops = (S.over.crops || []).filter(cropInZone);
   if (crops.length) {
     const row = el('div', 'pd-zone-crops');

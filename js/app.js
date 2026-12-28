@@ -68,6 +68,8 @@ const renderScouting = lazy(() => import('./scouting.js'), 'renderScouting');
 const renderIpmPrograms = lazy(() => import('./treatments.js'), 'renderIpmPrograms');
 const renderIpmProducts = lazy(() => import('./treatments.js'), 'renderIpmProducts');
 const renderHarvest = lazy(() => import('./harvest.js'), 'renderHarvest');
+const renderFarmLog = lazy(() => import('./farmlog.js'), 'renderFarmLog');
+const renderBay = lazy(() => import('./bay.js'), 'renderBay');
 const renderOrders = lazy(() => import('./orders.js'), 'renderOrders');
 const renderMoney = lazy(() => import('./money.js'), 'renderMoney');
 const renderForecast = lazy(() => import('./forecast.js'), 'renderForecast');
@@ -202,7 +204,10 @@ const SECTIONS = {
       ['validation', 'Field validation', [[renderValidation, ['./validation.js', 'renderValidation'], 'overview']], 'Corrections proposed from the field'],
     ])],
     // Harvest (A3): the yield against plan on top (was Dashboard › Yield), the cuts below
-    ['harvest', 'Harvest', renderHarvest]] },
+    ['harvest', 'Harvest', renderHarvest],
+    // Farm log (28 Dec 2026): what was picked, drained, sprayed, planted and ordered; #/log opens it too. A bay's own page has no
+    // tab of its own until it is open (#/bay/<zone id>)
+    ['log', 'Farm log', renderFarmLog], ['bay', 'Bay', renderBay, { hidden: true }]] },
   // Pest & diseases (0096): the daily scouting report first, then the traps and the programs; the address stays #/ipm
   // Pest & diseases (0.7.101): one page — the dashboard, the open cases, the reports by date → zone → photo —
   // and the procedures; the trap setup is behind the page's "Traps…" button
@@ -301,7 +306,7 @@ const PAGE_KIND = {
   'dashboard/overview': 'overview', 'dashboard/calendar': 'overview',
   'grow/harvest': 'overview', 'ipm/scouting': 'overview', 'office/money': 'overview', 'office/orders': 'overview',
   'farm/farmnet': 'overview', 'farm/heatmap': 'overview', 'farm/growth': 'overview', 'farm/counting': 'overview',
-  'grow/planner': 'work', 'maintenance/equipment': 'work', 'dashboard/timeline': 'work', 'farm/zones': 'work',
+  'grow/planner': 'work', 'grow/log': 'work', 'maintenance/equipment': 'work', 'dashboard/timeline': 'work', 'farm/zones': 'work',
   // FarmNet: one controller per unit (the farm's code names its secrets), so one unit at a time
   'farmnet/irrigation': 'work', 'farmnet/mixing': 'work',
   'farmnet/sensors': 'work', 'farmnet/alarms': 'work',
@@ -819,7 +824,7 @@ function currentRoute() {
 function paintTabs(sec, active) {
   const nav = $('secTabs');
   nav.textContent = '';
-  const tabs = tabsOf(sec);
+  const tabs = tabsOf(sec).filter(t => !t[3]?.hidden || t[0] === active[0]);
   nav.hidden = false;      // one tab too: since 19 Nov 2026 the tab is the page's name (the pages have no title of their own)
   nav.setAttribute('aria-label', SECTIONS[sec].title);
   tabs.forEach(([key, label]) => {
@@ -1022,7 +1027,7 @@ try { initStrip({ farm: () => farm, user: () => myUserId, where: aiWhere }); } c
 // run time, so a section hidden from this person (its rail icon hidden, or no tab they may open) is not offered
 const shownSections = () => Object.keys(SECTIONS)
   .filter(k => { const a = document.querySelector(`.rail a[data-route="${k}"]`); return a && !a.hidden && tabsOf(k).length; })
-  .map(k => [k, SECTIONS[k].title, tabsOf(k).map(t => [t[0], t[1]])]);
+  .map(k => [k, SECTIONS[k].title, tabsOf(k).filter(t => !t[3]?.hidden).map(t => [t[0], t[1]])]);
 const goRoute = r => { location.hash = '#/' + r; };
 try {
   const jump = installJump({ sections: shownSections, go: goRoute, farm: () => farm, mount: document.querySelector('.rail-foot') });

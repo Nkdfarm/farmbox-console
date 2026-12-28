@@ -78,7 +78,8 @@ export function cached(k, load, whole = null, counts = true) {   // whole: whole
     return Promise.resolve(fromKept(c));
   }
   return load().then(v => { keepPut(k, v); return v; }, e => {
-    const c = unreached(e) ? keepGet(k) : null;
+    // 429: a record list the function lets rest after no answer (28 Dec 2026): the kept copy too, but no miss of FarmNet's (fnRead)
+    const c = unreached(e) || Number(e?.status) === 429 ? keepGet(k) : null;
     if (!c) throw e;
     if (counts && !isWhole(c, whole)) fellBack = Math.min(fellBack, c.at);
     return fromKept(c);

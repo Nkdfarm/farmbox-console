@@ -25,7 +25,9 @@ const LIVE_EVERY = 5000, FULL_EVERY = 30000;
 // settings FarmNet did not answer for are asked again after 5, 10 and 20 s, then every 30 s (owner, 27 Dec 2026: on a slow evening this page
 // said in red what the next try would have read). Until CALM is over it says it is still reading
 const AGAIN = [5000, 10000, 20000, 30000], CALM = 45000;
-const SECTOR_NAME = { face: 'Wind on the window', ridge: 'Wind along the ridge', lee: 'Wind from behind' };
+// one set of limits for both slopes, told by what the wind makes of a slope now (owner, 28 Dec 2026: no choice between north and south windows)
+const SECTOR_NAME = { face: 'Windward windows', ridge: 'Wind along the ridge', lee: 'Leeward windows' }, SHOWN = ['face', 'lee', 'ridge'];
+const SLOPE = { S: 'south', N: 'north' };
 const TEMP = [15, 35];   // the opening temperature this page offers; FarmNet's own bounds hold too
 const TOP = 18;          // m/s at the right end of a sector's bar
 
@@ -39,7 +41,7 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
   // square on the house; the dashboard's rose uses the plan's own north, 3° from it)
   const turn = 360 - face;
   const S = { vents: [], src: null, meas: {}, design: null, rules: new Map(), unread: [], caps: null, capsUnread: [], since: 0, tries: 0, turn: 0, live: null, errors: {}, may: null, types: new Map(), read: false };
-  let closed = false, house = zoneName, view = null, slope = 'S', ed = null, base = null, sending = false, dragging = false, said = '', advanced = false;
+  let closed = false, house = zoneName, view = null, slope = null, ed = null, base = null, sending = false, dragging = false, said = '', advanced = false;
   const ov = { pos: 50, hours: 1 };
   const timers = [];
   const dirty = () => !!(ed && base && JSON.stringify(ed) !== JSON.stringify(base));
@@ -180,7 +182,23 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
     const one = a2 === null ? null : (face + a2) % 360, two = a2 === null ? null : (face - a2 + 360) % 360;
     return { speed: v('speed2'), a2, bearing: a2 === null ? dir : dir === null || angDist(dir, one) <= angDist(dir, two) ? one : two };
   }
-  const sectorNow = (sl, w) => { const z = M.zoneOf(wind().a2, w); return z === null ? null : z === 'R' ? 'ridge' : z === sl ? 'face' : 'lee'; };
+  // the wind's angle off the north face, 0–180: the 2-minute mean, else the vane
+  const offNorth = () => { const w = wind(); return w.a2 !== null ? w.a2 : w.bearing === null ? null : angDist(w.bearing, face); };
+  // slope: the windward one, held while the wind is in FarmNet's ridge sector so that the picture does not turn to and fro; null: no direction read yet
+  function turnTo() { const a = offNorth(), z = a === null ? null : M.zoneOf(a, base?.w ?? 10); if (z !== null) slope = z !== 'R' ? z : slope || (a <= 90 ? 'N' : 'S'); }
+  // the limit each slope follows on FarmNet NOW, { S, N } of 'face' | 'ridge' | 'lee': from its own signals (they carry the minimum wind and the minutes a
+  // side is held), else from the wind and the angle FarmNet holds — never the angle being changed here. null: not known
+  const LIMIT = { exposed: 'face', ridge: 'ridge', sheltered: 'lee' };
+  function follows() {
+    const w = wind(), a = offNorth(), v = k => (S.live ? S.live.v(k) : null), of = sl => {
+      const side = v(sl === 'S' ? 'south' : 'north'), ridge = v(sl === 'S' ? 'ridgeOnlyS' : 'ridgeOnlyN');
+      if (side !== null && ridge !== null) return LIMIT[M.sectorOf(sl, { side: side > 0, ridge: ridge > 0 })];
+      return a === null || w.speed === null || base?.w == null ? null : LIMIT[M.sectorFromWind(sl, M.zoneOf(a, base.w), w.speed, liveSettings().minWind)];
+    };
+    const r = { S: of('S'), N: of('N') };
+    return r.S && r.N ? r : null;
+  }
+  const lee = () => (slope === 'S' ? 'N' : 'S');
   const canStorm = () => can('vent_storm_set') && can('wind_zone_set') && ed?.z && !S.unread.length && !S.design?.lost;
   const other = () => S.vents.filter(v => !S.unread.includes(v.name) && !ruled().some(r => r.name === v.name));   // on another rule: left alone
   const lims = v => `${n1(v.lim.wind)} / ${n1(v.lim.ridge)} / ${n1(v.lim.calm)}`;
@@ -193,7 +211,7 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
   function draw() {
     if (closed) return;
     const top = d.body.scrollTop, had = document.activeElement?.dataset?.f, nodes = [];
-    marks = []; rose = null; shown = gap();
+    marks = []; rose = null; shown = gap(); turnTo();
     if (noVents() && !late()) { d.body.replaceChildren(el('div', 'note', 'FarmNet is slow: still reading the windows, trying again…')); return; }
     // one line for one reason, however many readings it stopped
     const why = new Map();
@@ -255,16 +273,23 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
   function paintNow() {
     if (closed || !nowBox) return;
     const w = wind();
-    nowBox.replaceChildren(...['S', 'N'].map(sl => {
+    if (!dragging) turnTo();
+    const at = marks.length ? follows() : null, low = w.speed !== null && w.speed <= (liveSettings().minWind ?? 0);
+    // how one slope of this house stands, and why
+    const slopeNow = sl => {
       const ws = mine().filter(v => v.side === sl), pos = ws.map(v => S.live?.v('pos:' + v.name) ?? null).filter(x => x !== null).map(Math.round);
       if (!ws.length) return null;
-      const lo = Math.min(...pos), hi = Math.max(...pos), why = M.whyOf(ws.find(v => v.storm) || ws[0], w.speed), b = el('div', 'is-' + why.kind);
-      b.append(el('span', 'hint', `${ws.length} ${sl === 'S' ? 'south' : 'north'} window${ws.length > 1 ? 's' : ''}`), el('b', null, !pos.length ? '—' : hi === 0 ? 'Closed' : lo === hi ? `${hi} % open` : `${lo}–${hi} % open`), el('span', 'hint', why.text));
-      return b;
-    }).filter(Boolean));
+      const lo = Math.min(...pos), hi = Math.max(...pos), why = M.whyOf(ws.find(v => v.storm) || ws[0], w.speed);
+      return { why, who: `${ws.length} ${SLOPE[sl]} window${ws.length > 1 ? 's' : ''}`, is: !pos.length ? '—' : hi === 0 ? 'Closed' : lo === hi ? `${hi} % open` : `${lo}–${hi} % open` };
+    };
+    // each slope is told once: with the limit it follows now, or in two boxes when there is no such place (Override, Off, no wind read)
+    nowBox.replaceChildren(...(at ? [] : ['S', 'N'].map(slopeNow).filter(Boolean).map(x => { const b = el('div', 'is-' + x.why.kind); b.append(el('span', 'hint', x.who), el('b', null, x.is), el('span', 'hint', x.why.text)); return b; })));
     if (rose && !dragging) paintRose();
-    const here = ed?.w != null ? sectorNow(slope, ed.w) : null;
-    marks.forEach(([k, n]) => { n.hidden = k !== here; });
+    marks.forEach(([k, n]) => {
+      let here = at ? [slope || 'N', lee()].filter(sl => at[sl] === k).map(slopeNow).filter(Boolean) : [];
+      if (here.length === 2 && here[0].is === here[1].is && here[0].why.text === here[1].why.text) here = [{ ...here[0], who: `${mine().length} windows, both slopes,` }];
+      n.replaceChildren(...(here.length ? here.map(x => { const r = el('div', 'is-' + x.why.kind); r.append(`${x.who} now: `, el('b', null, x.is), `, ${x.why.text}`); return r; }) : [el('div', null, !at ? '' : k === 'face' && low ? `Not now: the wind is under ${n1(liveSettings().minWind)} m/s` : k !== 'ridge' && at.S === 'ridge' && at.N === 'ridge' ? 'Not now: the wind is along the ridge' : 'Not now')]));
+    });
     stamp.textContent = S.live ? `Read ${fmtTime(new Date(S.live.at))}` : 'The live numbers are not read yet';
   }
 
@@ -315,13 +340,11 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
       if (canStorm() && !dirty()) { const b = tagCmd(btn('Set them like the others', 'alike', '', () => saveAll(true)), 'vent_storm_set'); b.disabled = sending; n.append(b); }
       box.append(n);
     }
-    const chips = el('div', 'rw-chips');
-    [['S', 'South windows'], ['N', 'North windows']].forEach(([k, t]) => { const b = btn(t, 's:' + k, 'rw-chip', () => { slope = k; draw(); }); b.setAttribute('aria-pressed', slope === k); chips.append(b); });
     rose = sv('svg', { viewBox: '12 24 376 352', role: 'group', 'aria-label': 'Wind rose, turned like the greenhouse on the plan' }, 'rw-rose');
     const cap = el('div', 'hint rw-cap');
-    box.append(chips, el('div', 'hint', 'The same numbers for both slopes; the picture is what the chosen one sees.'), rose, cap);
+    box.append(rose, cap);
     paintRose();
-    M.SECTORS.forEach(k => box.append(sectorPart(k)));
+    SHOWN.forEach(k => box.append(sectorPart(k)));
     return box;
   }
 
@@ -329,22 +352,31 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
   const at = (b, r) => { const a = (turn + b) * Math.PI / 180; return [C + Math.cos(a) * r, C + Math.sin(a) * r]; };
   const wedge = (a, b, r) => { const [x, y] = at(a, r), [u, w] = at(b, r); return `M${C} ${C}L${x.toFixed(1)} ${y.toFixed(1)}A${r} ${r} 0 ${((b - a) % 360 + 360) % 360 > 180 ? 1 : 0} 1 ${u.toFixed(1)} ${w.toFixed(1)}Z`; };
   function paintRose() {
-    const fc = slope === 'S' ? face + 180 : face, half = 90 - ed.w, focus = document.activeElement?.classList?.contains('rw-knob'), out = [];
+    const fc = slope === 'S' ? face + 180 : face, side = slope === 'S' ? -1 : 1, half = 90 - ed.w, focus = document.activeElement?.classList?.contains('rw-knob'), out = [];
     [['face', fc - half, fc + half], ['ridge', fc + half, fc + 180 - half], ['lee', fc + 180 - half, fc + 180 + half], ['ridge', fc + 180 + half, fc + 360 - half]].forEach(([k, a, b]) => {
       out.push(sv('path', { d: wedge(a, b, ed.z[k].shut * K), opacity: 0.32 }, 'rw-c-' + k), sv('path', { d: wedge(a, b, ed.z[k].full * K), opacity: 0.85 }, 'rw-c-' + k));
     });
     out.push(sv('circle', { cx: C, cy: C, r: RIM }, 'rw-rim'));
     [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, b]) => { const [x, y] = at(b, 172); out.push(Object.assign(sv('text', { x: x.toFixed(1), y: (y + 5).toFixed(1), 'text-anchor': 'middle' }, 'rw-cp'), { textContent: t })); });
-    // the house as on the plan: its bays side by side, the slope chosen marked on each (south left, north right)
+    // the house as on the plan: its bays side by side, on each its south slope (left) and its north one (right), in the colour of what the wind makes of it
     out.push(sv('rect', { x: 174, y: 186, width: 52, height: 28, rx: 2 }, 'rw-house'));
-    for (let i = 0; i < 8; i++) out.push(sv('rect', { x: (174 + 6.5 * i + (slope === 'S' ? 0.8 : 3.4)).toFixed(1), y: 189, width: 2.4, height: 22 }, 'rw-pane'));
+    for (let i = 0; i < 8; i++) [['S', 0.8], ['N', 3.4]].forEach(([sl, x]) => out.push(sv('rect', { x: (174 + 6.5 * i + x).toFixed(1), y: 189, width: 2.4, height: 22 }, slope === null ? 'rw-pane' : 'rw-c-' + (sl === slope ? 'face' : 'lee'))));
     const w = wind();
     if (w.bearing !== null && w.speed !== null) {
       const [x1, y1] = at(w.bearing, 184), [x2, y2] = at(w.bearing, Math.min(w.speed, 17) * K + 9), a = (turn + w.bearing + 180) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), f = x => x.toFixed(1);
       out.push(sv('path', { d: `M${f(x1)} ${f(y1)}L${f(x2 - c * 10)} ${f(y2 - s * 10)}` }, 'rw-arrow'), sv('path', { d: `M${f(x2)} ${f(y2)}L${f(x2 - c * 17 - s * 9)} ${f(y2 - s * 17 + c * 9)}L${f(x2 - c * 17 + s * 9)} ${f(y2 - s * 17 - c * 9)}Z` }, 'rw-tip'));
     }
-    [fc - half, fc + 180 - half, fc + 180 + half].forEach(b => { const [x, y] = at(b, RIM); out.push(sv('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }, 'rw-follow')); });
-    const [kx, ky] = at(fc + half, RIM);
+    // the two limits, each on its own side of the house: windward clear of the arrow, leeward in the middle of its sector
+    const up = w.bearing !== null && Math.sin((turn + w.bearing) * Math.PI / 180) > 0 ? -1 : 1;
+    // with both slopes on the ridge's limit, that one alone, on the side the wind does not come from
+    const now = follows(), ridge = now && now.S === 'ridge' && now.N === 'ridge';
+    (ridge ? [['ridge', C, C + up * 98]] : [['face', C + side * 88, C + up * 50], ['lee', C - side * 88, C]]).forEach(([k, x, y]) => {
+      const sl = slope === null || ridge ? '' : k === 'face' ? slope : lee(), tx = (dy, cls, text) => Object.assign(sv('text', { x, y: y + dy, 'text-anchor': 'middle' }, cls), { textContent: text });
+      out.push(sv('rect', { x: x - 52, y: y - 20, width: 104, height: 40, rx: 8 }, 'rw-pill'), tx(-4, 'rw-pill-t', `${{ face: 'Windward', lee: 'Leeward', ridge: 'Both slopes' }[k]}${sl && ' ' + sl}`), tx(12, 'rw-pill-s', `closed above ${n1(ed.z[k].shut)}`));
+    });
+    // the point to drag keeps its place on the north side whichever way the wind blows
+    [face - half, face + 180 - half, face + 180 + half].forEach(b => { const [x, y] = at(b, RIM); out.push(sv('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: 5 }, 'rw-follow')); });
+    const [kx, ky] = at(face + half, RIM);
     if (canStorm()) {
       const knob = sv('circle', { cx: kx.toFixed(1), cy: ky.toFixed(1), r: 15, tabindex: 0, role: 'slider', 'aria-label': 'Angle of the ridge sector', 'aria-valuemin': M.BOUNDS.w[0], 'aria-valuemax': M.BOUNDS.w[1], 'aria-valuenow': ed.w, 'aria-valuetext': `${ed.w} degrees either side of the ridge` }, 'rw-knob');
       knob.addEventListener('pointerdown', e => { dragging = true; rose.setPointerCapture(e.pointerId); e.preventDefault(); });
@@ -361,17 +393,21 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
     rose.replaceChildren(...out);
     if (focus) rose.querySelector('.rw-knob')?.focus({ preventScroll: true });
     const cap = rose.nextSibling;
-    if (cap) cap.textContent = `${w.speed === null ? 'Wind not read' : `Wind ${n1(w.speed)} m/s${w.bearing === null ? '' : ` from ${pointOf(w.bearing)}`}`}. Ridge sector ±${n1(ed.w)}°${canStorm() ? ': drag the blue point.' : '.'}`;
+    rose.setAttribute('aria-label', `The storm limits round the greenhouse: windward windows closed above ${n1(ed.z.face.shut)} m/s, leeward above ${n1(ed.z.lee.shut)}, along the ridge above ${n1(ed.z.ridge.shut)}`);
+    if (cap) cap.textContent = `${w.speed === null ? 'Wind not read' : `Wind ${n1(w.speed)} m/s${w.bearing === null ? '' : ` from ${pointOf(w.bearing)}`}${w.a2 === null ? '' : ', average of 2 min'}`}. Ridge sector ±${n1(ed.w)}°${canStorm() ? ': drag the blue point.' : '.'}${now && slope && now[lee()] === 'face' ? ` The ${SLOPE[lee()]} windows still have the windward limit for some minutes: the wind has just turned.` : ''}`;
   }
   const setW = x => { ed.w = Math.max(M.BOUNDS.w[0], Math.min(M.BOUNDS.w[1], Math.round(x))); said = ''; };
 
   function sectorPart(k) {
-    const q = ed.z[k], box = el('div', 'rw-sector'), h = el('div', 'rw-row'), here = el('span', 'rw-here', 'wind is here now');
-    h.append(el('i', 'rw-swatch rw-b-' + k), el('b', null, SECTOR_NAME[k]), here);
-    here.hidden = true; marks.push([k, here]);
+    const q = ed.z[k], box = el('div', 'rw-sector'), h = el('div', 'rw-row'), here = el('div', 'rw-state');
+    h.append(el('i', 'rw-swatch rw-b-' + k), el('b', null, SECTOR_NAME[k]), ...(k === 'ridge' ? [el('span', 'hint', 'both slopes')] : []));
+    marks.push([k, here]);
     const bar = el('div', 'rw-bar'), lab = el('div', 'rw-lab');
-    M.bandsOf(q).forEach(([a, b, p]) => {
-      const i = el('i', `rw-b-${k} is-${p}`, b - a >= 1.4 ? `${p} %` : String(p)); i.style.width = `${(b - a) / TOP * 100}%`; bar.append(i);
+    const bands = M.bandsOf(q);
+    bands.forEach(([a, b, p], j) => {
+      const i = el('i', `rw-b-${k} is-${p}`, b - a >= 1.4 ? `${p} %` : b - a >= 0.9 ? String(p) : '');   // a sliver: only in the bar's description
+      i.style.width = `${(b - a) / TOP * 100}%`; bar.append(i);
+      if (bands[j + 1] && bands[j + 1][1] - b < 0.9) return;   // its number would lie on the next one
       const t = el('span', null, n1(b)); t.style.left = `${b / TOP * 100}%`; lab.append(t);
     });
     bar.append(el('i', 'is-shut', 'closed'));
@@ -381,7 +417,7 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
       const go = s => { const x = M.nudge(q, key, s, base.z[k]); return x ? () => { ed.z[k] = x; said = ''; draw(); } : null; };
       const f = el('div', 'rw-row'); f.append(el('span', null, t), stepper(n1(q[key]), `${k}.${key}`, on, go(-1), go(1), `${SECTOR_NAME[k]}, ${t.toLowerCase()}`), el('span', 'hint', 'm/s')); set.append(f);
     });
-    box.append(h, bar, lab, set);
+    box.append(h, here, bar, lab, set);
     return box;
   }
 
@@ -398,7 +434,7 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
       if (can('climate_set')) td.append(btn('Change…', 'w:' + v.name, 'btn-sm', () => changeOne(v)));
       tr.append(td); tb.append(tr);
     });
-    box.append(tb, el('div', 'hint', `Whole roof, set on FarmNet: a slope stays "wind on the window" for ${S.design?.hold == null ? '—' : M.hoursOf(S.design.hold)} after the wind turned away.`));
+    box.append(tb, el('div', 'hint', `Whole roof, set on FarmNet: a slope keeps the windward limit for ${S.design?.hold == null ? '—' : M.hoursOf(S.design.hold)} after the wind turned away.`));
     return box;
   }
   async function changeOne(v) {

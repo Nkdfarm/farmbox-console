@@ -381,13 +381,13 @@ function layout(ctx, touched) {
 
   const pick = el('select');
   pick.setAttribute('aria-label', 'Start page');
-  [['dashboard', 'Dashboard (Farm view)'], ['dashboard/today', 'Dashboard (Today)'], ['week', 'Tasks'], ['grow', 'Grow'], ['ipm', 'Scouting'], ['office', 'Office'],
+  [['dashboard', 'Dashboard'], ['week', 'Tasks'], ['grow', 'Grow'], ['ipm', 'Scouting'], ['office', 'Office'],
    ['maintenance', 'Maintenance'], ['farmnet', 'FarmNet'], ['connect', 'Connections'], ['farm', 'Farm setup']].forEach(([v, label]) => {
     const o = el('option', null, label);
     o.value = v;
     pick.append(o);
   });
-  pick.value = startPage();
+  pick.value = startPage() === 'dashboard/today' ? 'dashboard' : startPage();      // a page that went (28 Dec 2026)
   pick.onchange = () => put(START_KEY, pick.value === 'dashboard' ? null : pick.value);
   const f = el('div', 'field');
   f.append(pick);

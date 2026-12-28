@@ -11,6 +11,7 @@
 // section/tab → section/tab[/the start of the argument]; what followed in the old address is kept after it
 export const MOVED_TAB = {
   'grow/routines': 'grow/procedures',            // Routines became Procedures (0.7.109)
+  'dashboard/today': 'dashboard/overview',       // Today went (28 Dec 2026): its numbers are on the Overview
   'dashboard/farm': 'dashboard/overview',        // Farm view became the Overview (9 Dec 2026)
   'farmnet/overview': 'farmnet/irrigation',      // FarmNet's Overview went (17 Dec 2026)
   'farmnet/climate': 'dashboard/overview',       // FarmNet › Climate went (21 Dec 2026): Farm view shows the zones live, its Setpoints… are a device's window

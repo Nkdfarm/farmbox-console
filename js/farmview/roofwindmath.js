@@ -46,7 +46,7 @@ export function sectorFromWind(slope, zone, speed, minWind) {
   if (zone === 'R') return 'ridge';
   return zone === slope ? 'exposed' : 'sheltered';
 }
-export const SECTOR_WORDS = { exposed: 'wind on its slope', ridge: 'wind along the ridge', sheltered: 'wind on the other slope' };
+export const SECTOR_WORDS = { exposed: 'windward', ridge: 'wind along the ridge', sheltered: 'leeward' };
 
 // a window's storm limits from its storm rule (windmath.js stormRule): the old logic (one signal: base and base − 11) or the
 // new (a side signal and a "ridge only" one). Anything else → { logic: 'other' }: shown, never edited from the page
@@ -130,7 +130,7 @@ export function settingsDiff(live, ed) {
   if (Object.keys(steps).length) zone.steps = steps;
   // once one storm limit changes, all three go
   const storm = stormWrite(live, ed);
-  if (storm) [['wind', 'Storm limit, wind on its slope'], ['ridge', 'Storm limit, along the ridge'], ['calm', 'Storm limit, other slope']]
+  if (storm) [['wind', 'Storm limit, windward'], ['ridge', 'Storm limit, along the ridge'], ['calm', 'Storm limit, leeward']]
     .forEach(([k, what]) => { if (!same(live[k], ed[k])) rows.push({ what, from: live[k], to: ed[k], unit: 'm/s', perWindow: true }); });
   const release = !same(live.release, ed.release);
   if (release) rows.push({ what: 'Time to release', from: live.release, to: ed.release, unit: 's', perWindow: true });
@@ -153,22 +153,22 @@ export function settingsChecks(ed, live = null) {
   if (Number.isFinite(ed.release) && !Number.isInteger(ed.release)) bad.push('Time to release: whole seconds');
   // the three storm limits are sent together, so once one changes each must be known
   const sw = !live || stormWrite(live, ed);
-  for (const [k, what] of [['wind', 'Storm limit, wind on its slope'], ['ridge', 'Storm limit, along the ridge'], ['calm', 'Storm limit, other slope']]) {
+  for (const [k, what] of [['wind', 'Storm limit, windward'], ['ridge', 'Storm limit, along the ridge'], ['calm', 'Storm limit, leeward']]) {
     if (ed[k] === null || ed[k] === undefined) { if (sw) bad.push(`${what}: not read from FarmNet, and the three are sent together`); }
     else { out(k, ed[k], what, 'm/s'); if (Number.isFinite(ed[k]) && !Number.isInteger(ed[k]) && (sw || !live)) bad.push(`${what}: whole m/s only (FarmNet shows a half rounded)`); }
   }
-  if (ed.calm > HIGHEST_CALM) bad.push(`Storm limit, other slope: ${ed.calm} m/s is above ${HIGHEST_CALM}, the highest tried on FB1`);
-  if ([ed.wind, ed.ridge, ed.calm].every(Number.isFinite) && !(ed.wind <= ed.ridge && ed.ridge <= ed.calm)) bad.push('The limits must rise: wind on its slope ≤ along the ridge ≤ other slope');
+  if (ed.calm > HIGHEST_CALM) bad.push(`Storm limit, leeward: ${ed.calm} m/s is above ${HIGHEST_CALM}, the highest tried on FB1`);
+  if ([ed.wind, ed.ridge, ed.calm].every(Number.isFinite) && !(ed.wind <= ed.ridge && ed.ridge <= ed.calm)) bad.push('The limits must rise: windward ≤ along the ridge ≤ leeward');
   for (const [k, lim] of [['exposed', ed.wind], ['ridge', ed.ridge], ['sheltered', ed.calm]]) {
     const s = ed.steps?.[k];
     if (!s) continue;
     if (!(s[0] >= B.step[0] && s[0] < s[1] && s[1] <= B.step[1])) bad.push(`Cap steps, ${SECTOR_WORDS[k]}: 75 % under 50 %, between ${B.step[0]} and ${B.step[1]} m/s`);
     else if (Number.isFinite(lim) && s[1] >= lim) warn.push(`Cap steps, ${SECTOR_WORDS[k]}: the 50 % step (${s[1]} m/s) is not under the storm limit (${lim} m/s), so the cap never acts before the storm`);
   }
-  if (Number.isFinite(ed.wind) && ed.minWind >= ed.wind) warn.push(`Minimum wind ${ed.minWind} m/s is not under the limit on its slope (${ed.wind} m/s): the zones change only once the windows are already shut`);
-  if (live && Number.isFinite(live.wind) && ed.wind > live.wind) warn.push(`The windows stay open in more wind on their own slope than before (up to ${ed.wind} m/s).`);
+  if (Number.isFinite(ed.wind) && ed.minWind >= ed.wind) warn.push(`Minimum wind ${ed.minWind} m/s is not under the windward limit (${ed.wind} m/s): the zones change only once the windows are already shut`);
+  if (live && Number.isFinite(live.wind) && ed.wind > live.wind) warn.push(`The windward windows stay open in more wind than before (up to ${ed.wind} m/s).`);
   if (live && Number.isFinite(live.ridge) && ed.ridge > live.ridge) warn.push(`The windows stay open in more wind along the ridge than before (up to ${ed.ridge} m/s).`);
-  if (live && ed.calm > live.calm) warn.push(`The windows stay open in more wind from the other slope than before (up to ${ed.calm} m/s).`);
+  if (live && ed.calm > live.calm) warn.push(`The leeward windows stay open in more wind than before (up to ${ed.calm} m/s).`);
   if (live && ed.w > live.w) warn.push('A wider ridge band: winds that counted as on a slope now count as along the ridge (the higher limit).');
   if (live && ed.release < live.release) warn.push('A shorter release: the windows reopen sooner after a gust, and cycle more.');
   return { bad, warn };
@@ -224,11 +224,11 @@ export function simpleWrong(s, L) {
   const bad = [], z = s.z, was = simpleOf(L), B = BOUNDS;
   if (!(s.w >= B.w[0] && s.w <= B.w[1])) bad.push(`The angle is between ${B.w[0]} and ${B.w[1]}°.`);
   if (!sameQ(z.face, was.z.face)) {
-    if (z.face.full < B.minWind[0] || z.face.full > B.minWind[1]) bad.push(`Wind on the window: fully open to between ${B.minWind[0]} and ${B.minWind[1]} m/s.`);
-    if (z.face.shut > B.wind[1]) bad.push(`Wind on the window: closed above ${B.wind[1]} m/s at most.`);
+    if (z.face.full < B.minWind[0] || z.face.full > B.minWind[1]) bad.push(`Windward windows: fully open to between ${B.minWind[0]} and ${B.minWind[1]} m/s.`);
+    if (z.face.shut > B.wind[1]) bad.push(`Windward windows: closed above ${B.wind[1]} m/s at most.`);
   }
-  if (z.face.full > z.ridge.full || z.ridge.full > z.lee.full) bad.push('"Fully open to" must rise: wind on the window, then along the ridge, then from behind.');
-  if (z.face.shut > z.ridge.shut || z.ridge.shut > z.lee.shut) bad.push('"Closed above" must rise: wind on the window, then along the ridge, then from behind.');
+  if (z.face.full > z.ridge.full || z.ridge.full > z.lee.full) bad.push('"Fully open to" must rise: windward, then along the ridge, then leeward.');
+  if (z.face.shut > z.ridge.shut || z.ridge.shut > z.lee.shut) bad.push('"Closed above" must rise: windward, then along the ridge, then leeward.');
   return bad;
 }
 // the value most of them hold, and which do not: [{ name, v }] → { v, odd: [names] }

@@ -7,6 +7,7 @@ import { S, readBoard, phasesOf, sd, real, allTables, rowsId, pole2, cultivarLin
 import { TYPES, typeOf, glyph } from '../planner/types.js';
 import { boardRange } from '../planner/index.js';
 import { scoutOf } from './plan2d.js';
+import { drawKpis, drawTanks } from './side.js';
 
 const FIRST = 2;                                       // the first pole past the corridor
 const letter = i => String.fromCharCode(64 + i);
@@ -29,6 +30,9 @@ export function drawBlocks(slot, fv, free = false) {
     farm.append(block);
   }
   root.append(side, farm); slot.append(root);
+  // left of the bays (above them on a tablet and a phone): what needs somebody now, and the water (side.js)
+  const card = el('section', 'fk-card'), note = el('div'), kpis = drawKpis(card, fv); card.prepend(el('div', 'fk-head', 'Now')); side.append(note, card);
+  const tanks = drawTanks(side, fv);
 
   const say = (b, m = b) => { const p = phasesOf({ ...b, m: m.m || b.m, tp: m.tp ?? b.tp }).find(x => x.a <= S.today && x.b > S.today), hs = m.m?.harvest ?? b.hs; return { k: p?.k || 'Harvest', text: hs <= S.today ? 'Harvest' : 'harvest ' + sd(hs) }; };
   // one crop on a tile: its picture, its name along the row, when it is cut
@@ -53,9 +57,9 @@ export function drawBlocks(slot, fv, free = false) {
   }
   const quiet = (k, text, ask) => { const n = el('span', 'fm-crop is-none'), w = el('span', 'fm-words'); w.append(el('span', null, text)); if (ask) w.append(el('span', null, ask)); if (k) n.append(glyph(k)); n.append(w); n.say = text + (ask ? ', ' + ask : ''); return n; };
 
-  function paint(d, pest, zones) {
-    readBoard(d);
-    const seen = new Map(), add = (k, n = 1) => seen.set(k, (seen.get(k) || 0) + n);
+  function paint(d, pest, zones, fresh) {
+    readBoard(d); if (pest || fresh) kpis.pest(pest); note.replaceChildren();
+    let ask = 0;                                         // the tables whose crop or date nobody has confirmed
     for (const { b, addr, scout, body, rows } of bays.values()) {
       const tables = S.sections.filter(s => s.bay === b.n).flatMap(s => s.tables), named = tables.filter(t => t.pole || t.aside);
       const spot = t => { const m = /^\d+([A-Z])(\d+)$/.exec(t.label); return m && { row: m[1].charCodeAt(0) - 64, pole: Number(m[2]) }; };
@@ -75,14 +79,14 @@ export function drawBlocks(slot, fv, free = false) {
           for (const x of vine.lines) {
             const l = vine.lines.length === 1 ? { ...x, from: 1, to: Math.max(count, x.to) } : x;      // one cultivar: the whole bay, as on the planner
             const name = b.n + rowsId(vine, l.from, l.to), k = typeOf(S.crops.get(vine.crop_id));
-            out.push(tile({ ...at, col: l.from + 1, cols: l.to - l.from + 1 }, name, [part(vine, l.cultivar || S.crops.get(vine.crop_id).name, l)], { go: t.label, thin: l.from === l.to })); add(k, l.to - l.from + 1);
+            out.push(tile({ ...at, col: l.from + 1, cols: l.to - l.from + 1 }, name, [part(vine, l.cultivar || S.crops.get(vine.crop_id).name, l)], { go: t.label, thin: l.from === l.to }));
           }
           continue;
         }
         const name = t.pole || loose ? t.label : count > 1 ? `${b.n}A–${letter(count)}` : String(b.n), go = { go: t.label };
-        if (t.live.length) { out.push(tile(at, name, t.live.map(x => part(x, S.crops.get(x.crop_id).name, x, x.units)), go)); t.live.forEach(x => add(typeOf(S.crops.get(x.crop_id)), t.pole || loose ? 1 : count)); }
-        else if (t.state === 'empty') { out.push(tile(at, name, [quiet(null, 'Empty')], { ...go, cls: 'is-empty' })); add('none'); }
-        else { out.push(tile(at, name, [t.state === 'check' ? quiet('unknown', S.crops.get(t.due.crop_id).name, 'planted?') : quiet('unknown', 'Not known')], { ...go, cls: 'is-ask' })); add('unknown'); }
+        if (t.live.length) { out.push(tile(at, name, t.live.map(x => part(x, S.crops.get(x.crop_id).name, x, x.units)), go)); }
+        else if (t.state === 'empty') { out.push(tile(at, name, [quiet(null, 'Empty')], { ...go, cls: 'is-empty' })); }
+        else { out.push(tile(at, name, [t.state === 'check' ? quiet('unknown', S.crops.get(t.due.crop_id).name, 'planted?') : quiet('unknown', 'Not known')], { ...go, cls: 'is-ask' })); ask++; }
       }
       body.replaceChildren(...out);
       rows.style.visibility = loose || !tables.length ? 'hidden' : '';
@@ -91,24 +95,20 @@ export function drawBlocks(slot, fv, free = false) {
       if (z) addr.bay = z.id;
       scout.hidden = !pest || !z; scout.className = 'fm-scout ' + (sc?.tone || ''); scout.textContent = sc?.text || 'no traps'; scout.setAttribute('aria-label', `Scouting of bay ${b.n}: ${scout.textContent}`);
     }
-    const kinds = el('div', 'fm-kinds');
-    for (const k of Object.keys(TYPES)) if (seen.has(k)) { const r = el('span', 'fm-kind'); r.append(glyph(k), el('span', null, k === 'unknown' ? 'Not known, to confirm' : TYPES[k].label), el('b', null, String(seen.get(k)))); kinds.append(r); }
-    const steps = el('div', 'fm-steps');
-    [['Baby', 1], ['Growing', 2], ['Flowering, fruiting', 3], ['Harvest', 4]].forEach(([t, n]) => { const r = el('span'); r.append(el('i', 'fm-step is-' + n), t); steps.append(r); });
-    side.replaceChildren(el('div', 'fm-title', 'Growing today'), el('div', 'hint', 'Tables and rows of each kind'), kinds, steps,
-      el('div', 'hint fm-how', '3B10: bay 3, row B from the left, table from pole 10. Tap a table to open it on the planner.'));
+    kpis.ask(ask);
   }
 
   const read = async () => {
     const zones = await select('zone', `select=id,code&farm_id=eq.${fv.farm.id}`).catch(() => []);
     await openFast([['table_board', { p_farm: fv.farm.id, ...boardRange() }], ['pest_overview', { p_farm: fv.farm.id }, true]], {
-      show: ([d, pest]) => paint(d, pest, zones || []),
-      waiting: () => side.replaceChildren(el('div', 'hint', 'Reading the crops…')),
-      failed: e => side.replaceChildren(el('div', 'note bad', 'Crops not read: ' + e.message)),
+      show: ([d, pest], fresh) => paint(d, pest, zones || [], fresh),
+      waiting: () => note.replaceChildren(el('div', 'hint', 'Reading the crops…')),
+      failed: e => { kpis.pest(null); note.replaceChildren(el('div', 'note bad', 'Crops not read: ' + e.message)); },
       stillHere: () => fv.live() && root.isConnected,
     });
+    kpis.pest(null);                                     // no answer at all: said; a number already there stays
   };
   read().catch(err => console.warn('Farm view map', err));
   const off = fv.onTick(n => { if (n % 5 === 0) read().catch(() => {}); });
-  return { dispose() { off(); root.remove(); } };
+  return { dispose() { off(); kpis.dispose(); tanks.dispose(); root.remove(); } };
 }

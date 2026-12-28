@@ -18,7 +18,7 @@ import { openSettings, applyTheme, startPage, renderFarmSettings } from './setti
 import { moved } from './moved.js';             // the old addresses (MOVED_TAB, MOVED_SEC)
 import { installMore, installCards, tabList } from './narrow.js';
 import { kioskOn } from './screen.js';             // the three sizes, touch, kiosk (13 Dec 2026)
-import { renderToday, readCounts } from './today.js';   // Dashboard › Today and the rail's numbers (D1, D2, 18 Dec 2026)
+import { readCounts } from './today.js';   // the rail's numbers (D2, 18 Dec 2026)
 import { installJump } from './jump.js';        // search and jump, Ctrl+K (D3, 18 Dec 2026)
 import { installShortcuts } from './shortcuts.js';
 import { installNotify } from './notify.js';
@@ -182,8 +182,8 @@ function pageKind(sec, tab, arg) {
 
 const SECTIONS = {
   dashboard: { title: 'Dashboard', tabs: [
-    // Today (D1, 18 Dec 2026): what needs the manager now; Farm view (Overview) stays for the wall screen
-    ['today', 'Today', renderToday], ['overview', 'Overview', renderOverview], ['calendar', 'Crop calendar', renderCropCalendar],
+    // no Today since 28 Dec 2026 (owner: redundant): its numbers stand on the Overview, left of the Map (farmview/side.js)
+    ['overview', 'Overview', renderOverview], ['calendar', 'Crop calendar', renderCropCalendar],
     // To decide (A6): Issues and Feedback in one tab — Feedback (0.7.186, migration 0189) drawn once for a site, its rows
     // say the unit; the issues one unit after the other, as before
     ['decide', 'To decide', chipTab('dashboard', 'decide', 'To decide', [
@@ -815,8 +815,6 @@ function currentRoute() {
   // a section none of whose tabs this person may open (Company for a farm's worker): the dashboard — the database
   // refuses them the roadmap and the reports anyway
   if (!tabs.length) { sec = 'dashboard'; tab = ''; tabs = tabsOf(sec); }
-  // a bare #/dashboard opens Today, but the farm box and the wall screen (kiosk) open Farm view, as before Today existed
-  if (sec === 'dashboard' && !tab && (BOX || kioskOn())) tab = 'overview';
   const t = tabs.find(x => x[0] === tab) || tabs[0];
   return { sec, tab: t, arg: t[0] === tab ? arg : '' };
 }
@@ -871,8 +869,8 @@ async function paintPestDot() {
 }
 
 // Numbers on the rail (D2, 18 Dec 2026): the Scouting dot's neighbours — overdue tasks on Tasks, orders to approve on Office,
-// batches to review on Grow, FarmNet's alarms now on FarmNet. The same cheap reads as Dashboard › Today (today.js
-// readCounts), asked when the farm changes and at most every two minutes; never on the farm box or a kiosk screen.
+// batches to review on Grow, FarmNet's alarms now on FarmNet. Read by today.js
+// (readCounts), asked when the farm changes and at most every two minutes; never on the farm box or a kiosk screen.
 // A read that fails leaves the number as it was. RLS decides what each number counts.
 let railNums = { id: null, at: 0 };
 function setRailNum(sec, n, title) {

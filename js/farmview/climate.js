@@ -3,14 +3,14 @@
 // modules (wind rose and force, outside T · RH · VPD, the forecast), then one box per zone — NFT E&F (Bays 1–4), Vine
 // crops (Bays 5–7), Strawberries (Bay 8) — each in four rows of one fixed height across the board: roof and shade,
 // air, devices, irrigation. Everything is read from the FarmNet state of the page (fv.onFn): nothing new is asked.
-import { el, pref, fmtNum } from '../ui.js';
+import { el, pref, fmtNum, fmtDateTime } from '../ui.js';
 import { weatherTile } from '../weather.js';
 import { BAY_W } from '../site/fb1.js';
 import { AIR_PUMP, recipeWord, routeOf } from '../farmnet/irrigation-records.js';
 import { hit, openDevice, openSetpoints } from './device.js';   // the device windows (read only; 12 Dec 2026)
 import { hasWind } from './wind.js';
 import { readVents, wordOf } from './ventmode.js';
-import { ask as askFn, farmnetLink } from '../farmnet/shell.js';
+import { ask as askFn, farmnetLink, keptAtOf } from '../farmnet/shell.js';
 import { LIGHT_TIP, WM2, isKlux, toWm2 } from '../farmnet/light.js';
 
 // ASSUMED bands (no console page reads the metric_limit table for a zone yet; Devices & API › Limits holds the farm's own,
@@ -153,6 +153,7 @@ const KINDS = [
 const CHILLER_FAN = /^cooling[\s_-]*fan$/i;
 const isChillerFan = d => CHILLER_FAN.test(d.name.trim());
 const kindOf = name => (CHILLER_FAN.test(name.trim()) ? null : (KINDS.find(k => k[1].test(name)) || [null])[0]);
+const SWITCHED = [['mist', n => kindOf(n) === 'mist'], ['fan', n => kindOf(n) === 'fan'], ['air', n => AIR_PUMP.test(n.trim())]];   // the cells with a word
 // devices FarmNet lists in a zone that the board leaves out (owner, 9 Dec 2026: "remove cooling pump")
 const HIDDEN = /cooling[\s_-]*pump/i;
 // the water chiller (owner, 12 Dec 2026): FarmNet has no device of that name, only its two water routes, "Route A" and
@@ -182,10 +183,11 @@ const icon = {
   drop: () => { const s = svgEl('svg', { viewBox: '0 0 48 48', width: 48, height: 48 }, 'fvc-ic');
     s.append(svgEl('path', { d: 'M24 5 C34 18 38 24 38 30 A14 14 0 0 1 10 30 C10 24 14 18 24 5Z' })); return s; },
 };
-function deviceCell(kind, label, devs, v, lift, open, zoneFn) {
+// said: { word, old } what the cell's devices are on (switchpage.js switchWord): the word is who is in charge, the colour that one of them runs
+function deviceCell(kind, label, devs, v, lift, open, zoneFn, said) {
   const c = el('div', 'fvc-dev is-' + kind);
   const vals = devs.map(d => ({ d, x: d.s ? v(d.s) : null }));
-  let on = false, badge, tip;
+  let on = false, badge, tip, word = null;
   if (kind === 'lift') {
     const h = lift.s ? v(lift.s) : null;
     on = h != null && h > 0; badge = pct(h); tip = `Strawberry lift: ${h == null ? 'no reading' : 'height ' + pct(h)}`;
@@ -203,10 +205,18 @@ function deviceCell(kind, label, devs, v, lift, open, zoneFn) {
   } else {
     on = vals.some(o => o.x != null && o.x > 0);
     badge = vals.every(o => o.x == null) ? '—' : on ? 'ON' : 'OFF';
-    tip = `${label}: ` + vals.map(o => `${o.d.name} ${o.x == null ? 'no reading' : o.x > 0 ? 'ON' : 'OFF'}`).join(' · ');
+    word = said?.word || null;
+    const runs = o => (o.x == null ? 'no reading' : word ? (o.x > 0 ? 'running' : 'not running') : o.x > 0 ? 'ON' : 'OFF');
+    tip = `${label}: ` + vals.map(o => `${o.d.name} ${word?.each[o.d.name] ? word.each[o.d.name] + ', ' : ''}${runs(o)}`).join(' · ');
+    if (word) {
+      badge = word.text;
+      const wrong = vals.filter(o => o.x > 0 && word.wrong.includes(o.d.name)).map(o => o.d.name);
+      if (wrong.length && !said.old) { c.classList.add('is-wrong'); tip += ` · ${wrong.join(', ')}: Off, and still running: check on FarmNet`; }
+      if (said.old) tip += ` · Auto, Override or Off not read again${word.at ? ` since ${fmtDateTime(word.at)}` : ''}: ${farmnetLink()?.long ?? 'FarmNet did not answer'}`;
+    } else if (said?.unread && badge === 'OFF') { badge = '…'; tip = tip.replace(/ OFF\b/g, ' not running') + ' · Auto, Override or Off not read yet'; }   // it does not run: whether it is Off is not known
   }
   c.classList.toggle('is-on', on);
-  c.append(icon[kind](), el('span', 'fvc-badge', badge));
+  c.append(icon[kind](), el('span', 'fvc-badge' + (word ? ` is-${word.mode}${said.old ? ' is-old' : ''}` : ''), badge));
   c.title = tip;
   // a click opens the device's window (misting, fan, the lift); a cell with no device in FarmNet has none to open
   if (open && kind === 'lift' && lift.name) hit(c, () => open({ dev: lift.name, label: label, zone: zoneFn }), `${label}: details`);
@@ -282,12 +292,33 @@ export function drawClimate(slot, fv) {
   // the strawberry lift has a page of its own, like the roof windows' (owner, 23 Dec 2026)
   const openLift = spec => import('./liftpage.js').then(m => m.openLift(fv, spec));
   // the fogging and the fans (owner, 26 Dec 2026): all of a kind in one page, opened on one that runs
-  const openSwitch = kind => (spec, on) => import('./switchpage.js').then(m => (kind === 'mist' ? m.openFog : m.openFan)(fv, { dev: on || spec.dev, zone: spec.zone, devs: spec.devs.map(d => d.name) }));
+  const openSwitch = kind => (spec, on) => import('./switchpage.js').then(m => (kind === 'mist' ? m.openFog : m.openFan)(fv, { dev: on || spec.dev, zone: spec.zone, devs: spec.devs.map(d => d.name) }, { after: () => { switchesAt = 0; switches(); } }));
+  // what the fogging, the fans and the air pump are on, a word on each cell: AUTO 27° · OVR · OFF (owner, 27 Dec 2026). Read once a minute like the
+  // windows' word; whether they run is the live value of every beat
+  const switchWords = new Map(), switchRules = new Map(), switchOld = new Set();
+  let switchesAt = 0;
+  const saidOf = (kind, zone) => ({ word: switchWords.get(`${zone}|${kind}`) || null, old: switchOld.has(`${zone}|${kind}`), unread: !switchWords.has(`${zone}|${kind}`) });
+  const switches = async () => {
+    const list = (last?.plan?.zones || []).flatMap(z => SWITCHED.map(([kind, is]) => ({ key: `${z.fn}|${kind}`, zone: z.fn, kind, devs: (z.devs || []).filter(d => is(d.name)).map(d => d.name) })).filter(x => x.devs.length));
+    if (!list.length || Date.now() - switchesAt < 60000) return;
+    switchesAt = Date.now();
+    const got = await import('./switchpage.js').then(m => m.readSwitches(askWord, list, switchRules)).catch(() => null);
+    const now = () => JSON.stringify([...switchOld, ...switchWords]), was = now();
+    // a cell FarmNet did not answer for keeps its last word, faded; it never falls back to OFF
+    list.forEach(({ key }) => { if (got?.has(key)) { const w = got.get(key); switchWords.set(key, w); if (w?.at && Date.now() - w.at > OLD_WORD) switchOld.add(key); else switchOld.delete(key); } else if (switchWords.has(key)) switchOld.add(key); });
+    if (now() !== was && last) zoneBoxes.forEach(zc => paintZone(zc, last));
+  };
   // and so have the shade screens (owner, 24 Dec 2026)
   const shadeWords = new Map(), shadeTypes = new Map(), shadeOld = new Set();
   const shadeMode = zone => ({ word: shadeWords.get(zone.fn) || null, old: shadeOld.has(zone.fn), open: () => import('./shadepage.js').then(m => m.openShade(fv, { dev: zone.shade, zone: zone.fn }, { after: () => { shadesAt = 0; shades(); } })) });
   // Roof windows (roofwind.js): from a house's word, its house; from the rose, the first one with a choice
   const openRoof = zone => import('./roofwind.js').then(m => m.openRoofWind(fv, () => last, zone, { after: () => { wordsAt = 0; words(); } }));
+  // the words beside the live values: without an answer they never stop those (shell.js counts)
+  const askWord = (action, args) => askFn(fv.farm, action, args, false, false);
+  const OLD_WORD = 3 * 60000;   // a kept answer older than this is said to be old
+  // the same, noting how old the settings are that FarmNet did not give again (a copy kept on this computer was taken)
+  const askNoting = note => (action, args) => askWord(action, args).then(v => { const k = action === 'climate_params' ? keptAtOf(v) : null; if (k !== null) note.at = Math.min(note.at, k); return v; });
+  const tooOld = note => Date.now() - note.at > OLD_WORD;
   // what each house's roof windows are on, at the top right of its card: AUTO 24° · OVR 50 % · OFF (owner, 22 Dec 2026). Read once a
   // minute, from the answers every viewer shares (0313); red while the storm holds a window shut, or Off in a hot house
   let wordsAt = 0;
@@ -295,7 +326,7 @@ export function drawClimate(slot, fv) {
   const words = async () => {
     if (!hasWind(fv.site) || !last?.plan || Date.now() - wordsAt < 60000) return;
     wordsAt = Date.now();
-    const state = last, vents = await readVents((action, args) => askFn(fv.farm, action, args), state.plan, types).catch(() => null);
+    const state = last, note = { at: Infinity }, vents = await readVents(askNoting(note), state.plan, types).catch(() => null);
     // FarmNet did not answer: the last word stays, faded, and says so
     if (!vents) { zoneBoxes.forEach(({ word }) => { word.classList.add('is-old'); word.title = `Not read again: ${farmnetLink()?.long ?? 'FarmNet did not answer'}. Open to look`; }); return; }
     zoneBoxes.forEach(({ fn, word }) => {
@@ -305,6 +336,7 @@ export function drawClimate(slot, fv) {
       word.textContent = w.text;
       word.className = `fvc-mode is-${w.mode}${w.storm ? ' is-storm' : ''}${w.hot ? ' is-hot' : ''}`;
       word.title = `Roof windows: ${w.storm ? 'closed by the storm protection' : w.hot ? 'Off, and hot inside' : { auto: 'automatic', over: 'an override is running', off: 'kept closed', mixed: 'not all on the same' }[w.mode] || ''}. Open to change`;
+      if (tooOld(note)) { word.classList.add('is-old'); word.title = `Not read again since ${fmtDateTime(note.at)}: ${farmnetLink()?.long ?? 'FarmNet did not answer'}. ${word.title}`; }
       word.setAttribute('aria-label', `${fn}, roof windows ${w.text}. Open to change`);
     });
   };
@@ -315,10 +347,10 @@ export function drawClimate(slot, fv) {
     const list = (last?.plan?.zones || []).filter(z => z.shade).map(z => ({ zone: z.fn, dev: z.shade }));
     if (!list.length || Date.now() - shadesAt < 60000) return;
     shadesAt = Date.now();
-    const got = await import('./shadepage.js').then(m => m.readShades((action, args) => askFn(fv.farm, action, args), list, shadeTypes)).catch(() => null);
+    const note = { at: Infinity }, got = await import('./shadepage.js').then(m => m.readShades(askNoting(note), list, shadeTypes)).catch(() => null);
     const now = () => JSON.stringify([...shadeOld, ...shadeWords]), was = now();
     // a house FarmNet did not answer for keeps its last word, faded
-    list.forEach(({ zone }) => { if (got?.has(zone)) { shadeOld.delete(zone); shadeWords.set(zone, got.get(zone)); } else shadeOld.add(zone); });
+    list.forEach(({ zone }) => { if (got?.has(zone)) { shadeWords.set(zone, got.get(zone)); if (tooOld(note)) shadeOld.add(zone); else shadeOld.delete(zone); } else shadeOld.add(zone); });
     if (now() !== was) zoneBoxes.forEach(zc => zc.drawRoof?.());
   };
 
@@ -429,7 +461,7 @@ export function drawClimate(slot, fv) {
     const devs = (zone.devs || []).filter(d => !HIDDEN.test(d.name));
     const r3 = el('div', 'fvc-row fvc-r-dev');
     const cellsRow = el('div', 'fvc-devs');
-    KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v, undefined, openSwitch(kind), zone.fn)));
+    KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v, undefined, openSwitch(kind), zone.fn, saidOf(kind, zone.fn))));
     if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS, name: zone.liftS?.path?.[1] }, openLift, zone.fn));
     const routes = devs.filter(d => routeOf(d.name)).sort((x, y) => routeOf(y.name).localeCompare(routeOf(x.name)));   // B first: its window opens first
     // its fan with it, whatever the zone FarmNet lists it in; on a farm with no route it stays a chip of its zone
@@ -437,7 +469,7 @@ export function drawClimate(slot, fv) {
     if (routes.length) cellsRow.append(deviceCell('chiller', 'Water chiller', [...routes, ...fans], v, undefined, openSpec, zone.fn));
     // the air pump: a cell of its own, like the chiller, only where the zone has one (owner, 21 Dec 2026; it was a chip)
     const airPumps = devs.filter(d => AIR_PUMP.test(d.name.trim()));
-    if (airPumps.length) cellsRow.append(deviceCell('air', 'Air pump', airPumps, v, undefined, openSpec, zone.fn));
+    if (airPumps.length) cellsRow.append(deviceCell('air', 'Air pump', airPumps, v, undefined, openSpec, zone.fn, saidOf('air', zone.fn)));
     cellsRow.style.gridTemplateColumns = `repeat(${cellsRow.children.length}, minmax(0, 1fr))`;
     r3.append(cellsRow);
     const odd = devs.filter(d => !(routed && isChillerFan(d)) && !kindOf(d.name) && !routeOf(d.name) && !AIR_PUMP.test(d.name.trim()));
@@ -482,6 +514,7 @@ export function drawClimate(slot, fv) {
     zoneBoxes.forEach(zc => paintZone(zc, state));
     words();
     shades();
+    switches();
     requestAnimationFrame(align);
     const err = state.errors?.sources || state.errors?.real;
     note.hidden = !err;

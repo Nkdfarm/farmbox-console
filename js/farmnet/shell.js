@@ -70,7 +70,7 @@ export function forgetFarmnet() {
 const keptAt = new WeakMap();
 export const keptAtOf = v => (v && typeof v === 'object' ? keptAt.get(v) ?? null : null);
 const fromKept = c => { if (c.v && typeof c.v === 'object') keptAt.set(c.v, c.at); return c.v; };
-export function cached(k, load, whole = null) {   // whole: wholeFrom's; such an answer is not old, whenever it was read
+export function cached(k, load, whole = null, counts = true) {   // whole: wholeFrom's; such an answer is not old, whenever it was read
   if (replaying) {
     const c = keepGet(k);
     if (!c) { missed = true; return Promise.reject(new Error('not kept')); }
@@ -80,7 +80,7 @@ export function cached(k, load, whole = null) {   // whole: wholeFrom's; such an
   return load().then(v => { keepPut(k, v); return v; }, e => {
     const c = unreached(e) ? keepGet(k) : null;
     if (!c) throw e;
-    if (!isWhole(c, whole)) fellBack = Math.min(fellBack, c.at);
+    if (counts && !isWhole(c, whole)) fellBack = Math.min(fellBack, c.at);
     return fromKept(c);
   });
 }
@@ -287,10 +287,12 @@ function keptForNow(k, max, load, slow = false, log = false, whole = null) {
 // a live read found on its way: if it fell back on its kept copy, the draw that takes it says so too
 const sameLive = p => p.then(v => { const a = keptAtOf(v); if (a !== null) fellBack = Math.min(fellBack, a); return v; });
 // now: a slow read that is wanted as it is this minute (its kept answer is used for MID_MAX, not SLOW_MAX)
-export const ask = (farm, action, args = {}, now = false) => {
+// counts: false for a word beside the live values (the Farm view's AUTO · OVR · OFF): without an answer it neither stops them for a minute nor
+// makes them look old (27 Dec 2026)
+export const ask = (farm, action, args = {}, now = false, counts = true) => {
   const k = `${KEEP}${farm.id}|${action}|${stable(keyArgs(args))}`;
   const live = LIVE.has(action);
-  const read = () => fnRead({ farm: farm.id, action, args, ...(live ? { live: true } : {}) }).then(r => r?.data);
+  const read = () => fnRead({ farm: farm.id, action, args, ...(live ? { live: true } : {}) }, counts).then(r => r?.data);
   const log = action === 'irrigation_records' && args.devId !== undefined;
   const load = log ? () => oneValveLog(read) : read, whole = action === 'source_history' ? wholeFrom(args) : null;
   if (live) {
@@ -309,7 +311,7 @@ export const ask = (farm, action, args = {}, now = false) => {
   // the kept copy being drawn: FarmNet is not asked, so a miss is no failure of FarmNet's (22 Dec 2026: it was noted as one, and
   // the live draw that follows showed "not kept" for up to 30 s instead of asking) and a hit does not end one
   if (replaying) return cached(k, load, whole);
-  const p = cached(k, load, whole).then(v => { failedAt.delete(k); return v; }, e => { failedAt.set(k, { at: Date.now(), e }); throw e; });
+  const p = cached(k, load, whole, counts).then(v => { failedAt.delete(k); return v; }, e => { failedAt.set(k, { at: Date.now(), e }); throw e; });
   if (live) {
     const rec = { p, done: 0 };
     liveFlying.set(k, rec);

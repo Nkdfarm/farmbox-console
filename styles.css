@@ -3782,6 +3782,11 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-ic-hub { fill: var(--surface); }
 .fvc-badge { font-size: var(--text-lg); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-muted); pointer-events: none; }
 .fvc-dev.is-on .fvc-badge, .fvc-irr.is-on .fvc-badge { color: var(--text); }
+/* fogging, fans, air pump: the word is who is in charge (AUTO 27° · OVR · OFF), the cell's colour that it runs (owner, 27 Dec 2026) */
+.fvc-dev .fvc-badge { text-align: center; line-height: 1.15; }
+.fvc-dev .fvc-badge.is-over { color: #f2b84b; } .fvc-dev .fvc-badge.is-mixed { color: var(--warning); } .fvc-dev .fvc-badge.is-old { opacity: .45; }
+.fvc-dev.is-wrong .fvc-badge { color: var(--error); }
+.fvc-zone.is-narrow .fvc-dev .fvc-badge { font-size: var(--text-md); }
 
 /* irrigation: a cell a valve group, as wide as its bays */
 .fvc-irrs { display: grid; gap: 6px; height: 100%; }

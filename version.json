@@ -1,5 +1,5 @@
 {
-  "version": "0.52.09",
-  "released": "2026-12-27",
-  "note": "Irrigation clock: restarts in red, the time now in blue"
+  "version": "0.52.10",
+  "released": "2026-12-28",
+  "note": "Fogging, fans and air pump say Auto, Override or Off"
 }

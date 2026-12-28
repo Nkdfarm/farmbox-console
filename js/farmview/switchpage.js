@@ -5,10 +5,11 @@
 //             temperature, stops under another), Custom Strategy (it runs all the time, or by a temperature when its Enable is a DIY rule: ruleOf) or External Ctrl. (it follows a signal of the farm)
 //   Override  on for a time (switch_override_set). FarmNet's Override Ctrl of a switch has Enable and Timer only: it can only mean on
 //   Off       that control's Enable to 0, its settings kept (climate_set)
-import { val, isDiy } from './params.js';
+import { val, isDiy, deviceOf, typeOfDevice } from './params.js';
 import { stateOf } from './ventmode.js';
 import { openMode, n1, pct } from './modepage.js';
 import { readChiller } from '../farmnet/cleaning-plan.js';
+import { keptAtOf } from '../farmnet/shell.js';
 
 const WAYS = ['humid', 'cool', 'custom', 'external'];
 const on = (m, k) => (m[k]?.n('Enable') ?? 0) > 0;
@@ -27,7 +28,7 @@ export function wayOf(m) {
 async function ruleOf(m, ask, where) {
   const b = wayOf(m) === 'custom' ? m.custom : null, en = b?.get('Enable');
   if (!isDiy(en)) return;
-  try { m.rule = readChiller(await ask('climate_diy_get', { deviceId: where.devId, funId: Number(b.fun.id), SR: Number(en.SR) })); } catch { m.rule = null; }
+  try { m.rule = readChiller(await ask('climate_diy_get', { deviceId: where.devId, funId: Number(b.fun.id), SR: Number(en.SR) })); } catch { m.rule = null; m.ruleUnread = true; }
 }
 
 export function switchState(m, way) {
@@ -40,6 +41,55 @@ export function switchState(m, way) {
     autoOn: rule ? true : en ? (val(en.V) ?? 0) > 0 : null, onValue: en ? val(en.H) : null, offValue: en ? val(en.L) : null,
     diy: [en, start, stop].some(isDiy), onDiy: isDiy(en), others: WAYS.filter(k => k !== way && on(m, k)).map(k => m[k].fun.name),
     held: ['storm', 'rain', 'frost'].find(k => (n(k, 'Active') ?? 0) > 0) || null };
+}
+
+// the word on a cell of the Farm view (owner, 27 Dec 2026: "show auto when a control system is activated or ovr or off, the color will change when the
+// device are running"): who is in charge, never whether it runs. S: the states of the cell's devices. { mode, text } | null: nothing but a hand's
+// switch (then the cell says ON or OFF). wrong: the devices that ran, in that same reading, with every control of theirs off
+export function switchWord(S) {
+  const one = s => {
+    if (s.over) return { mode: 'over', text: 'OVR' };
+    if (s.autoOn === null && !s.others.length) return null;
+    if (s.autoOn === false || s.autoOn === null) return s.others.length ? { mode: 'auto', text: 'AUTO' } : { mode: 'off', text: 'OFF' };
+    return { mode: 'auto', text: s.start === null ? 'AUTO' : s.way === 'humid' ? `AUTO ${n1(s.start)} %` : `AUTO ${n1(s.start)}°` };
+  };
+  const ws = S.map(s => ({ name: s.name, running: s.running && !s.held, ...(one(s) || { mode: null, text: '' }) })), modes = new Set(ws.map(w => w.mode)), texts = new Set(ws.map(w => w.text));
+  if (!ws.length || (modes.size === 1 && modes.has(null))) return null;
+  const mode = modes.size > 1 ? 'mixed' : ws[0].mode;
+  return { mode, text: mode === 'mixed' ? 'MIXED' : texts.size > 1 ? { auto: 'AUTO', over: 'OVR', off: 'OFF' }[mode] : ws[0].text,
+    each: Object.fromEntries(ws.map(w => [w.name, w.text])), wrong: ws.filter(w => w.mode === 'off' && w.running).map(w => w.name) };
+}
+// the words of a list of { key, zone, kind, devs: [name] }. Map of key → word | null; a cell of which one device was not answered for is not in it.
+// at: when it was read, when FarmNet did not answer and an answer kept on this computer was taken. rules: a Map kept by the caller; a fan's rule is changed on FarmNet only and seldom: read again after RULE_MS
+const RULE_MS = 10 * 60000;
+export async function readSwitches(ask, list, rules = new Map()) {
+  const zones = (await ask('zones')) || [], out = new Map();
+  await Promise.allSettled(list.map(async ({ key, zone, kind, devs }) => {
+    const z = zones.find(x => x.name === zone);
+    if (!z) return;
+    let at = Infinity;
+    const status = await ask('climate_status', { id: z.id });
+    const states = await Promise.all(devs.map(async name => {
+      const t = typeOfDevice(status, name), devId = Number(t?.devList.find(d => d.name === name)?.id);
+      if (!t) throw new Error(`${name} is not in FarmNet's list`);
+      const got = await ask('climate_params', { ghId: z.id, typeId: Number(t.typeId) }), m = deviceOf(got?.funList, name), kept = keptAtOf(got);
+      if (!m.status && !m.override) throw new Error(`FarmNet sent no settings of ${name}`);   // an empty answer is no answer, as on the device's page
+      if (kept !== null) at = Math.min(at, kept);
+      if (!WAYS.some(k => m[k]) && !m.override) return { name, autoOn: null, others: [], running: false };
+      const way = kind === 'mist' ? 'humid' : wayOf(m), k = `${z.id}|${devId}`, had = rules.get(k);
+      if (way === 'custom' && isDiy(m.custom?.get('Enable'))) {
+        if (had && Date.now() - had.at < RULE_MS) m.rule = had.rule;
+        else { await ruleOf(m, ask, { devId }); if (m.rule) rules.set(k, { at: Date.now(), rule: m.rule }); else if (had && m.ruleUnread) m.rule = had.rule; }
+      }
+      const s = { name, ...switchState(m, way) };
+      // the air pump on with no rule and no pulse is a switch a hand left on, no Auto
+      return kind === 'air' && way === 'custom' && !s.rule && !(s.every > 0 && s.lasts > 0) && !s.over && !s.others.length ? { ...s, autoOn: null } : s;
+    }));
+    const word = switchWord(states);
+    if (!word && at < Infinity) return;   // ON or OFF from a kept answer: not a reading
+    out.set(key, word && at < Infinity ? { ...word, at } : word);
+  }));
+  return out;
 }
 
 const deg = x => (x === null || x === undefined ? '—' : `${n1(x)} °C`);

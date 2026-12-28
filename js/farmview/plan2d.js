@@ -17,6 +17,15 @@ const svgEl = (tag, attrs = {}, cls) => {
 const title = (n, text) => { const t = document.createElementNS(NS, 'title'); t.textContent = text; n.append(t); return n; };
 const fmt = (n, dp = 0) => fmtNum(n, dp);
 
+// the scouting of one zone in a few words: open cases, trap pressure this week against the threshold
+export function scoutOf(pest, zoneId) {
+  const pz = (pest?.pressure_zones || []).find(x => x.zone_id === zoneId), th = pest?.threshold || null;
+  if (!pz) return null;
+  const tone = (th && pz.now != null && pz.now >= th.over) || pz.cases > 1 ? 'bad' : (th && pz.now != null && pz.now >= th.watch) || pz.cases ? 'warn' : 'ok';
+  const cases = pz.cases ? `${pz.cases} case${pz.cases > 1 ? 's' : ''}` : 'no case';
+  return { tone, cases, traps: pz.now == null ? 'no trap read this week' : `${fmt(pz.now, 1)} insects/trap/day`, text: cases + (pz.now == null ? '' : ` · ${fmt(pz.now, 1)} insects/day`) };
+}
+
 export function drawPlan(slot, fv) {
   const { site, X, Y, M, width, planHeight } = fv;
   const wrap = el('div', 'fv-plan2d');
@@ -109,14 +118,14 @@ export function drawPlan(slot, fv) {
   }
   svg.append(g);
 
-  // ── the spots: a light dot per main row and pillar (row 1…48 across the house, pillar from the front wall)
+  // ── the spots: a light dot per row and pole, named as the tables are: 5C12 = bay 5, row C, 12th pole (owner, 28 Dec 2026)
   const sg = svgEl('g', {}, 'fv-spots');
   sg.dataset.layer = 'spots';
   const r = Math.max(1.6, M(0.11));
   (site.spots ? site.spots() : []).forEach(p => {
     const c = svgEl('circle', { cx: X(p.s), cy: Y(p.d), r });
-    c.dataset.spot = spotName(p.row, p.pillar);
-    title(c, `${spotName(p.row, p.pillar)} · Bay ${p.bay}, row ${p.row} of 48, pillar ${p.pillar} (${p.d} m from the front wall)`);
+    c.dataset.spot = spotName(p);
+    title(c, `${spotName(p)} · Bay ${p.bay}, row ${p.row}, pole ${p.pillar} (${p.d} m from the front wall)`);
     sg.append(c);
   });
   sg.addEventListener('click', e => {
@@ -129,15 +138,10 @@ export function drawPlan(slot, fv) {
     toast(`Spot ${name} — copied`);
   });
   svg.append(sg);
-  // row numbers along the front, every row of Bay 1 and the first row of each other bay
+  // the rows' letters along the front
   const rg = svgEl('g', {}, 'fv-axis-rows');
   rg.dataset.layer = 'spots';
-  const per = G.rowsPerBay || 0, bw = site.bays[0].s1 - site.bays[0].s0;
-  for (let row = 1; per && row <= site.bays.length * per; row++) {
-    if (row > per && (row - 1) % per) continue;
-    const s = S0 + (row - 0.5) * (bw / per);
-    rg.append(Object.assign(svgEl('text', { x: X(s), y: Y(0) + 16, 'text-anchor': 'middle' }, 'fv-axis'), { textContent: 'R' + row }));
-  }
+  site.bays.forEach(b => { for (let i = 0; i < (b.rows || 0); i++) rg.append(Object.assign(svgEl('text', { x: X(b.s0 + (i + 0.5) * (b.s1 - b.s0) / b.rows), y: Y(0) + 16, 'text-anchor': 'middle' }, 'fv-axis'), { textContent: String.fromCharCode(65 + i) })); });
   svg.append(rg);
 
   // ── the cameras and what they see (drawn only: the clicks go through to what lies under them)
@@ -252,7 +256,6 @@ export function drawPlan(slot, fv) {
     ]);
     if (!fv.live()) return;
     const zoneOfSys = new Map(systems.map(s => [s.id, s.zone_id]));
-    const th = pest?.threshold || null;
     site.bays.forEach(b => {
       const z = zones.find(x => x.code === b.zone);
       const c = bayCards.get(b.n);
@@ -278,15 +281,14 @@ export function drawPlan(slot, fv) {
       main.textContent = !map ? '?' : top.length ? top.slice(0, 2).map(x => x[0]).join(', ') + (top.length > 2 ? ` +${top.length - 2}` : '') : 'empty';
       sub.textContent = !map ? 'crop plan not read' : [total ? `${used}/${total} places` : '', next ? `harvest ${shortDay(next)}` : ''].filter(Boolean).join(' · ');
       // the scouting of the zone: open cases, trap pressure this week against the threshold, last trap read
-      const pz = z && (pest?.pressure_zones || []).find(x => x.zone_id === z.id);
+      const pz = z && scoutOf(pest, z.id);
       c.scout.textContent = '';
-      const tone = !pz ? '' : (th && pz.now != null && pz.now >= th.over) || pz.cases > 1 ? 'bad' : (th && pz.now != null && pz.now >= th.watch) || pz.cases ? 'warn' : 'ok';
+      const tone = pz ? pz.tone : '';
       c.scout.className = 'fv-bc-scout ' + tone;
       if (!pest) c.scout.append(el('span', null, 'scouting not read'));
       else if (!pz) c.scout.append(el('span', null, 'no traps'));
       else {
-        c.scout.append(el('span', 'fv-pill', pz.cases ? `${pz.cases} case${pz.cases > 1 ? 's' : ''}` : 'no case'),
-          el('span', null, pz.now == null ? 'no trap read this week' : `${fmt(pz.now, 1)} insects/trap/day`));
+        c.scout.append(el('span', 'fv-pill', pz.cases), el('span', null, pz.traps));
       }
       // the bay's frame says the worst of it
       bayRects.get(b.n).classList.toggle('is-bad', tone === 'bad');

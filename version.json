@@ -1,5 +1,5 @@
 {
-  "version": "0.54.02",
+  "version": "0.54.03",
   "released": "2026-12-28",
-  "note": "Drag a crop's phases to their real day"
+  "note": "Tables named by bay, row and pole, and a simple map"
 }

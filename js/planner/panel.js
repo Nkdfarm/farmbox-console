@@ -3,7 +3,8 @@ import { el, fmtNum, confirmDrawer } from '../ui.js';
 import { rpc } from '../api.js';
 import { tagCmd } from '../registry.js';
 import { printLabels } from '../labels.js';
-import { S, dn, ds, sd, view, allTables, real, fits, cultivarLines, unitWord, freeFrom } from './state.js';
+import { openHarvest } from '../farmlog-forms.js';
+import { S, dn, ds, sd, view, allTables, real, fits, cultivarLines, unitWord, freeFrom, rowsSay, pole2 } from './state.js';
 import { TYPES, typeOf, glyph } from './types.js';
 import { counts } from './board.js';
 import { phaseBox } from './phases.js';
@@ -132,7 +133,7 @@ function editRows(t) {
     if (vine) {
       // its rows and cultivars are written on the farm log, each with its own day
       pick.disabled = true; line.append(pick); out.push(row);
-      const say = el('div', 'tp-edit-under hint', cultivarLines(vine).map(l => `${l.cultivar} ${l.from === l.to ? 'row ' + l.from : `rows ${l.from}–${l.to}`}, ${sd(l.on)}`).join(' · ') + '. '), a = el('a', null, 'Change on Farm log');
+      const say = el('div', 'tp-edit-under hint', cultivarLines(vine).map(l => `${l.cultivar} ${rowsSay(vine, l)}, ${sd(l.on)}`).join(' · ') + '. '), a = el('a', null, 'Change on Farm log');
       a.href = '#/grow/log'; say.append(a); row.append(say);
       return;
     }
@@ -176,7 +177,7 @@ function editPanel(P) {
   if (peers.length > 1) {
     const tabs = el('div', 'tp-tabs');
     const tab = (label, scope) => { const b = btn(label, () => openEdit(scope), 'tp-tab'); b.setAttribute('aria-pressed', String(P.scope === scope)); tabs.append(b); };
-    peers.forEach(s => tab(s.id, s.id)); tab('Whole bay ' + bay, 'bay:' + bay); body.append(tabs);
+    peers.forEach(s => tab(s.pole ? 'Pole ' + pole2(s.pole) : s.id, s.id)); tab('Whole bay ' + bay, 'bay:' + bay); body.append(tabs);
   }
   list.forEach(t => body.append(...editRows(t)));
   if (!list.length) body.append(el('div', 'hint', 'Nothing left here.'));
@@ -231,7 +232,7 @@ function batchPanel(P) {
   }
   body.append(phaseBox(b, P.row, may, row => set({ row })));
   if (may && b.live && t) { const w = inTheWay(t); if (w) body.append(w); }
-  if (vine) { const h = el('div', 'hint', cultivarLines(b).map(l => `${l.cultivar} ${l.from === l.to ? 'row ' + l.from : `rows ${l.from}–${l.to}`}, ${sd(l.on)}`).join(' · ') + '. '), a = el('a', null, 'Change on Farm log'); a.href = '#/grow/log'; h.append(a); body.append(cap('Cultivars'), h); }
+  if (vine) { const h = el('div', 'hint', cultivarLines(b).map(l => `${l.cultivar} ${rowsSay(b, l)}, ${sd(l.on)}`).join(' · ') + '. '), a = el('a', null, 'Change on Farm log'); a.href = '#/grow/log'; h.append(a); body.append(cap('Cultivars'), h); }
   if (b.customer) body.append(cap('For'), el('div', null, b.customer));
   const foot = [];
   if (may && !vine) {
@@ -265,6 +266,8 @@ function batchPanel(P) {
     body.append(el('div', 'hint', 'Its day has passed and nobody said it was planted. Another plan came after it.'));
     foot.push(tagCmd(once('Remove', () => { S.panel = null; act(async () => { await rpc('cancel_crop_plan', { p_ids: [b.id] }); }, 'Removed'); }), 'cancel_crop_plan'));
   }
+  // a picking is written on the batch of this table (owner, 28 Dec 2026: the harvest is entered from the planner); the board shows no kg
+  if (b.live && t) foot.unshift(btn('Harvest', () => openHarvest(S.farm, { plan: { id: b.id, crop_id: b.crop_id, position_id: t.id, bay: t.bay, place: [c.name, placeOf(t)].join(' · ') } }), 'btn btn-sm btn-primary'));
   if (!b.draft && !b.past && !b.stale) foot.push(btn('Print label', async () => { await printLabels([b.id]); }));
   const when = b.past ? 'finished ' + sd(b.he) : b.live ? 'day ' + (S.today - b.tp) : b.check || b.stale ? 'planned for ' + sd(b.tp) : b.tp === S.today ? 'transplanting today' : `transplanting in ${b.tp - S.today} days`;
   return { title: c.name, sub: [t ? placeOf(t) : '', plants ? fmtNum(plants, 0) + ' plants' : '', when, b.draft ? 'draft' : '', b.lot || ''].filter(Boolean).join(' · '), body, foot };
@@ -274,7 +277,7 @@ function batchPanel(P) {
 function planPanel(P) {
   const sec = S.sections.find(s => s.id === P.sec) || S.sections[0], body = el('div'), g = ghosts(), secs = el('div', 'tp-tabs'), tabs = el('div', 'tp-tabs');
   for (const s of S.sections.filter(x => x.tables.some(real))) {
-    const b = btn(s.id, () => { const ok = s.tables.filter(real), f = fits(ok[0]); set({ sec: s.id, tables: ok.length > 12 ? [ok[0].id] : ok.map(t => t.id), crop: f.some(c => c.id === P.crop) ? P.crop : f.length === 1 ? f[0].id : null }); }, 'tp-tab');
+    const b = btn(s.name, () => { const ok = s.tables.filter(real), f = fits(ok[0]); set({ sec: s.id, tables: ok.length > 12 ? [ok[0].id] : ok.map(t => t.id), crop: f.some(c => c.id === P.crop) ? P.crop : f.length === 1 ? f[0].id : null }); }, 'tp-tab');
     b.setAttribute('aria-pressed', String(s === sec)); secs.append(b);
   }
   for (const t of sec.tables.filter(real)) {

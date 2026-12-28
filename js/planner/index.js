@@ -49,9 +49,9 @@ export function paint() {
   S.mount.replaceChildren(root);
   if (p) p.querySelector('.tp-panel-body').scrollTop = top;
   if (held) root.querySelector(`[data-k="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
-  if (S.focus) {     // Farm view's link to one bay's table (#/grow/planner/FB1-B3A): shown once
-    const t = allTables().find(x => String(x.system || '').toLowerCase() === S.focus); S.focus = '';
-    const row = t && [...root.querySelectorAll('.tp-row')].find(r => r.dataset.sec === t.sec.id);
+  if (S.focus) {     // a link to one table, by its name (#/grow/planner/3B10, the Overview's map) or its zone's code (FB1-B3A): shown once
+    const all = allTables(), t = all.find(x => String(x.label).toLowerCase() === S.focus) || all.find(x => String(x.system || '').toLowerCase() === S.focus); S.focus = '';
+    const row = t && root.querySelector(`.tp-table[data-t="${CSS.escape(t.id)}"]`);
     if (row) { row.scrollIntoView({ block: 'center' }); row.classList.add('is-flash'); }
   }
 }

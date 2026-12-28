@@ -6,7 +6,7 @@
 import { openFast, rpc, select } from './api.js';
 import { el, loading, toast, busy, emptyState, fmtNum, shortDate, farmWhen, parseYmd, addDays, ymd } from './ui.js';
 import { bayChart } from './bay-chart.js';
-import { bayHref, bayShort } from './bay-link.js';
+import { bayHref, bayShort, rowName } from './bay-link.js';
 import { cultivarTable } from './yield.js';
 import { openDrain, openHarvest, openPlanting, openSpray } from './farmlog-forms.js';
 import { askOpinion, opinionFault, opinionLine, opinionParts } from './scouting/opinion-view.js';
@@ -143,7 +143,7 @@ function planted(d, farm, again) {
       t.innerHTML = '<thead><tr><th>Row</th><th>Cultivar</th><th>Rootstock</th><th class="num">Plants</th><th>Planted</th><th>Trellised</th></tr></thead>';
       p.rows.forEach(r => {
         const tr = el('tr'), cv = el('td', null, r.cultivar); if (r.note) cv.append(el('div', 'hint', r.note));
-        tr.append(el('td', null, `${r.row_no}`), cv, el('td', null, r.rootstock || '—'), el('td', 'num', fmtNum(r.plants)), el('td', null, date(r.planted_on)), el('td', null, date(r.trellised_on)));
+        tr.append(el('td', null, rowName(r.row_no, p.position)), cv, el('td', null, r.rootstock || '—'), el('td', 'num', fmtNum(r.plants)), el('td', null, date(r.planted_on)), el('td', null, date(r.trellised_on)));
         tb.append(tr);
       });
       t.append(tb);

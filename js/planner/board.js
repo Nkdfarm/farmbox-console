@@ -3,7 +3,7 @@ import { el, pref } from '../ui.js';
 import { isPhone } from '../screen.js';
 import { tagCmd } from '../registry.js';
 import { printLabels } from '../labels.js';
-import { S, DAY, SPANS, SPAN_KEY, span, view, ds, sd, allTables, real, phasesOf, phaseNow, unitWord } from './state.js';
+import { S, DAY, SPANS, SPAN_KEY, span, view, ds, sd, allTables, real, phasesOf, phaseNow, unitWord, rowsId, pole2 } from './state.js';
 import { TYPES, typeOf, glyph } from './types.js';
 import { openEdit, openBatch, openPlan, openDrafts, ghosts, isOpen } from './panel.js';
 import { grips, late } from './phases.js';
@@ -90,7 +90,7 @@ function lineOf(b, v, o = {}) {
 function lanesOf(t) {
   if (t.live.length === 1 && t.live[0].rows?.length) {
     const b = t.live[0];
-    return b.lines.map((l, i) => ({ t, first: !i, id: b.lines.length === 1 ? `R1–${Math.max(t.units, l.to)}` : l.id, cur: { ...b, tp: l.tp, hs: l.m.harvest, he: l.m.end, m: l.m, line: l }, cultivar: l.cultivar }));
+    return b.lines.map((l, i) => ({ t, first: !i, id: b.lines.length === 1 ? rowsId(b, 1, Math.max(t.units, l.to)) : l.id, cur: { ...b, tp: l.tp, hs: l.m.harvest, he: l.m.end, m: l.m, line: l }, cultivar: l.cultivar }));
   }
   return (t.live.length ? t.live : [null]).map((cur, i) => ({ t, first: !i, id: i ? '' : t.label, cur }));
 }
@@ -99,6 +99,7 @@ function laneRow(l, v, gone) {
   const { t, cur } = l, may = S.data.may_plan && real(t), next = t.list.find(b => b.tp >= S.today && !b.planted);
   const kind = cur ? typeOf(S.crops.get(cur.crop_id)) : null, ph = cur && phaseNow(cur), ask = !cur && (t.state === 'unknown' || t.state === 'check');
   const name = el(may ? 'button' : 'div', 'tp-table' + (S.panel?.k === 'edit' && S.panel.focus === t.id ? ' is-sel' : ''));
+  name.dataset.t = t.id;
   if (may) { name.type = 'button'; name.dataset.k = 'table:' + t.id + l.id; name.title = `Change crop or date of ${t.label}`; name.onclick = () => openEdit(t.sec.id, t.id); }
   const dot = el('i', 'tp-dot' + (cur ? ' is-on' : t.aside ? ' is-aside' : ask ? ' is-ask' : '')); if (cur) dot.style.setProperty('--c', TYPES[kind].color);
   const crop = cur ? (l.cultivar ? `${TYPES[kind].label} ${l.cultivar}` : S.crops.get(cur.crop_id).name) : t.aside || (t.out ? 'Out of service' : t.state === 'unknown' ? 'Not known' : t.state === 'check' ? S.crops.get(t.due.crop_id).name + '?' : 'Empty');
@@ -159,8 +160,8 @@ export function board() {
   for (const s of S.sections) {
     const row = el('div', 'tp-row' + (s.last ? ' is-last' : '')); row.dataset.sec = s.id;
     const lab = el('div', 'tp-label'), may = S.data.may_plan, tag = el(may ? 'button' : 'div', 'tp-tag');
-    if (may) { tag.type = 'button'; tag.dataset.k = 'sec:' + s.id; tag.title = tag.ariaLabel = 'Change crops and dates of ' + s.id; tag.onclick = () => openEdit(s.id); }
-    tag.append(el('b', null, s.id), el('span', null, s.sys));
+    if (may) { tag.type = 'button'; tag.dataset.k = 'sec:' + s.id; tag.title = tag.ariaLabel = 'Change crops and dates of ' + (s.pole ? `bay ${s.bay}, the tables at pole ${pole2(s.pole)}` : s.id); tag.onclick = () => openEdit(s.id); }
+    tag.append(el('b', null, s.pole ? String(s.bay) : s.id), el('span', null, s.pole ? 'pole ' + pole2(s.pole) : s.sys));
     const names = el('div', 'tp-tables'), track = el('div', 'tp-track');
     for (const d of ms.slice(1)) { const m = el('i', 'tp-mline'); m.style.left = pc((d - v.from) / v.span * 100); track.append(m); }
     // a zone of single plants (hundreds of positions): the ones with nothing on them are one line, planned from its first

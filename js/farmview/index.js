@@ -16,6 +16,7 @@ import { SITES } from '../site/fb1.js';
 import { fnRead, fnLive } from './data.js';
 import { replay, takeFellBack, wasSilent, farmnetSlow, fnBadge, farmnetVia } from '../farmnet/shell.js';
 import { drawPlan } from './plan2d.js';
+import { drawBlocks } from './blocks.js';
 import { drawClimate } from './climate.js';
 import { drawCamStrip } from './camstrip.js';
 import { outageStrip } from './outage.js';
@@ -147,7 +148,8 @@ export async function renderFarmView(view, farm) {
   };
 
   // ── the sizes: on a tablet the three pages, elsewhere the stacked board (arrange() runs once the bar is built)
-  let tablet = null;
+  let tablet = null, planCtl = null;
+  const mapPage = el('div', 'fv-map-page');
   const arrange = () => {
     const t = isTablet();
     if (t === tablet) return;
@@ -155,7 +157,7 @@ export async function renderFarmView(view, farm) {
     view.classList.toggle('is-tablet', t);
     if (t) {
       pageBox.climate.replaceChildren(decide, hasFn ? slots.climate : slots.weather);
-      pageBox.plan.replaceChildren(scroller);
+      pageBox.plan.replaceChildren(mapPage, scroller);
       board.replaceChildren(slots.plan);
       pageBox.cams.replaceChildren(slots.cams);
       view.replaceChildren(bar, outage.box, pageBox.climate, pageBox.plan, pageBox.cams, dots);
@@ -165,6 +167,7 @@ export async function renderFarmView(view, farm) {
       board.replaceChildren(...[hasFn ? slots.climate : slots.weather, slots.plan, slots.cams]);
       view.replaceChildren(bar, outage.box, scroller);
     }
+    if (planCtl && viewOf() === 'map') showPlan();      // the map is drawn for one or the other
   };
 
   // ── zoom: the board's own CSS zoom, so the scroller's size follows. Two fits (owner, 14 Dec 2026, every size): Page, the
@@ -276,21 +279,25 @@ export async function renderFarmView(view, farm) {
     scroller.style.height = `${Math.max(240, Math.round(innerHeight / wz - top - below - (view.classList.contains('is-kiosk') ? 6 : 12)))}px`;
   };
 
-  // ── 2D / 3D
+  // ── Map / 2D / 3D: the map of simple blocks first (blocks.js, owner 28 Dec 2026), for a site whose tables are named by row and pole
   const seg = el('div', 'seg fv-seg');
-  const viewOf = () => site.model3d !== false && pref.get(VIEW_KEY) === '3d' ? '3d' : '2d';
-  let planCtl = null;
+  const VIEWS = [...(site.blocks ? [['map', 'Map']] : []), ['2d', '2D'], ...(site.model3d !== false ? [['3d', '3D']] : [])];
+  const viewOf = () => { const v = pref.get(VIEW_KEY); return VIEWS.some(([k]) => k === v) ? v : VIEWS[0][0]; };
   const showPlan = async () => {
     planCtl?.dispose?.();
-    slots.plan.textContent = '';
+    slots.plan.textContent = ''; mapPage.textContent = '';
+    view.dataset.view = viewOf(); slots.plan.style.height = viewOf() === 'map' ? 'auto' : planHeight + 'px';
     seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === viewOf())));
-    if (viewOf() === '3d') {
+    // on a tablet and a phone the map is a page of its own, at the screen's size, scrolled as any page
+    if (viewOf() === 'map') planCtl = drawBlocks(tablet ? mapPage : slots.plan, fv, tablet);
+    else if (viewOf() === '3d') {
       const { drawPlan3d } = await import('./plan3d.js');      // three.js only when asked for
       if (!view.isConnected || viewOf() !== '3d') return;
       planCtl = await drawPlan3d(slots.plan, fv);
     } else planCtl = drawPlan(slots.plan, fv);
+    requestAnimationFrame(() => { if (view.isConnected) { fitHeight(); applyZoom(false); } });
   };
-  [['2d', '2D'], ['3d', '3D']].forEach(([v, label]) => {
+  VIEWS.forEach(([v, label]) => {
     const b = el('button', 'btn btn-sm', label); b.type = 'button'; b.dataset.v = v;
     b.onclick = () => { if (viewOf() === v) return; pref.set(VIEW_KEY, v); showPlan(); };
     seg.append(b);
@@ -319,7 +326,7 @@ export async function renderFarmView(view, farm) {
   // the Dashboard's "To decide" strip, on the left of the bar (owner, 9 Dec 2026: the Overview became Farm view)
   const decide = decideStrip(unit);
   decide.classList.add('fv-decide');
-  if (site.model3d === false) seg.hidden = true;            // FarmLab: no 3D model of its own yet
+  if (VIEWS.length < 2) seg.hidden = true;            // FarmLab: no 3D model of its own yet
   // kiosk (the entrance screen): no edit controls — the "To decide" strip opens approvals — and no full-screen button,
   // the page is already the whole screen; the browser's own full screen at the first touch (it needs one)
   if (view.classList.contains('is-kiosk')) {

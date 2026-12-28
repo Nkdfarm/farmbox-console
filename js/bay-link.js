@@ -5,6 +5,9 @@ import { el, ago, fmtNum } from './ui.js';
 
 export const bayHref = id => '#/bay/' + id;
 // "Zone 6 · Grow bags · cucumbers" → "Zone 6"
+// A row's name: its letter from the left, standing in the corridor, where the bay's rows have letters (its position is called "A–F"; owner, 28 Dec 2026), else its number
+export const rowName = (n, position) => /^A–[A-Z]$/.test(position || '') ? String.fromCharCode(64 + n) : String(n);
+
 export const bayShort = name => String(name || '').split(' · ')[0];
 
 export function bayLink(id, name, cls = '') {

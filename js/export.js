@@ -12,6 +12,7 @@
 //   exportFarmLog(farm, tab, from, to, rows) — a tab of the farm log, with the rows its page already read
 import { rpc } from './api.js';
 import { farmLocal, toast, ymd } from './ui.js';
+import { rowName } from './bay-link.js';
 
 const pad = n => String(n).padStart(2, '0');
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
@@ -121,8 +122,8 @@ const LOG = {
   [['code', 'Number'], ['day', 'Day', 'date'], ['time', 'Time'], ['bays', 'Bays'], ['crop_list', 'Crops'], ['method', 'Method'], ['product', 'Product'], ['active', 'Active ingredient'], ['reg', 'Reg. no'], ['moa', 'Group'],
     ['dose', 'Dose per tank', 'number'], ['unit', 'Unit'], ['tanks', 'Tanks', 'number'], ['tank_l', 'Litres a tank', 'number'], ['phi', 'Withholding days'], ['operator', 'Operator'], ['reason', 'Reason'],
     ['checked_word', 'Checked'], ['note', 'Note'], ['by', 'Recorded by'], ['source_ref', 'Source']]],
-  planting: ['planting rows', rows => each(rows, r => r.rows, (r, x) => ({ ...r, row_no: x?.row_no, cultivar: x?.cultivar, rootstock: x?.rootstock, plants: x ? x.plants : r.plants, planted: x?.planted_on || r.day, trellised: x?.trellised_on, note: x?.note })),
-    [['zone', 'Bay'], ['position', 'Position'], ['crop', 'Crop'], ['lot', 'Lot'], ['row_no', 'Row', 'number'], ['cultivar', 'Cultivar'], ['rootstock', 'Rootstock'], ['plants', 'Plants', 'number'], ['planted', 'Planted', 'date'],
+  planting: ['planting rows', rows => each(rows, r => r.rows, (r, x) => ({ ...r, row_no: x ? rowName(x.row_no, r.position) : null, cultivar: x?.cultivar, rootstock: x?.rootstock, plants: x ? x.plants : r.plants, planted: x?.planted_on || r.day, trellised: x?.trellised_on, note: x?.note })),
+    [['zone', 'Bay'], ['position', 'Position'], ['crop', 'Crop'], ['lot', 'Lot'], ['row_no', 'Row'], ['cultivar', 'Cultivar'], ['rootstock', 'Rootstock'], ['plants', 'Plants', 'number'], ['planted', 'Planted', 'date'],
       ['trellised', 'Trellised', 'date'], ['harvest_start', 'Harvest from', 'date'], ['harvest_end', 'Harvest to', 'date'], ['status', 'Status'], ['note', 'Note']]],
   seedlings: ['seedling lines', rows => rows,
     [['supplier', 'Supplier'], ['order_ref', 'Order'], ['line_no', 'Line', 'number'], ['item_text', 'Item'], ['crop', 'Crop'], ['cultivar', 'Cultivar'], ['rootstock', 'Rootstock'], ['qty_ordered', 'Ordered', 'number'], ['due_on', 'Due', 'date'],

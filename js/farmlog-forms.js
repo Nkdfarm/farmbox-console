@@ -2,7 +2,7 @@
 // The forms of the farm log: a picking, a day of pickings, a drain reading, a spray, a planting, a seedling line.
 // Used by Grow › Farm log (farmlog.js) and by a bay's page (bay.js), which opens them filled in for its bay.
 //
-//   openHarvest(farm, { row, zone_id, after })     openDrain(…)     openSpray(…)
+//   openHarvest(farm, { row, zone_id, plan, after })     openDrain(…)     openSpray(…)
 //   openHarvestDay(farm, { day, after })           openPlanting(farm, { row, after })     openSeedling(farm, { row, after })
 //
 // row: a record of farm_log or bay_page — the form corrects it, or removes it; none: a new record. after() once saved.
@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, getSession } from './api.js';
 import { el, field, input, selectBox, drawer, confirmDrawer, toast, busy, loading, fmtNum, shortDate, farmToday } from './ui.js';
-import { bayShort, forgetDrains } from './bay-link.js';
+import { bayShort, forgetDrains, rowName } from './bay-link.js';
 import { placeBlock } from './farmlog-paste.js';
 
 // ── what stands where, the products, the last spray (log_board), kept five minutes and until something is saved here ──
@@ -149,11 +149,16 @@ const takeAway = (kind, id) => rpc('log_remove', { p_kind: kind, p_id: id });
 const fromAverage = (mode, pcs, avg) => (mode === 'average' && pcs > 0 && avg > 0 ? r3(pcs * avg / 1000) : null);
 
 // ═══ a picking ═════════════════════════════════════════════════════════════
-export function openHarvest(farm, { row = null, zone_id = null, after } = {}) {
-  return form(farm, row ? 'Correct a picking' : 'Harvest', row ? [row.crop, bayShort(row.zone_name) || row.zone, row.source_ref].filter(Boolean).join(' · ') : '', (d, board) => {
+// plan: the batch a table of the crop planner was clicked on ({ id, crop_id, position_id, bay, place }): its bay and crop are set,
+// and the picking goes on that batch whatever the day (log_harvest moves it to what stood there if it was picked before planting)
+export function openHarvest(farm, { row = null, zone_id = null, plan = null, after } = {}) {
+  return form(farm, row ? 'Correct a picking' : 'Harvest', row ? [row.crop, bayShort(row.zone_name) || row.zone, row.source_ref].filter(Boolean).join(' · ') : plan?.place || '', (d, board) => {
     const mine = ref();
     const zones = board.zones || [];
-    const start = row ? row.zone_id || '' : zone_id || (zones.find(z => (z.crops || []).length) || zones[0])?.id || '';
+    const planZone = plan && !row ? (zones.find(z => (z.positions || []).some(x => x.id === plan.position_id))
+      || zones.find(z => (z.crops || []).some(c => c.plan_id === plan.id))
+      || zones.find(z => plan.bay != null && Number(String(z.name || '').match(/\d+/)?.[0]) === Number(plan.bay) && (z.crops || []).some(c => c.crop_id === plan.crop_id)))?.id || null : null;
+    const start = row ? row.zone_id || '' : planZone || zone_id || (zones.find(z => (z.crops || []).length) || zones[0])?.id || '';
     const day = dayIn(row?.day || board.today || today());
     const bay = zonePick(zones, start, !start || (!!row && !row.crop_plan_id));
     const crop = el('select');
@@ -224,7 +229,7 @@ export function openHarvest(farm, { row = null, zone_id = null, after } = {}) {
     mode.onpick = total;
     const top = el('div', 'grid3'); top.append(field('Day', day), field('Bay', bay), field('Crop', crop));
     d.body.append(top, notes, lines, sum, field('Rejects, kg', waste), mode);
-    fillCrops(row?.crop_id || null); drawLines();
+    fillCrops(row?.crop_id || plan?.crop_id || null); drawLines();
 
     foot(d, {
       after, label: row ? 'Save' : 'Record', done: r => `${fmtNum(r?.kg, 1)} kg ${row ? 'saved' : 'recorded'}`,
@@ -242,6 +247,7 @@ export function openHarvest(farm, { row = null, zone_id = null, after } = {}) {
         if (row) p.id = row.id; else p.client_ref = mine;
         const batch = standing().find(c => c.crop_id === crop.value);
         if (asWas() && row.crop_plan_id) p.crop_plan_id = row.crop_plan_id;
+        else if (plan && crop.value === plan.crop_id && (bay.value || null) === planZone) p.crop_plan_id = plan.id;    // the table it was opened from
         else if (batch?.plan_id && !row && day.value === (board.today || today())) p.crop_plan_id = batch.plan_id;    // what stands is known for today only
         else { p.zone_id = bay.value || null; p.crop_id = crop.value; }
         return sendHarvest(p);
@@ -516,8 +522,10 @@ export function openPlanting(farm, { row = null, after } = {}) {
     let lines = [];
     const sum = el('div', 'fl-sum');
     const total = () => { const n = lines.reduce((a, l) => a + (Number(read(l.plants)) || 0), 0); sum.textContent = n ? `${fmtNum(n)} plants${row?.capacity ? `, room for ${fmtNum(row.capacity)}` : ''}` : ''; };
+    // a new planting in a bay with nothing standing: its rows are the bay's, by their letters; else they come after those that stand, and are only counted here
+    const free = () => { const z = place && (board.zones || []).find(q => (q.positions || []).some(p => p.id === place.value)); return z && !(z.crops || []).length ? z.positions.find(p => p.id === place.value).code : ''; };
     // a row already in the house keeps its number, whatever is taken out round it; a new one takes the next
-    const number = () => lines.forEach((l, i) => { if (!row) l.row_no = i + 1; else l.row_no ??= Math.max(0, ...lines.map(q => q.row_no || 0)) + 1; l.no.textContent = String(l.row_no); });
+    const number = () => lines.forEach((l, i) => { if (!row) l.row_no = i + 1; else l.row_no ??= Math.max(0, ...lines.map(q => q.row_no || 0)) + 1; l.no.textContent = rowName(l.row_no, row ? row.position : free()); });
     const text = (v, label) => { const i = input({ type: 'text', value: v || '', maxLength: 60 }); i.className = 'input'; i.setAttribute('aria-label', label); return i; };
     const add = (v = {}) => {
       const l = { row_no: v.row_no ?? null, note: v.note || null, no: el('span'), cultivar: text(v.cultivar, 'Cultivar'), rootstock: text(v.rootstock, 'Rootstock'), plants: numIn(v.plants, 'Plants', true), planted: dayIn(v.planted_on, 'Planted on'), trellised: dayIn(v.trellised_on, 'Trellised on') };
@@ -529,6 +537,7 @@ export function openPlanting(farm, { row = null, after } = {}) {
       tb.append(tr); lines.push(l); number(); total();
     };
     (row?.rows?.length ? row.rows : [{}]).forEach(add);
+    if (place) place.addEventListener('change', number);
     const more = el('button', 'btn btn-sm btn-ghost', '＋ Another row'); more.type = 'button';
     more.onclick = () => { const l = lines[lines.length - 1]; add(l ? { cultivar: l.cultivar.value, rootstock: l.rootstock.value, plants: read(l.plants), planted_on: l.planted.value } : {}); };
     d.body.append(top, t, names, more, sum);

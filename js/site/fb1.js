@@ -3,13 +3,13 @@
 // (site-20261105.glb, "Philippi V6.5 3D.step"): s runs across the house from Bay 1's outer wall (the service area is
 // at negative s, Bay 8 ends at 76.8), d runs into the bays from the front wall (0) to the back wall (52).
 // Model (x, y) → plan: s = y − 31.38, d = −74.4 − x.
-// Owner, 8 Dec 2026: pillars every 2 m along a bay; a 3 m corridor inside the front wall; the spots follow the six main
-// rows of a bay (9.6 m / 6); the cameras as the installation plan, except CAM-D (Duo 3 on 7|8) became two singles at 2 m.
+// Owner, 8 Dec 2026: pillars every 2 m along a bay; a 3 m corridor inside the front wall; the spots follow each bay's own
+// rows, named bay, row, pole (28 Dec 2026; six rows in every bay before); the cameras as the installation plan, except CAM-D (Duo 3 on 7|8) became two singles at 2 m.
 
 import { SITE as FARMLAB } from './fl.js';
 
-export const BAY_W = 9.6, BAY_L = 52, NBAYS = 8, W = BAY_W * NBAYS;
-export const CORRIDOR = 3, PILLAR = 2, ROWS_PER_BAY = 6;
+export const BAY_W = 9.6, BAY_L = 52, W = BAY_W * 8;
+export const CORRIDOR = 3, PILLAR = 2;
 
 export const SITE = {
   code: 'FB1',
@@ -25,12 +25,12 @@ export const SITE = {
   // (owner, 12 Dec 2026: assumption 335; the plan gives 338)
   ridge: { northFace: 335 },
   // the plan's grid (plan2d): bay length, the front corridor, a pillar every 2 m on the bay lines; the spots
-  grid: { bayL: BAY_L, corridor: CORRIDOR, pillar: PILLAR, rowsPerBay: ROWS_PER_BAY },
+  grid: { bayL: BAY_L, corridor: CORRIDOR, pillar: PILLAR },
   spots: () => spots(),
-  farmnet: true, model3d: true,
+  farmnet: true, model3d: true, blocks: true,
   bays: [
-    { n: 1, kind: 'Ebb & flow', zone: 'Z1' }, { n: 2, kind: 'NFT', zone: 'Z2' }, { n: 3, kind: 'NFT', zone: 'Z3' }, { n: 4, kind: 'NFT', zone: 'Z4' },
-    { n: 5, kind: 'Vines', zone: 'Z5' }, { n: 6, kind: 'Vines', zone: 'Z6' }, { n: 7, kind: 'Vines', zone: 'Z7' }, { n: 8, kind: 'Strawberries', zone: 'Z8' },
+    { n: 1, kind: 'Ebb & flow', zone: 'Z1', rows: 5 }, { n: 2, kind: 'NFT', zone: 'Z2', rows: 4 }, { n: 3, kind: 'NFT', zone: 'Z3', rows: 4 }, { n: 4, kind: 'NFT', zone: 'Z4', rows: 4 },
+    { n: 5, kind: 'Vines', zone: 'Z5', rows: 6 }, { n: 6, kind: 'Vines', zone: 'Z6', rows: 6 }, { n: 7, kind: 'Vines', zone: 'Z7', rows: 6 }, { n: 8, kind: 'Strawberries', zone: 'Z8', rows: 12 },
   ].map(b => ({ ...b, s0: (b.n - 1) * BAY_W, s1: b.n * BAY_W, d0: 0, d1: BAY_L })),
   // the two open bays of the service area, beside Bay 1 (FB Tech 1 and FB Tech 2 in the model)
   service: [
@@ -101,18 +101,17 @@ export const SITE = {
   },
 };
 
-// the spots: one dot per main row and pillar, past the front corridor. Row 1 is Bay 1's first row from the service
-// area, row 48 Bay 8's last; pillar 0 is on the front wall, a pillar every 2 m, so the first dot is pillar 2 (4 m)
+// the spots: one dot per row and pole, past the front corridor. Row A is a bay's first from the service area, on the left
+// standing in the corridor; pole 0 is on the front wall, one every 2 m, so the first dot is pole 2 (4 m)
 export function spots() {
   const out = [];
-  const step = BAY_W / ROWS_PER_BAY;
-  for (let b = 0; b < NBAYS; b++) for (let i = 0; i < ROWS_PER_BAY; i++) {
-    const row = b * ROWS_PER_BAY + i + 1, s = b * BAY_W + step * (i + 0.5);
-    for (let p = Math.ceil(CORRIDOR / PILLAR); p * PILLAR < BAY_L; p++) out.push({ bay: b + 1, row, pillar: p, s, d: p * PILLAR });
+  for (const b of SITE.bays) for (let i = 0; i < b.rows; i++) {
+    const row = String.fromCharCode(65 + i), s = b.s0 + BAY_W / b.rows * (i + 0.5);
+    for (let p = Math.ceil(CORRIDOR / PILLAR); p * PILLAR < BAY_L; p++) out.push({ bay: b.n, row, pillar: p, s, d: p * PILLAR });
   }
   return out;
 }
-export const spotName = (row, pillar) => `R${String(row).padStart(2, '0')}·P${String(pillar).padStart(2, '0')}`;
+export const spotName = p => `${p.bay}${p.row}${String(p.pillar).padStart(2, '0')}`;
 
 // the site file of a farm, by its code (FarmLab's a draft since 10 Dec 2026, site/fl.js)
 export const SITES = { FB1: SITE, FL: FARMLAB };

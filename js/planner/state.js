@@ -1,6 +1,7 @@
 // The planner's shared state and the farm as the board reads it: sections, tables, what stands on each, the days.
 import { pref, fmtDate } from '../ui.js';
 import { isPhone } from '../screen.js';
+import { rowName } from '../bay-link.js';
 
 export const DAY = 864e5;
 export const dn = s => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / DAY; };
@@ -14,15 +15,17 @@ export const span = () => { const v = Number(pref.get(SPAN_KEY)); return SPANS.s
 // the days on screen
 export const view = () => { const n = span(), from = S.today + (n === 35 ? -7 : n === 91 ? -14 : -28) + S.off; return { from, to: from + n, span: n }; };
 
-// A table's name on the board: its own (2A2), else the zone's position code; its section: its own (2A), else the zone's name
+// A table's name on the board: its own (2B10: bay, row, pole), else the zone's position code; its section: the tables at one pole (2-10), else the zone
 const shortZone = n => String(n || '').replace(/^(Zone|Bay)\s+/i, '');
 const SYS = { ebb_flow: 'Ebb', nft: 'NFT', ngs: 'NGS', drip_substrate: 'Drip', dwc: 'DWC', aeroponic: 'Aero' };
 const natural = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
 
+export const pole2 = n => String(n).padStart(2, '0');
+
 export function readBoard(d) {
   S.data = d; S.today = dn(d.today);
   S.crops = new Map((d.crops || []).map(c => [c.id, c]));
-  S.batches = new Map(); S.tables = new Map();
+  S.batches = new Map(); S.tables = new Map(); S.codes = new Map((d.tables || []).map(t => [t.id, t.code]));
   for (const b of d.batches || []) {
     if (!S.crops.has(b.crop_id)) S.crops.set(b.crop_id, { id: b.crop_id, name: b.crop, category: b.category, retired: true, media: [] });
     const tp = dn(b.day), hs = b.harvest_start ? dn(b.harvest_start) : tp + 30, he = Math.max(b.harvest_end ? dn(b.harvest_end) : hs, hs);
@@ -40,7 +43,7 @@ export function readBoard(d) {
   for (const t of d.tables || []) {
     const one = (d.tables || []).filter(x => x.system === t.system).length === 1;
     const id = t.section || shortZone(t.system_name);
-    if (!secs.has(id)) secs.set(id, { id, bay: t.bay, sys: SYS[t.type] || t.type, tables: [] });
+    if (!secs.has(id)) secs.set(id, { id, bay: t.bay, pole: t.pole ?? null, name: t.pole ? `${t.bay} · ${pole2(t.pole)}` : id, sys: SYS[t.type] || t.type, tables: [] });
     const sec = secs.get(id), drip = t.type === 'drip_substrate';
     const row = { ...t, sec, drip, label: t.table || (one && !/^[A-Z]{1,3}$/.test(t.code) ? shortZone(t.system_name) : t.code.replace(new RegExp('^' + t.system + '-'), '')),
       list: [...S.batches.values()].filter(b => b.position_id === t.id).sort((a, b) => a.tp - b.tp) };
@@ -78,6 +81,9 @@ export function phasesOf(b) {
   const m = b.m || forecast(b, b.tp, b.hs, b.he), fl = m.flowering ?? m.harvest;
   return [{ k: 'Baby', a: b.tp, b: m.growing }, { k: 'Growing', a: m.growing, b: fl }, { k: 'Flowering', a: fl, b: m.harvest }, { k: 'Harvest', a: m.harvest, b: m.end + 1 }].filter(p => p.b > p.a);
 }
+// its rows, short for the board (A–C, or R1–3 where rows have numbers) and in words
+export const rowsId = (b, from, to) => { const at = S.codes?.get(b.position_id), a = rowName(from, at), z = rowName(to, at), r = /^\d/.test(a) ? 'R' : ''; return r + a + (a === z ? '' : '–' + z); };
+export const rowsSay = (b, l) => `${l.from === l.to ? 'row' : 'rows'} ${rowsId(b, l.from, l.to).replace(/^R(?=\d)/, '')}`;
 // A batch's lines, each with its phases (m), the forecast (f), and whether a person moved it (set): one, or one a cultivar of a vine bay
 export function linesOf(b) {
   const cl = b.live && b.rows?.length ? cultivarLines(b) : [], many = cl.length > 1, fs = b.forecast_start ? dn(b.forecast_start) : b.hs, fe = b.forecast_end ? dn(b.forecast_end) : b.he;
@@ -85,7 +91,7 @@ export function linesOf(b) {
     const p = !many && b.phases?.length === 1 ? b.phases[0] : b.phases?.find(x => x.row === c.from && (!x.cultivar || x.cultivar === c.cultivar)), at = c.on - b.tp;
     const m = p ? { growing: dn(p.growing), flowering: p.flowering ? dn(p.flowering) : null, harvest: dn(p.harvest), end: dn(p.end) } : forecast(b, c.on, b.hs + at, b.he);
     if (b.live) m.end = Math.max(m.end, m.harvest, S.today);
-    return { row: many ? c.from : null, id: c.from ? (c.from === c.to ? `R${c.from}` : `R${c.from}–${c.to}`) : '', from: c.from, to: c.to, cultivar: c.cultivar, tp: c.on, m, f: forecast(b, c.on, fs + at, Math.max(fe, fs + at)), set: !!p?.set, own: !!p };
+    return { row: many ? c.from : null, id: c.from ? rowsId(b, c.from, c.to) : '', from: c.from, to: c.to, cultivar: c.cultivar, tp: c.on, m, f: forecast(b, c.on, fs + at, Math.max(fe, fs + at)), set: !!p?.set, own: !!p };
   });
 }
 export const phaseNow = b => phasesOf(b).find(p => p.a <= S.today && p.b > S.today);

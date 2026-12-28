@@ -29,6 +29,7 @@ export function readBoard(d) {
     S.batches.set(b.id, { ...b, tp, hs, he: b.status === 'active' ? Math.max(he, S.today) : he, live: b.planted && b.status !== 'harvested', past: b.status === 'harvested',
       check: b.status === 'validated' && !b.planted && tp < S.today, draft: b.status === 'proposed' });
   }
+  for (const b of S.batches.values()) { b.lines = linesOf(b); if (b.lines.length === 1) { b.line = b.lines[0]; if (b.line.own) b.m = b.line.m; } }
   // the last plan whose day passed is asked about; the ones before it were never planted either
   const asked = new Set((d.tables || []).flatMap(t => (t.now?.crops || []).map(c => c.plan_id)));
   for (const b of S.batches.values()) {
@@ -66,11 +67,26 @@ export function fits(t) {
     .map(c => ({ ...c, used: used.has(c.id) })).sort((a, b) => b.used - a.used || natural(a.name, b.name));
 }
 
-// Baby: the first third of the time to the harvest, four days to two weeks. No other phase is measured, so no other is claimed.
+// The first day of each phase and the last of the harvest, as forecast. Baby: the first third of the time to the harvest, four days to two weeks.
+function forecast(b, tp, hs, he) {
+  const g = Math.max(hs - tp, 1), c = S.crops.get(b.crop_id), fl = /^fruiting/.test(b.category || c?.category || '') ? Math.min(c?.flower_days || 14, Math.floor(g / 2)) : 0;
+  const baby = Math.max(1, Math.min(14, Math.max(4, Math.round(g / 3)), g - fl - 1));
+  return { growing: tp + baby, flowering: fl ? hs - fl : null, harvest: hs, end: he };
+}
+// b.m: the phases a person set (phases.js)
 export function phasesOf(b) {
-  const g = Math.max(b.hs - b.tp, 1), c = S.crops.get(b.crop_id), fl = /^fruiting/.test(b.category || c?.category || '') ? Math.min(c?.flower_days || 14, Math.floor(g / 2)) : 0;
-  const baby = Math.min(14, Math.max(4, Math.round(g / 3)));
-  return [{ k: 'Baby', a: b.tp, b: b.tp + baby }, { k: 'Growing', a: b.tp + baby, b: b.hs - fl }, { k: 'Flowering', a: b.hs - fl, b: fl ? b.hs : b.hs - fl }, { k: 'Harvest', a: b.hs, b: b.he + 1 }].filter(p => p.b > p.a);
+  const m = b.m || forecast(b, b.tp, b.hs, b.he), fl = m.flowering ?? m.harvest;
+  return [{ k: 'Baby', a: b.tp, b: m.growing }, { k: 'Growing', a: m.growing, b: fl }, { k: 'Flowering', a: fl, b: m.harvest }, { k: 'Harvest', a: m.harvest, b: m.end + 1 }].filter(p => p.b > p.a);
+}
+// A batch's lines, each with its phases (m), the forecast (f), and whether a person moved it (set): one, or one a cultivar of a vine bay
+export function linesOf(b) {
+  const cl = b.live && b.rows?.length ? cultivarLines(b) : [], many = cl.length > 1, fs = b.forecast_start ? dn(b.forecast_start) : b.hs, fe = b.forecast_end ? dn(b.forecast_end) : b.he;
+  return (cl.length ? cl : [{ on: b.tp }]).map(c => {
+    const p = !many && b.phases?.length === 1 ? b.phases[0] : b.phases?.find(x => x.row === c.from && (!x.cultivar || x.cultivar === c.cultivar)), at = c.on - b.tp;
+    const m = p ? { growing: dn(p.growing), flowering: p.flowering ? dn(p.flowering) : null, harvest: dn(p.harvest), end: dn(p.end) } : forecast(b, c.on, b.hs + at, b.he);
+    if (b.live) m.end = Math.max(m.end, m.harvest, S.today);
+    return { row: many ? c.from : null, id: c.from ? (c.from === c.to ? `R${c.from}` : `R${c.from}–${c.to}`) : '', from: c.from, to: c.to, cultivar: c.cultivar, tp: c.on, m, f: forecast(b, c.on, fs + at, Math.max(fe, fs + at)), set: !!p?.set, own: !!p };
+  });
 }
 export const phaseNow = b => phasesOf(b).find(p => p.a <= S.today && p.b > S.today);
 

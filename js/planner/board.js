@@ -3,9 +3,10 @@ import { el, pref } from '../ui.js';
 import { isPhone } from '../screen.js';
 import { tagCmd } from '../registry.js';
 import { printLabels } from '../labels.js';
-import { S, DAY, SPANS, SPAN_KEY, span, view, ds, sd, allTables, real, phasesOf, phaseNow, cultivarLines, unitWord } from './state.js';
+import { S, DAY, SPANS, SPAN_KEY, span, view, ds, sd, allTables, real, phasesOf, phaseNow, unitWord } from './state.js';
 import { TYPES, typeOf, glyph } from './types.js';
 import { openEdit, openBatch, openPlan, openDrafts, ghosts, isOpen } from './panel.js';
+import { grips, late } from './phases.js';
 import { load, paint } from './index.js';
 
 const MANY = 24;
@@ -69,8 +70,8 @@ function lineOf(b, v, o = {}) {
   const from = Math.max(b.tp, v.from), to = Math.min(b.he + 1, v.to);
   if (to <= from) return null;
   const c = S.crops.get(b.crop_id), k = typeOf(c), wide = to - from;
-  const a = el(o.ghost ? 'span' : 'button', 'tp-line' + (b.live ? ' is-live' : b.past ? ' is-past' : b.draft || o.ghost ? ' is-draft' : ' is-plan') + (S.panel?.id === b.id && S.panel?.k === 'batch' ? ' is-sel' : '') + (S.type && S.type !== k ? ' is-dim' : ''));
-  if (!o.ghost) { a.type = 'button'; a.onclick = e => { e.stopPropagation(); openBatch(b.id); }; a.dataset.k = 'line:' + b.id + (o.key || ''); }
+  const a = el(o.ghost ? 'span' : 'button', 'tp-line' + (b.live ? ' is-live' : b.past ? ' is-past' : b.draft || o.ghost ? ' is-draft' : ' is-plan') + (S.panel?.id === b.id && S.panel?.k === 'batch' && (!(b.lines?.length > 1) || (S.panel.row ?? b.lines[0].row) === b.line?.row) ? ' is-sel' : '') + (S.type && S.type !== k ? ' is-dim' : ''));
+  if (!o.ghost) { a.type = 'button'; a.onclick = e => { e.stopPropagation(); openBatch(b.id, b.line?.row ?? null); }; a.dataset.k = 'line:' + b.id + (o.key || ''); }
   a.style.left = pc((from - v.from) / v.span * 100); a.style.width = pc(wide / v.span * 100); a.style.setProperty('--c', TYPES[k].color);
   for (const p of phasesOf(b)) {
     const pa = Math.max(p.a, from), pb = Math.min(p.b, to);
@@ -88,11 +89,8 @@ function lineOf(b, v, o = {}) {
 // the lines of one table: one a crop standing there (two on a split table), or one a cultivar in a vine bay
 function lanesOf(t) {
   if (t.live.length === 1 && t.live[0].rows?.length) {
-    const b = t.live[0], cl = cultivarLines(b);
-    return cl.map((c, i) => {
-      const at = c.on - b.tp, whole = cl.length === 1;
-      return { t, first: !i, id: whole ? `R1–${Math.max(t.units, c.to)}` : c.from === c.to ? `R${c.from}` : `R${c.from}–${c.to}`, cur: { ...b, tp: c.on, hs: b.hs + at }, cultivar: c.cultivar };
-    });
+    const b = t.live[0];
+    return b.lines.map((l, i) => ({ t, first: !i, id: b.lines.length === 1 ? `R1–${Math.max(t.units, l.to)}` : l.id, cur: { ...b, tp: l.tp, hs: l.m.harvest, he: l.m.end, m: l.m, line: l }, cultivar: l.cultivar }));
   }
   return (t.live.length ? t.live : [null]).map((cur, i) => ({ t, first: !i, id: i ? '' : t.label, cur }));
 }
@@ -104,7 +102,8 @@ function laneRow(l, v, gone) {
   if (may) { name.type = 'button'; name.dataset.k = 'table:' + t.id + l.id; name.title = `Change crop or date of ${t.label}`; name.onclick = () => openEdit(t.sec.id, t.id); }
   const dot = el('i', 'tp-dot' + (cur ? ' is-on' : t.aside ? ' is-aside' : ask ? ' is-ask' : '')); if (cur) dot.style.setProperty('--c', TYPES[kind].color);
   const crop = cur ? (l.cultivar ? `${TYPES[kind].label} ${l.cultivar}` : S.crops.get(cur.crop_id).name) : t.aside || (t.out ? 'Out of service' : t.state === 'unknown' ? 'Not known' : t.state === 'check' ? S.crops.get(t.due.crop_id).name + '?' : 'Empty');
-  const said = cur ? (cur.units && cur.units < t.units ? `${cur.units} ${unitWord(t, cur.units)}` : ph ? ph.k : '') : ask ? (t.state === 'check' ? 'planted?' : 'set crop') : next ? (next.tp === S.today ? 'today' : 'from ' + sd(next.tp)) : '';
+  const off = cur?.live && cur.line ? cur.line.m.harvest - cur.line.f.harvest : 0;
+  const said = cur ? (cur.units && cur.units < t.units ? `${cur.units} ${unitWord(t, cur.units)}` : ph ? ph.k + (off ? ` ${off > 0 ? '+' : '−'}${Math.abs(off)} d` : '') : '') : ask ? (t.state === 'check' ? 'planted?' : 'set crop') : next ? (next.tp === S.today ? 'today' : 'from ' + sd(next.tp)) : '';
   name.append(el('span', 'tp-id', l.id), dot, el('span', 'tp-crop' + (cur ? '' : ' is-none'), crop), el('span', 'tp-ph' + (ask ? ' is-ask' : ''), said));
 
   const track = el('div', 'tp-lane' + (S.type || !S.only || (S.only === 'empty' ? t.state === 'empty' && !t.aside : t.list.some(b => !b.planted && b.tp >= S.today && b.tp < S.today + 7)) ? '' : ' is-dim'));
@@ -122,8 +121,14 @@ function laneRow(l, v, gone) {
   const list = [...(l.first ? t.list.filter(b => !t.live.includes(b) && !gone.has(b.id)) : []), ...(cur ? [cur] : []), ...(l.first ? ghosts().filter(g => g.t === t) : [])].sort((a, b) => a.tp - b.tp);
   for (const b of list) {
     const label = !b.live && !b.past && b.tp >= v.from && was?.crop_id !== b.crop_id && (b.tp - Math.max(v.from, was ? was.he + 1 : v.from)) / v.span > (isPhone() ? 0.42 : 0.14);
-    const line = lineOf(b, v, { label: t.label, cultivar: b === cur ? l.cultivar : '', key: b === cur ? l.id : '', name: label, ghost: b.ghost });
+    const o = { label: t.label, cultivar: b === cur ? l.cultivar : '', key: b === cur ? l.id : '', name: label, ghost: b.ghost };
+    let line = lineOf(b, v, o);
     if (line) track.append(line);
+    if (line && b === cur && b.live && b.line) {
+      const f = b.line.f.harvest;
+      if (off && f >= v.from && f < v.to) { const m = el('i', 'tp-fc'); m.style.left = pc((f - v.from) / v.span * 100); m.title = `Forecast: harvest from ${sd(f)}, now ${late(off)}`; track.append(m); }
+      if (may) grips(track, b, b.line, v, m => { const n = lineOf({ ...b, m, hs: m.harvest, he: m.end }, v, o); if (n) { line.replaceWith(n); line = n; } }, () => openBatch(b.id, b.line.row));
+    }
     was = b;
   }
   return [name, track];
@@ -142,7 +147,7 @@ function axis(v) {
   });
   const step = v.span > 120 ? (phone ? 28 : 14) : phone && v.span > 40 ? 28 : 7;
   for (let d = v.from + ((8 - (new Date(v.from * DAY).getUTCDay() || 7)) % 7); d < v.to - 1; d += step) { const k = el('span', 'tp-tick', String(+ds(d).slice(8))); k.style.left = at(d); track.append(k); }
-  row.append(el('div', 'hint', S.data.may_plan ? 'Click a table or a section to change its crop or date' : ''), track);
+  row.append(el('div', 'hint', S.data.may_plan ? 'Click a table to change its crop or date, drag a phase to its real day' : ''), track);
   return row;
 }
 
@@ -176,6 +181,6 @@ export function board() {
 export function legend() {
   const l = el('div', 'tp-legend hint'), item = (node, text) => { const s = el('span'); s.append(node, text); l.append(s); };
   [['Baby', 'Baby'], ['Growing', 'Growing'], ['Flowering', 'Flowering, fruiting'], ['Harvest', 'Harvest']].forEach(([k, t]) => item(segment(k, 'var(--text-muted)'), t));
-  item(el('i', 'tp-key is-live'), 'Planted'); item(el('i', 'tp-key is-plan'), 'Planned'); item(el('i', 'tp-key is-draft'), 'Draft, to approve'); item(el('i', 'tp-ask'), 'Transplanting date to confirm');
+  item(el('i', 'tp-key is-fc'), 'Harvest as forecast'); item(el('i', 'tp-key is-live'), 'Planted'); item(el('i', 'tp-key is-plan'), 'Planned'); item(el('i', 'tp-key is-draft'), 'Draft, to approve'); item(el('i', 'tp-ask'), 'Transplanting date to confirm');
   return l;
 }

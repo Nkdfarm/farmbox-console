@@ -3,9 +3,10 @@ import { el, fmtNum, confirmDrawer } from '../ui.js';
 import { rpc } from '../api.js';
 import { tagCmd } from '../registry.js';
 import { printLabels } from '../labels.js';
-import { S, dn, ds, sd, view, allTables, real, fits, phasesOf, cultivarLines, unitWord, freeFrom } from './state.js';
+import { S, dn, ds, sd, view, allTables, real, fits, cultivarLines, unitWord, freeFrom } from './state.js';
 import { TYPES, typeOf, glyph } from './types.js';
-import { counts, segment } from './board.js';
+import { counts } from './board.js';
+import { phaseBox } from './phases.js';
 import { act, record, undo, paint } from './index.js';
 
 const MORE = 12;      // crops shown before "All crops"
@@ -27,7 +28,7 @@ export function openEdit(scope, focus = null) {
   const c = counts(), ids = scope === 'fill' ? c.fill.map(t => t.id) : scope === 'dates' ? c.dates.map(t => t.id) : null;
   show({ k: 'edit', scope, focus, ids, open: null, all: {} });
 }
-export const openBatch = id => show({ k: 'batch', id });
+export const openBatch = (id, row = null) => show({ k: 'batch', id, row });
 export const openDrafts = () => show(isOpen('drafts') ? null : { k: 'drafts' });
 export function openPlan(t, day) {
   t = t || counts().empty[0] || allTables().find(real);
@@ -85,6 +86,15 @@ function dateField(value, min, max, label, save, key) {
   return i;
 }
 const cap = t => el('div', 'tp-cap', t);
+// what is planned next on a table begins before the crop there ends: said, and moved with one click
+function inTheWay(t) {
+  const next = t.list.find(q => q.tp >= S.today && !q.planted), end = Math.max(...t.live.map(q => q.he + (q.cleanup || 0)), 0);
+  if (!next || next.tp > end) return null;
+  const d = end + 1 - next.tp, w = el('div', 'tp-edit-under tp-warn');
+  w.append(el('span', null, `${cropName(next.crop_id)} is planned here on ${sd(next.tp)}, before this crop ends.`),
+    btn('Move to ' + sd(next.tp + d), () => act(async () => { await rpc('shift_table', { p_position: t.id, p_days: d }); return () => rpc('shift_table', { p_position: t.id, p_days: -d, p_undo: true }); }, 'The plans of this table moved')));
+  return w;
+}
 const clashOf = b => S.tables.get(b.position_id)?.list.find(q => q.id !== b.id && !q.past && q.tp <= b.he + (b.cleanup || 0) && q.he + (q.cleanup || 0) >= b.tp);
 
 // ── the crops of the tables ──────────────────────────────────────────────────
@@ -152,13 +162,8 @@ function editRows(t) {
     }
     if (open) { const f = el('div', 'tp-edit-under'); f.append(cropChips(t, c ? c.crop_id : ask ? null : 'none', id => { S.panel = { ...S.panel, open: null }; if (id !== (c ? c.crop_id : ask ? null : 'none')) setCrop(t, c?.plan_id ?? null, id); else paint(); }, true)); row.append(f); }
     // what is planned next begins before this one ends
-    const next = !i && b?.live && t.list.find(q => q.tp >= S.today && !q.planted), end = Math.max(...t.live.map(q => q.he + (q.cleanup || 0)), 0);
-    if (next && next.tp <= end) {
-      const d = end + 1 - next.tp, w = el('div', 'tp-edit-under tp-warn');
-      w.append(el('span', null, `${cropName(next.crop_id)} is planned here on ${sd(next.tp)}, before this crop ends.`),
-        btn('Move to ' + sd(next.tp + d), () => act(async () => { await rpc('shift_table', { p_position: t.id, p_days: d }); return () => rpc('shift_table', { p_position: t.id, p_days: -d, p_undo: true }); }, 'The plans of this table moved')));
-      row.append(w);
-    }
+    const w = !i && b?.live && inTheWay(t);
+    if (w) row.append(w);
     out.push(row);
   });
   return out;
@@ -213,7 +218,7 @@ function editPanel(P) {
 function batchPanel(P) {
   const b = S.batches.get(P.id);
   if (!b) return null;
-  const t = S.tables.get(b.position_id), c = S.crops.get(b.crop_id), may = S.data.may_plan && !b.past && !b.stale, body = el('div'), k = typeOf(c), vine = b.rows?.length;
+  const t = S.tables.get(b.position_id), c = S.crops.get(b.crop_id), may = S.data.may_plan && !b.past && !b.stale, body = el('div'), vine = b.rows?.length;
   const plants = Math.round((t?.capacity || 0) * (b.units && t ? b.units / t.units : 1)), open = b.live || b.check, move = n => {
     if (open) return setDay(t, b.id, n, 'Transplanted on ' + sd(n));
     n = Math.max(n, S.today);
@@ -224,10 +229,8 @@ function batchPanel(P) {
     q.append(el('b', null, `Transplanted on ${sd(b.tp)}?`), el('div', 'hint', b.check ? 'It was planned for that day. Nobody said it was planted.' : 'The date is an estimate. Nobody has recorded it.'), once('Yes, this date is right', () => setDay(t, b.id, b.tp, 'Transplanted on ' + sd(b.tp)), 'btn btn-sm btn-primary'));
     body.append(q);
   }
-  for (const f of phasesOf(b)) {
-    const r = el('div', 'tp-phase' + (f.a <= S.today && f.b > S.today && !b.past ? ' is-now' : '')), s = el('span', 'tp-phase-s'); s.append(segment(f.k, TYPES[k].color));
-    r.append(s, el('span', null, f.k === 'Flowering' ? 'Flowering, fruiting' : f.k), el('span', 'tp-phase-d', `${sd(f.a)} – ${sd(f.b - 1)}`)); body.append(r);
-  }
+  body.append(phaseBox(b, P.row, may, row => set({ row })));
+  if (may && b.live && t) { const w = inTheWay(t); if (w) body.append(w); }
   if (vine) { const h = el('div', 'hint', cultivarLines(b).map(l => `${l.cultivar} ${l.from === l.to ? 'row ' + l.from : `rows ${l.from}–${l.to}`}, ${sd(l.on)}`).join(' · ') + '. '), a = el('a', null, 'Change on Farm log'); a.href = '#/grow/log'; h.append(a); body.append(cap('Cultivars'), h); }
   if (b.customer) body.append(cap('For'), el('div', null, b.customer));
   const foot = [];

@@ -17,6 +17,7 @@ export function boardRange(off = 0) {
 
 let shift = 0, seq = 0;
 export async function renderPlanner(container, farm, focus = '') {
+  S.drag = false;
   if (S.farm?.id !== farm.id) Object.assign(S, { off: 0, type: null, only: null, panel: null, undo: [], data: null });
   S.farm = farm; S.mount = container; S.focus = String(focus || '').trim().toLowerCase(); shift = S.off < -70 || S.off > 200 ? S.off : 0;
   await load();
@@ -38,7 +39,7 @@ export async function load(fresh = false) {
 }
 
 export function paint() {
-  if (!S.data || !S.mount) return;
+  if (!S.data || !S.mount || S.drag) return;      // a phase is being dragged: drawn when it is let go
   const held = document.activeElement?.closest?.('.tp') ? document.activeElement.dataset.k : null, top = S.mount.querySelector('.tp-panel-body')?.scrollTop || 0;
   const root = el('div', 'tp'), card = el('div', 'card tp-card');
   card.append(kinds(), S.sections.length ? board() : el('div', 'note', 'No growing zone yet: they are added on Farm › Zones.'), legend());
@@ -68,7 +69,7 @@ export function act(job, said) {
     try {
       const back = await job();
       if (typeof back === 'function' && S.farm?.id === farm) { S.undo.push(back); if (S.undo.length > 30) S.undo.shift(); }
-      if (said && back !== false) toast(said, 'ok', typeof back === 'function' && S.panel?.k !== 'edit' ? { label: 'Undo', onClick: undo } : undefined);
+      if (said && back !== false) toast(typeof said === 'function' ? said() : said, 'ok', typeof back === 'function' && S.panel?.k !== 'edit' ? { label: 'Undo', onClick: undo } : undefined);
     } catch (e) { toast(String(e.message).replace(/ on [A-Z]\d+–[A-Z]?\d+,/, ' on this table,'), 'bad'); }   // the zone's position code, not a name anybody uses
     S.saving = false;
     if (S.mount?.isConnected) await load(true);

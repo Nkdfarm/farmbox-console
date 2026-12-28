@@ -4592,7 +4592,7 @@ button.fm-tile:hover, .fm-tile:focus-visible { border-color: var(--accent); }
 .fm-tile.is-empty, .fm-tile.is-aside { border-style: dashed; background: none; } .fm-tile.is-aside { cursor: default; } .fm-tile.is-aside .fm-crop { background: repeating-linear-gradient(45deg, var(--track) 0 .3em, transparent .3em .8em); }
 .fm-tile.is-ask { border-color: var(--warning); border-style: dashed; }
 .fm-corridor { grid-column: 1 / -1; text-align: center; font-size: .72em; color: var(--text-muted); background: var(--track); border-radius: .3em; padding: .3em; }
-.fm-side { position: absolute; left: 0; top: 0; bottom: 0; box-sizing: border-box; padding: 0 0 0 .5em; display: flex; flex-direction: column; gap: .5em; } .fm-side > div:empty { display: none; } .fk-tanks { flex: 1 0 12em; }
+.fm-side { position: absolute; left: 0; top: 0; bottom: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: .5em; } .fm-side > div:empty { display: none; } .fk-tanks { flex: 1 0 12em; }
 /* what needs somebody now, and the water (farmview/side.js) */
 .fk-card { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: .5em; padding: .4em .5em; display: flex; flex-direction: column; }
 .fk-head { font-weight: 650; padding: 0 .1em .25em; }

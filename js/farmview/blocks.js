@@ -16,7 +16,8 @@ const DEEP = { Baby: 1, Growing: 2, Flowering: 3, Harvest: 4 };
 export function drawBlocks(slot, fv, free = false) {
   const { site, X, M } = fv, LAST = site.grid.bayL / site.grid.pillar, root = el('div', 'fm' + (free ? ' is-free' : ''));
   const side = el('div', 'fm-side'), farm = el('div', 'fm-farm'), bays = new Map();
-  if (!free) { farm.style.marginLeft = X(site.bays[0].s0) + 'px'; farm.style.width = M(site.bays.at(-1).s1 - site.bays[0].s0) + 'px'; side.style.width = X(site.bays[0].s0) - 40 + 'px'; }
+  // the left side: the edges of the weather block above it and of the cameras' blocks below
+  if (!free) { farm.style.marginLeft = X(site.bays[0].s0) + 'px'; farm.style.width = M(site.bays.at(-1).s1 - site.bays[0].s0) + 'px'; side.style.width = X(site.bays[0].s0) - 18 + 'px'; side.style.paddingLeft = '34px'; }
   for (let i = 0; i < site.bays.length; i += 2) {
     const block = el('div', 'fm-block');
     for (const b of site.bays.slice(i, i + 2)) {

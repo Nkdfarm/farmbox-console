@@ -43,7 +43,8 @@ import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, programsNow, readDay } from './irrigation-day.js';
 import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, cleanSources, fillsOn, fromDayTank, handStartsToday, joinSignals, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, signalHalves, sumpId, sumpLevel, switchedOnToday, changedToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
 import { drainStrip } from '../bay-link.js';
-import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, colour, isKept, isReplay, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table, valveZones } from './shell.js';
+import { recipeColour } from '../planner/types.js';
+import { DAY_SPANS, NO_SENSOR, ask, askNow, bad, card, centres, isKept, isReplay, keptAtOf, link, nowLocal, num, page, range, short, show, soft, sourcesOf, spanPicker, table, valveZones } from './shell.js';
 
 // FarmNet's device types (status/detail "type")
 const T = { RAW: 4, DAY: 5, DISINFECTED: 6, NOT_DISINFECTED: 7, ACID: 8 };
@@ -158,8 +159,8 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       const { programs, manual, formulas, records, params, mixProgs, mixPars, mixers, fillRecs, cleaners, suns, valveRecs, signals, tree } = per[i];
       const s = c.status.v || {};
       const recipes = formulas.v || [];
-      // a recipe's colour is its place in FarmNet's list; a program's recipe is the one its water source mixes
-      const colourOf = name => { const k = recipes.findIndex(r => r.NM === name); return k < 0 ? 'var(--text-faint)' : colour(k); };
+      // a recipe's colour is its crop's, as on the crop planner; a program's recipe is the one its water source mixes
+      const colourOf = name => recipes.some(r => r.NM === name) ? recipeColour(name) : 'var(--text-faint)';
       const recipeOfProgram = id => {
         // the program in full first (its water source's recipe number), else the name FarmNet shows for it
         const par = params[(programs.v || []).findIndex(p => Number(p.ID) === Number(id))]?.v;

@@ -16,7 +16,8 @@
 // tank (named in TANK), FID its mixer, FORMULA the recipes it may take. A function older than mix_param refuses that read:
 // the row then shows what FarmNet's list says, and nothing can be changed.
 import { el, drawer, toast, busy, confirmDrawer, confirmPop, loading, fmtNum } from '../ui.js';
-import { askNow, bad, keptAtOf, num, colour, NO_SENSOR, short } from './shell.js';
+import { recipeColour } from '../planner/types.js';
+import { askNow, bad, keptAtOf, num, NO_SENSOR, short } from './shell.js';
 import { FILL_RATE, WATER_NAME, fillKind, fillsOn, levelLimits, levelsWrong, mixingNow, tod, waterOnly } from './irrigation-records.js';
 import { kindIcon, pct } from './irrigation-day.js';
 import { startMixing } from './commands.js';
@@ -45,7 +46,7 @@ export function mixingRows(ctx, c, items, recipes) {
     const name = nameOf(p);
     const fid = recipeId(par), k = (recipes || []).findIndex(r => (fid !== null ? Number(r.ID) === fid : r.NM === p.FNM));
     const row = el('div', 'ir-fill'); row.dataset.mid = String(p.ID);
-    row.style.setProperty('--rc', k < 0 ? 'var(--text-faint)' : colour(k));
+    row.style.setProperty('--rc', k < 0 ? 'var(--text-faint)' : recipeColour(recipes[k].NM));
     const open = el('button', 'ir-fill-open'); open.type = 'button';
     const text = el('span', 'ir-fill-text'), title = el('b', null, name), kind = fillKind(par, p.MD);
     if (kind) title.prepend(kindIcon(kind));
@@ -83,7 +84,7 @@ const hoursOf = par => (Array.isArray(par?.TM) ? par.TM : []).filter(x => x?.USE
 // not today; extra: as openMixing's; decorate(track): the sun and now, as on every line
 export function fillRow(ctx, c, { p, par, dev }, recipes, { records, unread, day, past, extra }, decorate) {
   const name = nameOf(p), fid = recipeId(par), tank = p.ST || 'a tank', kind = fillKind(par, p.MD);
-  const inColour = n => { const i = (recipes || []).findIndex(r => r.NM === n); return i < 0 ? null : colour(i); };
+  const inColour = n => (recipes || []).some(r => r.NM === n) ? recipeColour(n) : null;
   const mine = fid !== null ? (recipes || []).find(r => Number(r.ID) === fid)?.NM : p.FNM, water = waterOnly(par), rc = water ? 'var(--accent)' : inColour(mine);
   const row = el('div', 'ir-row is-open is-fill');
   row.dataset.pid = `mix-${p.ID}`; row.dataset.kind = kind || '';
@@ -380,7 +381,7 @@ export async function openMixing(ctx, c, p, recipes, extra) {
     const shown = [offered.find(r => Number(r.ID) === now) || { ID: now, NM: nameIn(all, now) }, ...offered.filter(r => Number(r.ID) !== now)];
     shown.forEach(r => {
       const id = Number(r.ID), k = (recipes || []).findIndex(x => Number(x.ID) === id), inf = k < 0 ? null : readInf(recipes[k].INF);
-      const l = el('label', 'ir-pick-r'); l.style.setProperty('--rc', k < 0 ? 'var(--text-faint)' : colour(k));
+      const l = el('label', 'ir-pick-r'); l.style.setProperty('--rc', k < 0 ? 'var(--text-faint)' : recipeColour(recipes[k].NM));
       const i = el('input'); i.type = 'radio'; i.name = `mix-recipe-${p.ID}`; i.value = String(id); i.checked = id === now;
       i.onchange = () => { if (i.checked) pick = id; };
       l.append(i, el('span', 'ir-dot'), el('span', 'ir-pick-n', r.NM || `#${id}`),

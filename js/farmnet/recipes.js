@@ -8,6 +8,7 @@
 // — refused while a program uses the recipe; the function checks every irrigation and mixing program and the mixers
 // on FarmNet again before deleting.
 import { el, drawer, field, toast, busy, confirmDrawer, loading, fmtNum } from '../ui.js';
+import { glyph, kindOfRecipe } from '../planner/types.js';
 import { askNow, bad, num } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { copyThing, historyOf } from './irrigation-actions.js';
@@ -67,7 +68,7 @@ export function recipeCard(r, colourOf, usedBy, inMixer, onOpen) {
   k.type = 'button';
   k.style.setProperty('--rc', colourOf);
   const head = el('div', 'ir-recipe-head');
-  head.append(el('span', 'ir-dot'), el('b', null, r.NM || `Recipe ${r.ID}`));
+  head.append(glyph(kindOfRecipe(r.NM)), el('b', null, r.NM || `Recipe ${r.ID}`));
   if (inMixer) head.append(el('span', 'pill ok', 'In the mixer now'));
   const nums = el('div', 'ir-recipe-nums');
   const big = (v, u, l) => { const b = el('div', 'ir-big'); b.append(el('span', 'ir-big-v', v === null ? '—' : fmtNum(v, 2)), el('span', 'ir-big-u', u), el('span', 'ir-big-l', l)); return b; };

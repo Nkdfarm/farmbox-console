@@ -138,7 +138,7 @@ function axis(v) {
   const row = el('div', 'tp-row tp-axis'), track = el('div', 'tp-days'), at = d => pc((d - v.from) / v.span * 100), ms = months(v), phone = isPhone();
   ms.forEach((d, i) => {
     if (!i && ms[1] && (ms[1] - v.from) / v.span < (phone ? 0.3 : 0.07)) return;
-    const m = el('span', 'tp-month', new Date(d * DAY).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) + (!i || ds(d).slice(5, 7) === '01' ? ' ' + ds(d).slice(0, 4) : '')); m.style.left = at(d); track.append(m);
+    const m = el('span', 'tp-month', new Date(d * DAY).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) + ((!i && ds(d).slice(5, 7) !== '12') || ds(d).slice(5, 7) === '01' ? ' ' + ds(d).slice(0, 4) : '')); m.style.left = at(d); track.append(m);
   });
   const step = v.span > 120 ? (phone ? 28 : 14) : phone && v.span > 40 ? 28 : 7;
   for (let d = v.from + ((8 - (new Date(v.from * DAY).getUTCDay() || 7)) % 7); d < v.to - 1; d += step) { const k = el('span', 'tp-tick', String(+ds(d).slice(8))); k.style.left = at(d); track.append(k); }

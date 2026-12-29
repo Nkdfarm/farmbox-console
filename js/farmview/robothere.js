@@ -13,5 +13,5 @@ export function inAisles(here, house) {
 export function pausedText(here, house) {
   const p = (here?.pauses || []).find(x => x.house === house);
   return !p ? null : p.late ? `${first(p.robot)}'s pause of the fog is over, and FarmNet did not take the switch back yet. It is tried every minute; Switch Auto on does it at once.`
-    : `Paused by ${first(p.robot)} until ${fmtTime(p.until)}${p.by ? `, with the yes of ${p.by}` : ''}. The fog comes back by itself; what you set here counts instead.`;
+    : `Paused by ${first(p.robot)} until ${fmtTime(p.until)}${p.by === 'itself' ? ', on its own' : p.by ? `, with the yes of ${p.by}` : ''}. The fog comes back by itself; what you set here counts instead.`;
 }

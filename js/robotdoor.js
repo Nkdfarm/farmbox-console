@@ -28,6 +28,7 @@ export async function openRobotDoor(farmId, robotId, name) {
       const row = el('div', 'rd-right'), words = el('div'), b = el('button', 'toggle', x.on ? 'On' : 'Off');
       words.append(el('b', null, x.label), el('div', 'hint', x.opens));
       if (x.at) words.append(el('div', 'hint', `Switched ${x.on ? 'on' : 'off'} ${farmWhen(x.at)}${x.by ? ' by ' + x.by : ''}`));
+      if (x.on && x.counts === false) words.append(el('div', 'hint warn', 'The one who switched it on may no longer command the farm, so it does not count. Switch it off and on again.'));
       b.type = 'button'; b.setAttribute('aria-pressed', String(x.on)); b.setAttribute('aria-label', `${x.label}: ${x.on ? 'on' : 'off'}`); b.disabled = !d.may_set;
       b.onclick = async () => { busy(b, true, '…'); try { await save({ right: x.name, on: !x.on }); toast(`${x.label}: ${x.on ? 'off' : 'on'}`, 'ok'); } catch (e) { busy(b, false, x.on ? 'On' : 'Off'); toast(e.message, 'bad'); } };
       row.append(words, b); kids.push(row);
@@ -47,7 +48,7 @@ export async function openRobotDoor(farmId, robotId, name) {
   }
   // an act: its limits, and a switch for each house
   function actsPart(r, may) {
-    const out = [el('div', 'sec-title rd-title', 'What it may ask of the greenhouse'), el('p', 'hint', 'Each time the robot says who said yes, and that person\'s words; both are kept. The platform can not check that yes. One switch for each house.')];
+    const out = [el('div', 'sec-title rd-title', 'What it may ask of the greenhouse'), el('p', 'hint', 'Each time the robot says who said yes, and that person\'s words; both are kept. The platform can not check that yes. With "Act on its own" above it needs none, and says why. One switch for each house.')];
     for (const x of r.acts) {
       const row = el('div', 'rd-right is-act'), words = el('div'), hs = el('div', 'rd-houses');
       words.append(el('b', null, x.label), el('div', 'hint', x.opens));
@@ -64,7 +65,7 @@ export async function openRobotDoor(farmId, robotId, name) {
     if (!r.asked.length) last.append(el('p', 'hint', 'Nothing yet.'));
     for (const a of r.asked) {
       const l = el('div', 'rd-call'), [cls, word] = STATE[a.state] || ['', a.state], what = el('span', null, `${a.house}: ${ASKED[a.act]?.(a.args || {}) || a.act} `);
-      what.append(el('span', 'pill ' + cls, word)); l.append(el('span', 'hint', farmWhen(a.at)), what, el('span', 'hint', `Yes of ${a.by}: “${a.word}”${a.why ? ` · ${a.why}` : ''}`)); last.append(l);
+      what.append(el('span', 'pill ' + cls, word)); l.append(el('span', 'hint', farmWhen(a.at)), what, el('span', 'hint', `${a.by === 'itself' ? 'On its own' : `Yes of ${a.by}`}: “${a.word}”${a.said ? ` · Told by a person: “${a.said}”` : ''}${a.why ? ` · ${a.why}` : ''}`)); last.append(l);
     }
     out.push(last);
     return out;

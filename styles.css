@@ -67,8 +67,8 @@
   /* the crops, on the planner, Irrigation and Recipes (owner, 28 Dec 2026: neutral, no pink, no violet; apart for colour-blind eyes only with the picture and the name beside them; --crop-ink: the picture on a pale one) */
   --crop-rocket: #baa54e; --crop-leaf: #598f60; --crop-herbs: #75a7b2; --crop-pepper: #ba7227; --crop-cucumber: #3b7097; --crop-tomato: #af3e32; --crop-strawberry: #d6c1a8;
   --crop-other: #7d8590; --crop-ink: #16181b; --uv: #a9b8c6;
-  /* the roof windows by the wind (owner, 28 Dec 2026), and a reading under, in or over its range */
-  --win-ward: #7cc0f0; --win-lee: #2f6ba3; --win-any: #5592c4; --lvl-low: #86bccb; --lvl-mid: #86bd8d; --lvl-high: #e07f66;
+  /* the roof windows by the wind (owner, 28 Dec 2026; held closed: the palette's orange, not red, 29 Dec 2026), and a reading under, in or over its range */
+  --win-ward: #7cc0f0; --win-lee: #2f6ba3; --win-any: #5592c4; --win-held: var(--crop-pepper); --lvl-low: #86bccb; --lvl-mid: #86bd8d; --lvl-high: #e07f66;
 }
 
 * { box-sizing: border-box; }
@@ -741,7 +741,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
    on white, and the state colours darkened for contrast. Chosen in Settings;
    index.html sets data-theme before the first paint. */
 :root[data-theme="light"] {
-  --win-ward: #3f8fcb; --win-lee: #1f4f7e; --win-any: #2f6da2; --lvl-low: #2b6f82; --lvl-mid: #34703f; --lvl-high: #a8371f;
+  --win-ward: #3f8fcb; --win-lee: #1f4f7e; --win-any: #2f6da2; --win-held: var(--crop-pepper); --lvl-low: #2b6f82; --lvl-mid: #34703f; --lvl-high: #a8371f;
   --crop-rocket: #a8923b; --crop-leaf: #438151; --crop-herbs: #6695a0; --crop-pepper: #ab5e1d; --crop-cucumber: #1f4f7e; --crop-tomato: #8d1d08; --crop-strawberry: #685746;
   --crop-other: #6b7280; --uv: #5f7488;
   color-scheme: light;
@@ -3572,6 +3572,8 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 /* a lost gateway or sensor (outage.js): one line each above the board */
 .fv-outage { display: grid; gap: 4px; margin-bottom: 6px; }
 .fv-outage[hidden] { display: none; }
+/* said in the box "FarmNet alarms" where that box is on the page (29 Dec 2026); while the Map is on its way, or when it cannot be drawn, the strip says it */
+.fv-view:is(:not(.is-tablet), [data-page="plan"]):has([data-k="alarms"]) > .fv-outage { display: none; }
 .fv-out { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 6px var(--space-3); }
 .fv-out > svg { flex: none; width: 18px; height: 18px; }
 .fv-scroll.is-dragging { cursor: grabbing; user-select: none; }
@@ -3708,11 +3710,11 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
   font: inherit; font-size: var(--text-md); font-weight: 700; white-space: nowrap; cursor: pointer; }
 .fvc-sector:hover { text-decoration: underline; } .fvc-sector:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fvc-sector.is-on { border-color: var(--win-any); background: color-mix(in srgb, var(--win-any) 22%, var(--surface)); color: var(--text); }
-.fvc-sector.is-held { border-color: var(--error); background: var(--error-bg); color: var(--error); } .fvc-sector.is-old, .fvc-closes.is-old { opacity: .55; }
-.fvc-closes { font-size: var(--text-base); color: var(--text-muted); } .fvc-closes.is-held { color: var(--error); font-weight: 700; }
+.fvc-sector.is-held { border-color: var(--win-held); background: var(--surface); color: var(--win-held); } .fvc-sector.is-old, .fvc-closes.is-old { opacity: .55; }
+.fvc-closes { font-size: var(--text-base); color: var(--text-muted); } .fvc-closes.is-held { color: var(--win-held); font-weight: 700; }
 .fvc-sector-lock path, .fvc-lock path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-.fvc-lock { color: var(--surface); } .fvc-lock circle { fill: var(--error); stroke: var(--surface); stroke-width: 1.5; }
-.fvc-vent.is-held { --wc: var(--error); } .fvc-vent.is-held .fvc-vtile { stroke: var(--error); stroke-width: 2; } .fvc-vent.is-held .fvc-flap { --wc: var(--error); }
+.fvc-lock { color: var(--surface); } .fvc-lock circle { fill: var(--win-held); stroke: var(--surface); stroke-width: 1.5; }
+.fvc-vent.is-held { --wc: var(--win-held); } .fvc-vent.is-held .fvc-vtile { stroke: var(--win-held); stroke-width: 2; } .fvc-vent.is-held .fvc-flap { --wc: var(--win-held); }
 .fvc-av small { font-size: var(--text-base); font-weight: 500; color: var(--text-muted); }
 .fvc-wxr .fvc-wx { flex: 1; min-height: 0; }
 
@@ -3782,7 +3784,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 /* the wind rose of the weather station, turned like the plan */
 .fvc-rose { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 6px; }
 .fvc-rose-ring { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 1.5; }
-.fvc-rose-sector { fill: none; stroke: var(--text-faint); stroke-width: 6; } .fvc-rose-sector.is-on { stroke: var(--win-any); } .fvc-rose-sector.is-held { stroke: var(--error); }
+.fvc-rose-sector { fill: none; stroke: var(--text-faint); stroke-width: 6; } .fvc-rose-sector.is-on { stroke: var(--win-any); } .fvc-rose-sector.is-held { stroke: var(--win-held); }
 .fvc-rose-edge { stroke: var(--text-muted); stroke-width: 2; }
 .fvc-rose-tick { stroke: var(--text-faint); stroke-width: 1.5; }
 .fvc-rose-pt { fill: var(--text-muted); font: 600 var(--text-xs) Inter, system-ui, sans-serif; } .fvc-rose-pt.is-n { fill: var(--text); font-weight: 800; }
@@ -4235,7 +4237,7 @@ input.set-cap { width: 5.5em; }
 .rw-now > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
 .rw-now:empty { display: none; }
 .rw-now b { display: block; font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
-.rw-now .is-storm b { color: var(--error); }
+.rw-now .is-storm b { color: var(--win-held); }
 .rw-part { display: flex; flex-direction: column; gap: var(--space-3); }
 .rw-sec { border-top: 1px solid var(--border); padding-top: var(--space-3); }
 section.rw-sec:not(.rw-row) { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -4264,7 +4266,7 @@ section.rw-sec:not(.rw-row) { display: flex; flex-direction: column; gap: var(--
 .rw-swatch { width: 14px; height: 14px; border-radius: 4px; }
 .rw-b-face { --c: var(--win-ward); } .rw-b-ridge { --c: #9a9aa5; } .rw-b-lee { --c: var(--win-lee); }
 .rw-swatch, .rw-bar i { background: var(--c); }
-.rw-state { min-height: 20px; margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); } .rw-state b { color: var(--text); } .rw-state .is-storm b { color: var(--error); }
+.rw-state { min-height: 20px; margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); } .rw-state b { color: var(--text); } .rw-state .is-storm b { color: var(--win-held); }
 .rw-bar { display: flex; gap: 2px; height: 36px; margin: var(--space-2) 0 2px; }
 .rw-bar i { display: grid; place-items: center; border-radius: 4px; overflow: hidden; white-space: nowrap; font-style: normal; font-size: var(--text-xs); font-weight: 700; color: #16161a; }
 .rw-bar .is-75 { background: color-mix(in srgb, var(--c) 72%, #fff); } .rw-bar .is-50 { background: color-mix(in srgb, var(--c) 46%, #fff); }
@@ -4602,6 +4604,10 @@ button.fm-tile:hover, .fm-tile:focus-visible { border-color: var(--accent); }
 .fk-list { display: grid; } .fk-list .fk-line { padding: .32em .1em; border-top: 1px solid var(--divider); } .fk-list .fk-line:hover { background: var(--surface-2); }
 .fk-line .tp-g { width: 1.6em; height: 1.6em; } .fk-line .tp-g svg { width: 1.05em; height: 1.05em; stroke-width: 1.75; }
 .fk-words { flex: 1; min-width: 0; display: grid; line-height: 1.15; } .fk-words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fk-sub { font-size: .72em; color: var(--text-muted); }
+/* a gateway or sensors lost, said whole in the alarms' line */
+.fk-line.is-out { align-items: flex-start; } .fk-line.is-out .fk-sub { display: grid; gap: .25em; white-space: normal; }
+.fk-out strong { color: var(--warning); } .fk-out.is-bad strong { color: var(--error); } .fk-line.is-out .fk-out { overflow-wrap: anywhere; line-height: 1.25; }
+.fk-flat .fk-line.is-out { flex-basis: 100%; } .fk-flat .fk-line.is-out .fk-words { flex: 0 1 auto; } .fk-flat .fk-line.is-out .fk-out.is-bad { font-size: var(--text-sm); }
 .fk-line b { font-size: 1.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fk-line.is-ok b { color: var(--lvl-mid); } .fk-line.is-warn b { color: var(--warning); } .fk-line.is-bad b { color: var(--lvl-high); } .fk-line.is-quiet b { color: var(--text-muted); font-weight: 500; }
 .fk-line.is-quiet .tp-g { background: none; border: 1px solid var(--border-strong); color: var(--text-muted); }
@@ -4748,7 +4754,7 @@ body.ai-locked:not(.ai-reporting) .ai-drawer.open { display: none; }
 :root[data-size="phone"][data-orient="portrait"] .rail.is-open .rail-top { display: none; }
 
 /* ── FarmNet › Irrigation on one page (29 Dec 2026, owner): the zone chips on the line of the tabs, FarmNet's age and the units;
-   the alarms as one line above the water path (no Alarms tab) ── */
+   the alarms as a button beside FarmNet's age (no Alarms tab), their list above the water path when it is pressed ── */
 .tb-slot:has(.tb-lift) { flex: 1 1 auto; min-width: 0; }
 .toolbar:has(.tb-lift) .sec-tabs { flex: 0 0 auto; flex-wrap: nowrap; }   /* the tabs keep their width; the chips take what is left */
 /* an upright tablet has no room for them beside the tabs: they go under FarmNet's age, every chip shown */
@@ -4760,14 +4766,13 @@ body.ai-locked:not(.ai-reporting) .ai-drawer.open { display: none; }
 .fn-alarms { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); margin-bottom: var(--space-3); }
 .fn-alarms.is-on { border-color: var(--error); background: var(--error-bg); }
 .fn-alarms.is-bad { border-color: var(--warning); }
-.fn-alarms-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 14px; border: 0; background: none;
-  color: var(--text); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; border-radius: inherit; }
-.fn-alarms-head:hover { background: var(--hover); }
-.fn-alarms-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none; }
-.fn-alarms.is-on .fn-alarms-dot { background: var(--error); }
-.fn-alarms.is-bad .fn-alarms-dot { background: var(--warning); }
-.fn-alarms-sum { color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-alarms-head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; font-size: var(--text-sm); }
 .fn-alarms-head .spacer { flex: 1; }
+.fn-alarms-chip { display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 28px; padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--radius-full); background: none;
+  color: var(--text-muted); font: inherit; font-size: var(--text-sm); white-space: nowrap; cursor: pointer; }
+.fn-alarms-chip svg { width: 15px; height: 15px; } .fn-alarms-chip:hover, .fn-alarms-chip[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.fn-alarms-chip.is-on { border-color: var(--error); background: var(--error-bg); color: var(--error); } .fn-alarms-chip.is-bad { border-color: var(--warning); color: var(--warning); }
+:root[data-size="phone"] .fn-alarms-chip .fn-alarms-word { display: none; } :root[data-size="phone"] .fn-alarms-chip { min-height: 34px; }   /* a phone: the sign and the number */
 .fn-alarms-body { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 14px 12px; }
 
 /* the two icons on the mixer's box: Stop the run, Refill mode (29 Dec 2026) */

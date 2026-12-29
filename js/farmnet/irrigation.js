@@ -42,7 +42,7 @@ import { refillIcon, refillLog, refillPanel } from './refill.js';
 import { stop } from './commands.js';
 import { refillsOf } from './refill-state.js';
 import { sensorExplorer } from './explorer.js';
-import { logCard, alarmsLine } from './sensors.js';
+import { logCard, alarmsChip } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, programsNow, readDay } from './irrigation-day.js';
 import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, cleanSources, fillsOn, fromDayTank, handStartsToday, joinSignals, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, signalHalves, sumpId, sumpLevel, switchedOnToday, changedToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
@@ -82,13 +82,13 @@ async function drawIrrigation(mount, farm, _app, quiet, days = new Map()) {
     // the line of the tabs, FarmNet's age and the units (tb-lift: app.js collectActions)
     const chips = drainStrip(farm);
     chips.classList.add('tb-lift');
-    body.append(chips);
-    // the alarms line above the water path (29 Dec 2026: the Alarms tab went); the address farmnet/irrigation/alarms opens it
+    // FarmNet's alarms, a button beside its age, the list above the water path when pressed (29 Dec 2026: the Alarms tab went); the address farmnet/irrigation/alarms opens it
     // once: the beats every 5 s draw with the same _app, and the address loses its /alarms, so a fold sticks and a reload keeps it
     const openAlarms = !!_app && String(_app.arg || '').split('/')[0] === 'alarms' && !alarmsOpened.has(_app);
     if (openAlarms) { alarmsOpened.add(_app); history.replaceState(history.state, '', location.hash.replace(/\/alarms(?=\/|$)/, '')); }
-    const [cl, cmds, zones, alarms] = await Promise.all([centres(farm), soft(refillLog(farm)), soft(valveZones(farm)),
-      alarmsLine(farm, go, openAlarms).catch(e => { console.warn('FarmNet alarms line', e); return null; })]);
+    const alarm = alarmsChip(farm, go, openAlarms);
+    body.append(chips, alarm.chip);
+    const [cl, cmds, zones, alarms] = await Promise.all([centres(farm), soft(refillLog(farm)), soft(valveZones(farm)), alarm.panel]);
     if (alarms) body.append(alarms);
     const log = { ...cmds, v: (cmds.v || []).slice(0, 10) };
     const refills = ctx.refills = ctx.programs.refills = refillsOf(cmds.v);      // refill mode (19 Dec 2026): the mixers paused to refill the tanks

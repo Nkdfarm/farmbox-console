@@ -4,6 +4,7 @@
 // Reads: app.dashboard, scouting_dates, pest_overview (given by the Map, which reads it anyway) and FarmNet's state, read by the page (fv.onFn).
 import { el, icon, farmDate, farmToday, addDays, ymd } from '../ui.js';
 import { openFast, rpc } from '../api.js';
+import { isOffline } from './outage.js';
 
 const LOW = 0.2;      // under a fifth of its full mark a tank is low, as on FarmNet › Irrigation
 
@@ -50,9 +51,10 @@ export function drawKpis(slot, fv, { flat = false, moved } = {}) {
   for (const [k, pic, crop, label, href] of LINES) {
     if ((k === 'alarms' && !hasFn) || (k === 'ask' && flat)) continue;
     const a = el('a', 'fk-line'), g = el('span', 'tp-g'), sub = el('span', 'fk-sub'), n = el('b', null, '…'), words = el('span', 'fk-words');
-    a.href = href; g.dataset.kind = crop === 'leaf' ? 'leaf' : crop; g.style.setProperty('--c', `var(--crop-${crop})`); g.append(icon(pic));
+    a.href = href; a.dataset.k = k; g.dataset.kind = crop === 'leaf' ? 'leaf' : crop; g.style.setProperty('--c', `var(--crop-${crop})`); g.append(icon(pic));
     words.append(el('span', null, label), sub); a.append(g, words, n); list.append(a); at.set(k, { a, n, sub, label });
   }
+  at.get('alarms')?.sub.setAttribute('role', 'status');      // a gateway lost is read aloud, as the strip was
   slot.append(list);
   // value: null = it could not be read. tone: 'ok' | 'warn' | 'bad' | ''
   const put = (k, value, sub = '', tone = '', title = '') => {
@@ -65,11 +67,31 @@ export function drawKpis(slot, fv, { flat = false, moved } = {}) {
   };
   const s = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
+  let said = '', told = '';                       // the alarms' line as last written: the same answer again (every few seconds) is not written, nor read aloud, again
   function farmnet(st) {
-    if (st.errors?.alarms && !st.alarms.length) return put('alarms', null);
+    const outs = st.outages || [];      // the gateways, the weather station and the sensors lost, as outage.js reads them: said here, not above the board
+    const x = at.get('alarms');
+    if (st.errors?.alarms && !st.alarms.length && !outs.length) {
+      if (x?.a.classList.contains('is-out')) { x.known = false; said = ''; }      // the outage told there is over: not left standing while the alarms are not read
+      return put('alarms', null);
+    }
+    const what = JSON.stringify(outs.map(o => o.head));
+    if (st.errors?.alarms && !st.alarms.length && said && what === told) return;      // the same outage, the alarms not read this time: the other alarms and the number stay
     const seen = missingSensors(fv.farm.id, st), gone = seen || [], n = st.alarms.length;
-    put('alarms', n + gone.length, [n && gone.length ? s(n, 'alarm') : '', gone.length ? s(gone.length, 'sensor') + ' missing' : ''].filter(Boolean).join(' · ') || (n ? 'raised by the controller' : seen ? 'none, every sensor answers' : 'none, sensors not read'), 'bad',
-      [...st.alarms.map(a => a.DES || a.TP), ...gone.map(g => `${g.name}: no value${g.bays.length ? ` (bay ${g.bays.join(', ')})` : ''}`)].filter(Boolean).join('\n'));
+    const more = [n && gone.length ? s(n, 'alarm') : '', gone.length ? s(gone.length, 'sensor') + ' missing' : ''].filter(Boolean).join(' · ') || (n ? 'raised by the controller' : seen ? 'none, every sensor answers' : 'none, sensors not read');
+    const lines = outs.map(o => [o.level, o.head, (o.level === 'bad' ? o.short || o.text : o.text) + o.old]);
+    // beside an outage, the other alarms by name and the sensors without a value
+    const others = [...new Set(st.alarms.filter(a => !isOffline(a)).map(a => a.DES || a.TP || 'Alarm'))];
+    const rest = lines.length ? [others.length ? 'Also: ' + others.slice(0, 3).join(', ') + (others.length > 3 ? ` and ${others.length - 3} more` : '') : '', gone.length ? s(gone.length, 'sensor') + ' missing' : ''].filter(Boolean).join(' · ') : '';
+    const count = Math.max(n + gone.length, outs.length), sub = lines.length ? [...lines.map(l => `${l[1]}. ${l[2]}`), rest].filter(Boolean).join(' ') : more;
+    const tip = [...outs.map(o => `${o.head}: ${o.text}${o.old}`), ...st.alarms.map(a => a.DES || a.TP), ...gone.map(g => `${g.name}: no value${g.bays.length ? ` (bay ${g.bays.join(', ')})` : ''}`)].filter(Boolean).join('\n');
+    const key = JSON.stringify([count, sub, tip]);
+    if (!x || key === said) return;
+    said = key; told = what;
+    put('alarms', count, sub, 'bad', tip);
+    x.a.classList.toggle('is-out', lines.length > 0);
+    if (lines.length) x.sub.replaceChildren(...lines.map(([level, head, text]) => { const p = el('span', 'fk-out is-' + level); p.append(el('strong', null, head), ' ' + text); return p; }), ...(rest ? [el('span', 'fk-out', rest)] : []));
+    moved?.();
   }
   // the open issues hold the pest cases too: those have their own line, and are taken off here
   let cases, issues;

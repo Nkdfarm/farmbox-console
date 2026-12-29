@@ -1,5 +1,5 @@
 {
-  "version": "0.55.05",
+  "version": "0.55.06",
   "released": "2026-12-29",
-  "note": "The wind sector on the Overview, and locks on the windows held closed"
+  "note": "Alarms inside FarmNet's own boxes, and orange for the windows the wind holds closed"
 }

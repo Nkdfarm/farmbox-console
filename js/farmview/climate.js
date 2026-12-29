@@ -127,7 +127,7 @@ const lockMark = (x, y) => { const g = svgEl('g', { transform: `translate(${x.to
 // The drawing is redrawn to its row's own width in px (fitRoof), one unit a pixel, so every box draws its text, flaps and
 // shade line at the same size and height: the one-bay box (Strawberries) no longer shrinks its drawing (owner, 10 Dec 2026).
 const GW0 = Math.round(BAY_W * 25), RIDGE_Y = 36, EAVE_Y = 80, FLAP = 46, LIFT = 35, SVG_H = 188;
-// held: the names of the windows the storm protection holds closed: red, with a small lock
+// held: the names of the windows the storm protection holds closed: orange, with a small lock
 function roofSvg(bays, zone, v, width, open, shadeMode, wind, held) {
   const n = Math.max(1, bays.length);
   const GW = width ? width / n : GW0;
@@ -365,7 +365,7 @@ export function drawClimate(slot, fv) {
   const askNoting = note => (action, args) => askWord(action, args).then(v => { const k = action === 'climate_params' ? keptAtOf(v) : null; if (k !== null) note.at = Math.min(note.at, k); return v; });
   const tooOld = note => Date.now() - note.at > OLD_WORD;
   // what each house's roof windows are on, at the top right of its card: AUTO 24° · OVR 50 % · OFF (owner, 22 Dec 2026). Read once a
-  // minute, from the answers every viewer shares (0313); red while the storm holds a window shut, or Off in a hot house
+  // minute, from the answers every viewer shares (0313); red when they are Off in a hot house
   let wordsAt = 0;
   const types = new Map();
   // the wind sector (owner, 29 Dec 2026). held: the windows the storm protection holds closed, by name; limit: the lowest wind that closes a window now, m/s —
@@ -490,7 +490,7 @@ export function drawClimate(slot, fv) {
       sw.append(b);
     });
     const side = el('div', 'fvc-wxwind');
-    // the sector FarmNet's storm protection goes by, at the card's top right: grey in a light wind, blue when it lowers a limit, red while windows are held
+    // the sector FarmNet's storm protection goes by, at the card's top right: grey in a light wind, blue when it lowers a limit, orange while windows are held
     // closed; under the force, the wind that closes the first windows now
     let signal = null, closes = null;
     if (sig) {

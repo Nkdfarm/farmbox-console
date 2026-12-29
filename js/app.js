@@ -234,7 +234,7 @@ const SECTIONS = {
     ['irrigation', 'Irrigation', renderFnIrrigation]] },
     // no Climate since 21 Dec 2026 (owner: redundant with Farm view, which shows each zone live; its Setpoints… editor is in Farm
     // view's device window and opens from a zone's box)
-    // no Alarms since 29 Dec 2026 (owner): a line above Irrigation's water path, folded by default (sensors.js alarmsLine)
+    // no Alarms since 29 Dec 2026 (owner): a button beside FarmNet's age on Irrigation (sensors.js alarmsChip)
     // no Sensors since 29 Dec 2026 (owner): a graph folded under Irrigation, any sensor on it (farmnet/explorer.js)
   // Farm setup: the zones; what was Connections (0.7.142, migration 0130: fed by the ingest endpoint) since 17 Dec 2026 (A5)
   // — Devices & API with the fixed cameras (A13), Counting, and Heat map, Crop growth, FarmNet & sensors once a camera or

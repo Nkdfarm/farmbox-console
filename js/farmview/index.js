@@ -48,6 +48,9 @@ export async function renderOverview(view, farm) {
 }
 
 export async function renderFarmView(view, farm) {
+  // a page left while this module was still on its way (the unit changed at once): it is gone, and must not end the visit on screen, whose map and
+  // live numbers went with it (29 Dec 2026)
+  if (!view.isConnected) return;
   visit?.abort();
   visit = new AbortController();
   const sig = { signal: visit.signal }, ending = visit;
@@ -111,7 +114,7 @@ export async function renderFarmView(view, farm) {
   };
   swipe(pageBox.climate); swipe(pageBox.cams);
   scroller.append(board);
-  // sensors or gateways FarmNet has lost (outage.js, owner 26 Dec 2026): above the board, whatever the zoom or the tablet's page
+  // sensors or gateways FarmNet has lost (outage.js, owner 26 Dec 2026): said in the box "FarmNet alarms" (side.js, 29 Dec 2026); above the page only on a tablet's Climate and Cams
   const outage = outageStrip(() => { view.style.setProperty('--fv-out', (outage.box.offsetHeight ? outage.box.offsetHeight + 6 : 0) + 'px'); fitHeight(); if (fitting()) applyZoom(false); });
   const nums = el('div', 'fv-nums');       // the numbers of the Map's left side, in one row where there is no Map (2D, 3D, FarmLab)
   view.append(bar, outage.box, nums, scroller);

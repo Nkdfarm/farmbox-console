@@ -1,45 +1,46 @@
-// FarmNet's alarms line, the command log card (the Sensors tab went on 29 Dec 2026: explorer.js)
+// FarmNet's alarms (Irrigation), the command log card (the Sensors tab went on 29 Dec 2026: explorer.js)
 import { el, icon, pref, emptyState } from '../ui.js';
 import { ask, bad, card, fnTime, nice, page, range, secs, soft, spanPicker, table } from './shell.js';
 
 // ═══ Alarms ═════════════════════════════════════════════════════════════════
 const ALARM_SPANS = [[0, 'Today'], [6, '7 days'], [29, '30 days']];
-// FarmNet › Irrigation's alarms line (29 Dec 2026, owner: "the alarms will be a collapsible bar on top of irrigation"; the
-// Alarms tab went): folded, the alarms FarmNet raises now in one line; open, each of them and the ones it raised before.
-// Open or folded is kept on this computer. go: the page drawn again (quiet). Never throws: a read that fails says so.
+// FarmNet › Irrigation's alarms: a small button in the tool bar beside FarmNet's age (owner, 29 Dec 2026: "put on FarmNet alarm box to save space"; a line
+// above the water path until then, a tab before): the number FarmNet raises now; pressed, the list opens above the water path, each of them and the
+// ones raised before. Open or folded is kept on this computer. go: the page drawn again (quiet).
+// → { chip, panel: Promise<element | null> }. The chip is there at once, to be lifted with the page's head (app.js collectActions). Never throws.
 const ALARMS_OPEN = 'fbc_fn_alarms_open';
-export async function alarmsLine(farm, go, openNow = false) {
+export function alarmsChip(farm, go, openNow = false) {
   if (openNow) pref.set(ALARMS_OPEN, '1');
-  const open = pref.get(ALARMS_OPEN) === '1';
-  const now = await soft(ask(farm, 'alarms_now'));
-  const list = now.v || [];
-  const box = el('section', 'fn-alarms' + (now.e ? ' is-bad' : list.length ? ' is-on' : ''));
-  box.setAttribute('aria-label', 'FarmNet alarms');
-  const head = el('button', 'fn-alarms-head');
-  head.type = 'button';
-  head.setAttribute('aria-expanded', String(open));
-  head.append(el('span', 'fn-alarms-dot'),
-    el('b', null, now.e ? 'Alarms not read' : list.length ? `${list.length} active alarm${list.length === 1 ? '' : 's'}` : 'No alarm on FarmNet'));
-  if (list.length) head.append(el('span', 'fn-alarms-sum', '· ' + list.slice(0, 3).map(x => x.DES || x.TP || 'Alarm').join(' · ') + (list.length > 3 ? ' · …' : '')));
-  head.append(el('span', 'spacer'), el('span', 'hint', open ? 'Hide' : list.length ? 'Show' : 'Past alarms'));
-  head.title = open ? 'Fold the alarms' : 'The alarms raised now and the ones raised before';
-  head.onclick = () => { pref.set(ALARMS_OPEN, open ? '0' : '1'); go(); };
-  box.append(head);
-  if (!open) return box;
-  const inner = el('div', 'fn-alarms-body');
-  if (now.e) inner.append(bad(now.e));
-  else if (list.length) {
-    const row = el('div', 'cx-alarms');
-    list.forEach(x => {
-      const p = el('span', 'cx-alarm');
-      p.append(icon('alert'), el('b', null, x.TP || 'Alarm'), el('span', null, ' ' + (x.DES || '')), el('span', 'hint', ` since ${x.STM || '—'}`));
-      row.append(p);
-    });
-    inner.append(row);
-  }
-  inner.append(await pastAlarms(farm, go));
-  box.append(inner);
-  return box;
+  const open = pref.get(ALARMS_OPEN) === '1', turn = () => { pref.set(ALARMS_OPEN, open ? '0' : '1'); go(); };
+  const chip = el('button', 'fn-alarms-chip tb-lift'); chip.type = 'button'; chip.onclick = turn;
+  chip.setAttribute('aria-expanded', String(open));
+  const paint = (cls, n, word, title) => { chip.className = `fn-alarms-chip tb-lift${cls}`; chip.replaceChildren(icon('alert'), ...(n ? [el('b', null, String(n))] : []), el('span', 'fn-alarms-word', word)); chip.title = title; chip.setAttribute('aria-label', title); };
+  paint('', 0, 'Alarms', 'FarmNet alarms');
+  const panel = (async () => {
+    const now = await soft(ask(farm, 'alarms_now')), list = now.v || [], act = open ? 'Press to fold them' : 'Press for the list and the past ones';
+    if (now.e) paint(' is-bad', 0, 'Alarms not read', `FarmNet alarms not read. ${act}`);
+    else if (list.length) paint(' is-on', list.length, list.length === 1 ? 'alarm' : 'alarms', `${list.length} FarmNet alarm${list.length === 1 ? '' : 's'}: ${list.map(x => x.DES || x.TP || 'Alarm').join(', ')}. ${act}`);
+    else paint('', 0, 'No alarm', `No alarm on FarmNet. ${open ? act : 'Press for the past ones'}`);
+    if (!open) return null;
+    const box = el('section', 'fn-alarms' + (now.e ? ' is-bad' : list.length ? ' is-on' : '')), head = el('div', 'fn-alarms-head'), hide = el('button', 'btn btn-sm btn-ghost', 'Hide');
+    box.setAttribute('aria-label', 'FarmNet alarms'); hide.type = 'button'; hide.onclick = turn;
+    head.append(el('b', null, now.e ? 'Alarms not read' : list.length ? `${list.length} active alarm${list.length === 1 ? '' : 's'}` : 'No alarm on FarmNet'), el('span', 'spacer'), hide);
+    const inner = el('div', 'fn-alarms-body');
+    if (now.e) inner.append(bad(now.e));
+    else if (list.length) {
+      const row = el('div', 'cx-alarms');
+      list.forEach(x => {
+        const p = el('span', 'cx-alarm');
+        p.append(icon('alert'), el('b', null, x.TP || 'Alarm'), el('span', null, ' ' + (x.DES || '')), el('span', 'hint', ` since ${x.STM || '—'}`));
+        row.append(p);
+      });
+      inner.append(row);
+    }
+    inner.append(await pastAlarms(farm, go));
+    box.append(head, inner);
+    return box;
+  })().catch(e => { console.warn('FarmNet alarms', e); return null; });
+  return { chip, panel };
 }
 // the alarms FarmNet raised before, over the span chosen
 async function pastAlarms(farm, go) {

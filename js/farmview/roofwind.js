@@ -362,7 +362,9 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
     [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, b]) => { const [x, y] = at(b, 172); out.push(Object.assign(sv('text', { x: x.toFixed(1), y: (y + 5).toFixed(1), 'text-anchor': 'middle' }, 'rw-cp'), { textContent: t })); });
     // the house as on the plan: its bays side by side, on each its south slope (left) and its north one (right), in the colour of what the wind makes of it
     out.push(sv('rect', { x: 174, y: 186, width: 52, height: 28, rx: 2 }, 'rw-house'));
-    for (let i = 0; i < 8; i++) [['S', 0.8], ['N', 3.4]].forEach(([sl, x]) => out.push(sv('rect', { x: (174 + 6.5 * i + x).toFixed(1), y: 189, width: 2.4, height: 22 }, slope === null ? 'rw-pane' : 'rw-c-' + (sl === slope ? 'face' : 'lee'))));
+    // the Overview's rule (strongSide); the limits not known: the side the wind blows on
+    const now = follows(), strong = now ? M.strongSide([...['S', 'N'].filter(sl => now[sl] === 'face'), ...(now.S === 'ridge' || now.N === 'ridge' ? ['R'] : [])]) : slope;
+    for (let i = 0; i < 8; i++) [['S', 0.8], ['N', 3.4]].forEach(([sl, x]) => out.push(sv('rect', { x: (174 + 6.5 * i + x).toFixed(1), y: 189, width: 2.4, height: 22 }, 'rw-c-' + (strong === null || sl === strong ? 'face' : 'lee'))));
     const w = wind();
     if (w.bearing !== null && w.speed !== null) {
       const [x1, y1] = at(w.bearing, 184), [x2, y2] = at(w.bearing, Math.min(w.speed, 17) * K + 9), a = (turn + w.bearing + 180) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), f = x => x.toFixed(1);
@@ -371,7 +373,7 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
     // the two limits, each on its own side of the house: windward clear of the arrow, leeward in the middle of its sector
     const up = w.bearing !== null && Math.sin((turn + w.bearing) * Math.PI / 180) > 0 ? -1 : 1;
     // with both slopes on the ridge's limit, that one alone, on the side the wind does not come from
-    const now = follows(), ridge = now && now.S === 'ridge' && now.N === 'ridge';
+    const ridge = now && now.S === 'ridge' && now.N === 'ridge';
     (ridge ? [['ridge', C, C + up * 98]] : [['face', C + side * 88, C + up * 50], ['lee', C - side * 88, C]]).forEach(([k, x, y]) => {
       const sl = slope === null || ridge ? '' : k === 'face' ? slope : lee(), tx = (dy, cls, text) => Object.assign(sv('text', { x, y: y + dy, 'text-anchor': 'middle' }, cls), { textContent: text });
       out.push(sv('rect', { x: x - 52, y: y - 20, width: 104, height: 40, rx: 8 }, 'rw-pill'), tx(-4, 'rw-pill-t', `${{ face: 'Windward', lee: 'Leeward', ridge: 'Both slopes' }[k]}${sl && ' ' + sl}`), tx(12, 'rw-pill-s', `closed above ${n1(ed.z[k].shut)}`));

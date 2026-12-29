@@ -67,8 +67,8 @@
   /* the crops, on the planner, Irrigation and Recipes (owner, 28 Dec 2026: neutral, no pink, no violet; apart for colour-blind eyes only with the picture and the name beside them; --crop-ink: the picture on a pale one) */
   --crop-rocket: #baa54e; --crop-leaf: #598f60; --crop-herbs: #75a7b2; --crop-pepper: #ba7227; --crop-cucumber: #3b7097; --crop-tomato: #af3e32; --crop-strawberry: #d6c1a8;
   --crop-other: #7d8590; --crop-ink: #16181b; --uv: #a9b8c6;
-  /* the roof windows by the wind (owner, 28 Dec 2026; held closed: a lock, the window keeps its blue; --win-held is for the sector's signal, 29 Dec 2026), and a reading under, in or over its range */
-  --win-ward: #7cc0f0; --win-lee: #2f6ba3; --win-any: #5592c4; --win-held: var(--crop-pepper); --lvl-low: #86bccb; --lvl-mid: #86bd8d; --lvl-high: #e07f66;
+  /* the roof windows by the wind (owner, 28 Dec 2026; held closed: a lock, the window keeps its blue; --win-sign: the sector's signal in the light blue, a step darker on white to be read, 29 Dec 2026), and a reading under, in or over its range */
+  --win-ward: #7cc0f0; --win-lee: #2f6ba3; --win-any: #5592c4; --win-sign: var(--win-ward); --lvl-low: #86bccb; --lvl-mid: #86bd8d; --lvl-high: #e07f66;
 }
 
 * { box-sizing: border-box; }
@@ -741,7 +741,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
    on white, and the state colours darkened for contrast. Chosen in Settings;
    index.html sets data-theme before the first paint. */
 :root[data-theme="light"] {
-  --win-ward: #3f8fcb; --win-lee: #1f4f7e; --win-any: #2f6da2; --win-held: var(--crop-pepper); --lvl-low: #2b6f82; --lvl-mid: #34703f; --lvl-high: #a8371f;
+  --win-ward: #3f8fcb; --win-lee: #1f4f7e; --win-any: #2f6da2; --win-sign: var(--win-any); --lvl-low: #2b6f82; --lvl-mid: #34703f; --lvl-high: #a8371f;
   --crop-rocket: #a8923b; --crop-leaf: #438151; --crop-herbs: #6695a0; --crop-pepper: #ab5e1d; --crop-cucumber: #1f4f7e; --crop-tomato: #8d1d08; --crop-strawberry: #685746;
   --crop-other: #6b7280; --uv: #5f7488;
   color-scheme: light;
@@ -3705,13 +3705,13 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 /* far out of its range: on a ground of its colour, as deep as the map's */
 .fvc-av.is-far { background: color-mix(in srgb, var(--lv) 20%, var(--surface)); border-radius: 7px; padding: 0 .3em; }
 .fvc-mark { font-style: normal; font-size: .5em; margin-left: .3em; vertical-align: .25em; } .fvc-mark:empty { display: none; }
-:is(.fvc-vent, .fvc-flap, .fvc-rose-pane).is-ward { --wc: var(--win-ward); } :is(.fvc-vent, .fvc-flap, .fvc-rose-pane).is-lee { --wc: var(--win-lee); } :is(.fvc-vent, .fvc-flap, .fvc-rose-pane).is-any { --wc: var(--win-any); }
+:is(.fvc-vent, .fvc-flap, .fvc-rose-pane):is(.is-ward, .is-any) { --wc: var(--win-ward); } :is(.fvc-vent, .fvc-flap, .fvc-rose-pane).is-lee { --wc: var(--win-lee); }
 .fvc-sector { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-2); color: var(--text-muted);
   font: inherit; font-size: var(--text-md); font-weight: 700; white-space: nowrap; cursor: pointer; }
 .fvc-sector:hover { text-decoration: underline; } .fvc-sector:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.fvc-sector.is-on { border-color: var(--win-any); background: color-mix(in srgb, var(--win-any) 22%, var(--surface)); color: var(--text); }
-.fvc-sector.is-held { border-color: var(--win-held); background: var(--surface); color: var(--win-held); } .fvc-sector.is-old, .fvc-closes.is-old { opacity: .55; }
-.fvc-closes { font-size: var(--text-base); color: var(--text-muted); } .fvc-closes.is-held { color: var(--win-held); font-weight: 700; }
+.fvc-sector.is-on { border-color: var(--win-sign); color: var(--win-sign); background: var(--surface); }
+.fvc-sector.is-held { border-color: var(--win-sign); background: var(--surface); color: var(--win-sign); } .fvc-sector.is-old, .fvc-closes.is-old { opacity: .55; }
+.fvc-closes { font-size: var(--text-base); color: var(--text-muted); } .fvc-closes.is-held { color: var(--win-sign); font-weight: 700; }
 .fvc-sector-lock path, .fvc-lock path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .fvc-lock { color: var(--surface); } .fvc-lock circle { fill: var(--text); stroke: var(--surface); stroke-width: 1.5; }
 .fvc-av small { font-size: var(--text-base); font-weight: 500; color: var(--text-muted); }
@@ -3783,7 +3783,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 /* the wind rose of the weather station, turned like the plan */
 .fvc-rose { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-top: 6px; }
 .fvc-rose-ring { fill: var(--surface-2); stroke: var(--border-strong); stroke-width: 1.5; }
-.fvc-rose-sector { fill: none; stroke: var(--text-faint); stroke-width: 6; } .fvc-rose-sector.is-on { stroke: var(--win-any); } .fvc-rose-sector.is-held { stroke: var(--win-held); }
+.fvc-rose-sector { fill: none; stroke: var(--text-faint); stroke-width: 6; } :is(.fvc-rose-sector.is-on, .fvc-rose-sector.is-held) { stroke: var(--win-ward); }
 .fvc-rose-edge { stroke: var(--text-muted); stroke-width: 2; }
 .fvc-rose-tick { stroke: var(--text-faint); stroke-width: 1.5; }
 .fvc-rose-pt { fill: var(--text-muted); font: 600 var(--text-xs) Inter, system-ui, sans-serif; } .fvc-rose-pt.is-n { fill: var(--text); font-weight: 800; }
@@ -4254,7 +4254,7 @@ section.rw-sec:not(.rw-row) { display: flex; flex-direction: column; gap: var(--
 .rw-rim { fill: none; stroke: var(--border-strong); stroke-width: 2; }
 .rw-cp { fill: var(--text-muted); font-size: 13px; font-weight: 600; }
 .rw-house { fill: var(--surface); stroke: var(--text); stroke-width: 1.5; }
-.rw-pane { fill: var(--win-any); } .rw-tip { fill: var(--text); }
+.rw-tip { fill: var(--text); }
 .rw-arrow { stroke: var(--text); stroke-width: 5; stroke-linecap: round; }
 .rw-arrow, .rw-tip { pointer-events: none; }
 .rw-follow { fill: var(--text-muted); }

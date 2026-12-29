@@ -11,7 +11,7 @@ import { hit, openDevice, openSetpoints } from './device.js';   // the device wi
 import { hasWind, northFaceOf } from './wind.js';
 import { angDist, sideOfDist } from './windmath.js';
 import { readVents, wordOf } from './ventmode.js';
-import { LOCK, SECTOR_NAMES, designOf, edges, measureNo, sectorArc, signalOf } from './roofwindmath.js';
+import { LOCK, SECTOR_NAMES, designOf, edges, measureNo, sectorArc, signalOf, strongSide } from './roofwindmath.js';
 import { ask as askFn, askNow, farmnetLink, keptAtOf } from '../farmnet/shell.js';
 import { LIGHT_TIP, WM2, isKlux, toWm2 } from '../farmnet/light.js';
 
@@ -37,7 +37,7 @@ const LEVEL_WORD = { low: 'low', mid: 'in its range', high: 'high', none: 'no re
 const MARK = { low: '▼', high: '▲' };
 // the opening temperature against the air: 3 °C either side is the same step as "Off, and hot" (ventmode.js)
 const setLevel = (air, set) => air == null || set == null ? '' : air >= set + 3 ? 'high' : air <= set - 3 ? 'low' : 'mid';
-// the side of the roof the wind blows on ('N' | 'S' | 'both' along the ridge), null without a direction or a ridge: from FarmNet's 2-minute angle off
+// where the storm protection's sectors are not known: the side of the roof the wind blows on ('N' | 'S' | 'both' along the ridge), null without a direction or a ridge: from FarmNet's 2-minute angle off
 // the north face, else from the vane. was: the side of the beat before, held until the wind is 10° past the ridge, so the blues do not swap to and fro
 function windSideOf(fv, state, was) {
   const p = state?.plan, read = s => (s ? state.v(s) : null);
@@ -96,8 +96,8 @@ function windRose(north, from, speed, unit, hasSource, wind, sector, bays) {
     const [x, y] = at(b, R + 11);
     svg.append(Object.assign(svgEl('text', { x: f1(x), y: f1(y + 4), 'text-anchor': 'middle' }, 'fvc-rose-pt' + (t === 'N' ? ' is-n' : '')), { textContent: t }));
   });
-  // the house as on the plan, the front wall (bottom) thicker: its bays side by side, on each its south windows (left) and its north ones (right), light blue
-  // to the wind and dark blue in its lee, as the roofs and as on Roof windows (owner, 29 Dec 2026)
+  // the house as on the plan, the front wall (bottom) thicker: its bays side by side, on each its south windows (left) and its north ones (right), in the
+  // blues of the roofs and of Roof windows (strongSide) (owner, 29 Dec 2026)
   const w = 48, h = 26, step = w / (bays || 1);
   svg.append(svgEl('rect', { x: c - w / 2, y: c - h / 2, width: w, height: h, rx: 1.5 }, 'fvc-rose-house'));
   for (let i = 0; i < bays; i++) [['S', 0.12], ['N', 0.53]].forEach(([side, x]) =>
@@ -333,7 +333,7 @@ export function drawClimate(slot, fv) {
     if (t) fv.go(t.dataset.go); else if (typeof dflt === 'function') dflt(); else fv.go(dflt);
   });
 
-  let last = null, wind = null;      // wind: the side it blows on, one for the rose, the key and every roof
+  let last = null, wind = null;      // wind: the side it is strong on, one for the rose and every roof (strongSide); null: both sides light
   // the device window (device.js) reads FarmNet itself and again every 30 s while it is open; nothing here is written
   const openSpec = spec => openDevice(fv, spec, () => last);
   // the strawberry lift has a page of its own, like the roof windows' (owner, 23 Dec 2026)
@@ -376,6 +376,8 @@ export function drawClimate(slot, fv) {
   const sectorNow = state => {
     const p = state.plan, r = Object.fromEntries(Object.entries(p?.wind2 || {}).map(([k, s]) => [k, s ? state.v(s) : null]));
     sig = p && hasWind(fv.site) ? signalOf({ south: null, north: null, ridgeOnlyS: null, ridgeOnlyN: null, speed2: null, angle2: null, ...r, dir: p.windDir ? state.v(p.windDir) : null }, design, northFaceOf(fv.site)) : null;
+    // the sector known: strong on one side or not (strongSide); not known (no storm measures on this farm): the side the wind blows on
+    wind = sig?.known ? strongSide(sig.all) : windSideOf(fv, state, wind);
     // another sector: the limit read before is no longer the one; the windows are read again at once, not from a kept answer
     const now = sig ? [...new Set(sig.all.map(z => ('EW'.includes(z) ? 'R' : z)))].join() : '';   // the ridge's two ends have one limit
     if (now !== wasSig) { if (wasSig !== null) { limit = null; flips++; fresh = true; } wasSig = now; }
@@ -387,7 +389,7 @@ export function drawClimate(slot, fv) {
     const ms = Object.fromEntries(await Promise.all(ids.map(async ([k, id]) => [k, await askWord('custom_measure', { id }).catch(() => null)]))), d = designOf(ms);
     if (d.w === null || d.minWind === null) return;   // not read: the angle known before stays; none is ever invented
     design = d;
-    if (last) { sectorNow(last); paintWeather(last); }
+    if (last) { sectorNow(last); paintWeather(last); zoneBoxes.forEach(zc => zc.drawRoof?.()); }
   };
   const words = async () => {
     if (!hasWind(fv.site) || !last?.plan || reading || (fresh ? Date.now() - freshAt < 20000 : Date.now() - wordsAt < 60000)) return;   // a sector that swings to and fro: at most three readings a minute
@@ -492,8 +494,8 @@ export function drawClimate(slot, fv) {
       sw.append(b);
     });
     const side = el('div', 'fvc-wxwind');
-    // the sector FarmNet's storm protection goes by, at the card's top right: grey in a light wind, blue when it lowers a limit, orange while windows are held
-    // closed; under the force, the wind that closes the first windows now
+    // the sector FarmNet's storm protection goes by, at the card's top right: grey in a light wind, light blue when it lowers a limit, with a lock while windows
+    // are held closed; under the force, the wind that closes the first windows now
     let signal = null, closes = null;
     if (sig) {
       const cls = held.size ? 'held' : sig.on ? 'on' : 'calm', name = SECTOR_NAMES[sig.at] || 'Held closed', n = held.size;
@@ -612,7 +614,6 @@ export function drawClimate(slot, fv) {
 
   const paint = state => {
     last = state;
-    wind = windSideOf(fv, state, wind);
     sectorNow(state);
     readDesign();
     paintWeather(state);

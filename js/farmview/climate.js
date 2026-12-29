@@ -11,7 +11,7 @@ import { hit, openDevice, openSetpoints } from './device.js';   // the device wi
 import { hasWind, northFaceOf } from './wind.js';
 import { angDist, sideOfDist } from './windmath.js';
 import { readVents, wordOf } from './ventmode.js';
-import { SECTOR_NAMES, designOf, edges, measureNo, sectorArc, signalOf } from './roofwindmath.js';
+import { LOCK, SECTOR_NAMES, designOf, edges, measureNo, sectorArc, signalOf } from './roofwindmath.js';
 import { ask as askFn, askNow, farmnetLink, keptAtOf } from '../farmnet/shell.js';
 import { LIGHT_TIP, WM2, isKlux, toWm2 } from '../farmnet/light.js';
 
@@ -76,7 +76,7 @@ const svgTitle = text => Object.assign(document.createElementNS(NS, 'title'), { 
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const pointOf = b => POINTS[Math.round((((b % 360) + 360) % 360) / 45) % 8];
 // sector: { w, face, all: [the sectors drawn], cls } of FarmNet's storm protection: the ring is coloured there, and marked at the four edges
-function windRose(north, from, speed, unit, hasSource, wind, sector) {
+function windRose(north, from, speed, unit, hasSource, wind, sector, bays) {
   const S = 150, c = S / 2, R = 54;
   const at = (b, r) => { const a = (north + b) * Math.PI / 180; return [c + Math.cos(a) * r, c + Math.sin(a) * r]; };
   const f1 = n => n.toFixed(1);
@@ -96,11 +96,13 @@ function windRose(north, from, speed, unit, hasSource, wind, sector) {
     const [x, y] = at(b, R + 11);
     svg.append(Object.assign(svgEl('text', { x: f1(x), y: f1(y + 4), 'text-anchor': 'middle' }, 'fvc-rose-pt' + (t === 'N' ? ' is-n' : '')), { textContent: t }));
   });
-  // the house as on the plan: 97 × 52 m with its service area, the front wall (bottom) thicker
-  svg.append(svgEl('rect', { x: c - 19, y: c - 10, width: 38, height: 20 }, 'fvc-rose-house'),
-    svgEl('line', { x1: c - 19, y1: c + 10, x2: c + 19, y2: c + 10 }, 'fvc-rose-front'));
-  // its south (left) and north (right) sides in the blues of their windows
-  if (wind) [['S', c - 19], ['N', c + 19]].forEach(([side, x]) => svg.append(svgEl('line', { x1: x, y1: c - 10, x2: x, y2: c + 10 }, 'fvc-rose-side is-' + facing(wind, side))));
+  // the house as on the plan, the front wall (bottom) thicker: its bays side by side, on each its south windows (left) and its north ones (right), light blue
+  // to the wind and dark blue in its lee, as the roofs and as on Roof windows (owner, 29 Dec 2026)
+  const w = 48, h = 26, step = w / (bays || 1);
+  svg.append(svgEl('rect', { x: c - w / 2, y: c - h / 2, width: w, height: h, rx: 1.5 }, 'fvc-rose-house'));
+  for (let i = 0; i < bays; i++) [['S', 0.12], ['N', 0.53]].forEach(([side, x]) =>
+    svg.append(svgEl('rect', { x: f1(c - w / 2 + step * (i + x)), y: c - h / 2 + 3, width: f1(step * 0.35), height: h - 7 }, `fvc-rose-pane is-${facing(wind, side)}`)));
+  svg.append(svgEl('line', { x1: c - w / 2, y1: c + h / 2, x2: c + w / 2, y2: c + h / 2 }, 'fvc-rose-front'));
   if (from != null) {
     // the arrow blows from the rim at the wind's bearing across to the far side
     const [tx, ty] = at(from + 180, R - 6), [sx, sy] = at(from, R - 2);
@@ -118,7 +120,7 @@ function windRose(north, from, speed, unit, hasSource, wind, sector) {
 
 // a padlock on a round ground, its middle at x, y
 const lockMark = (x, y) => { const g = svgEl('g', { transform: `translate(${x.toFixed(1)} ${y})` }, 'fvc-lock');
-  g.append(svgEl('circle', { r: 9 }), svgEl('path', { d: 'M-4 -1 h8 v5 h-8 Z M-2.4 -1 v-1.8 a2.4 2.4 0 0 1 4.8 0 v1.8' })); return g; };
+  g.append(svgEl('circle', { r: 9 }), svgEl('path', { d: LOCK })); return g; };
 
 // ── row 1: roof and shade. One gable a bay, 240 px of viewBox a bay (the board's scale: 25 px/m × 9.6 m), so it lines up
 // with the plan. Each slope carries its vent as a flap hinged at the ridge, the upper part of the slope: lying in the roof
@@ -127,7 +129,7 @@ const lockMark = (x, y) => { const g = svgEl('g', { transform: `translate(${x.to
 // The drawing is redrawn to its row's own width in px (fitRoof), one unit a pixel, so every box draws its text, flaps and
 // shade line at the same size and height: the one-bay box (Strawberries) no longer shrinks its drawing (owner, 10 Dec 2026).
 const GW0 = Math.round(BAY_W * 25), RIDGE_Y = 36, EAVE_Y = 80, FLAP = 46, LIFT = 35, SVG_H = 188;
-// held: the names of the windows the storm protection holds closed: orange, with a small lock
+// held: the names of the windows the storm protection holds closed: a small lock, the window keeping its blue
 function roofSvg(bays, zone, v, width, open, shadeMode, wind, held) {
   const n = Math.max(1, bays.length);
   const GW = width ? width / n : GW0;
@@ -478,7 +480,7 @@ export function drawClimate(slot, fv) {
     const [uLab, k] = WIND[unitKey];
     const ms = raw == null ? null : toMs(raw, speedRow[1].unit);
     const [rose, cap] = windRose(fv.site.north ?? 0, state.plan?.windDir ? v(state.plan.windDir) : null, null, '', !!state.plan?.windDir, wind,
-      design && sig ? { w: design.w, face: northFaceOf(fv.site), all: sig.all.length ? sig.all : sig.at ? [sig.at] : [], cls: held.size ? 'held' : sig.on ? 'on' : 'calm' } : null);
+      design && sig ? { w: design.w, face: northFaceOf(fv.site), all: sig.all.length ? sig.all : sig.at ? [sig.at] : [], cls: held.size ? 'held' : sig.on ? 'on' : 'calm' } : null, (fv.site.bays || []).length);
     const force = el('div', 'fvc-wind');
     force.append(el('span', 'fvc-wind-val', ms == null ? '—' : fmtNum(ms * k, unitKey === 'ms' ? 1 : 0)), el('span', 'fvc-wind-unit', uLab));
     force.title = 'Wind force (display unit only)';
@@ -499,7 +501,7 @@ export function drawClimate(slot, fv) {
       // no sector known (FarmNet's measures not read yet, or none on this farm): nothing is said, unless windows are held
       if (sig.at || n) {
         signal = el('button', `fvc-sector is-${cls}${limitsOld && n ? ' is-old' : ''}`); signal.type = 'button';
-        if (n) { const s = svgEl('svg', { viewBox: '-6 -7 12 13', width: 12, height: 13, 'aria-hidden': 'true' }, 'fvc-sector-lock'); s.append(svgEl('path', { d: 'M-4 -1 h8 v5 h-8 Z M-2.4 -1 v-1.8 a2.4 2.4 0 0 1 4.8 0 v1.8' })); signal.append(s); }
+        if (n) { const s = svgEl('svg', { viewBox: '-6 -7 12 13', width: 12, height: 13, 'aria-hidden': 'true' }, 'fvc-sector-lock'); s.append(svgEl('path', { d: LOCK })); signal.append(s); }
         signal.append(name);
         const also = sig.all.filter(z => z !== sig.at).map(z => SECTOR_NAMES[z]);
         const words = [!sig.at ? 'Wind sector not known' : sig.on ? `Wind sector of the storm protection: ${name}${also.length ? `, and ${also.join(', ')}` : ''}${sig.held ? '. Held by FarmNet: the wind has turned since' : ''}` : `Wind sector: ${name}. Light wind: no window is on a lower limit`,

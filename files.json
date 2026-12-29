@@ -1,5 +1,5 @@
 {
-  "version": "0.55.06",
+  "version": "0.55.07",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,7 +8,7 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "781d9e24fc2c4ca9521970780b481e950c669a03" },
+    { "path": "index.html", "git": "77024ac09e87c750982116b4498e0469b188ec16" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
@@ -72,7 +72,7 @@
     { "path": "js/farmnet3d.js", "git": "e5f98b4e6b01e8fa8aa37028199d2daec4712e91" },
     { "path": "js/farmview/blocks.js", "git": "f51f8c2eaa30eaa9a55705360af48d7b15cdc278" },
     { "path": "js/farmview/camstrip.js", "git": "0c9bae1b06560cf81bf174285d85af9714a3a35e" },
-    { "path": "js/farmview/climate.js", "git": "b2fc5334db45086b960aed86f0e00a69aa8de6e6" },
+    { "path": "js/farmview/climate.js", "git": "f0a185f8675849bb4bbd4b9b8a0cf6b07c29897d" },
     { "path": "js/farmview/data.js", "git": "14dc6403864c26fb70765cc38e650c3a796b1ad5" },
     { "path": "js/farmview/device.js", "git": "3e2d2ad98ca68c9fef69449b2fa41296d536bdda" },
     { "path": "js/farmview/index.js", "git": "0cf328c57b5888ac451a3ea2c03775e6160f9ac1" },
@@ -83,8 +83,8 @@
     { "path": "js/farmview/plan2d.js", "git": "fccc5a7d5008115ff5ed2dea564faa1cdb4d99e2" },
     { "path": "js/farmview/plan3d.js", "git": "48e2361c10ba46833a6efb8317ebac7d4d7fd002" },
     { "path": "js/farmview/robothere.js", "git": "517835e0dff89444b15444ab16756cd38e1aacfe" },
-    { "path": "js/farmview/roofwind.js", "git": "e25c57bdf1980067cf6bae83d18fffe3ef7a5eca" },
-    { "path": "js/farmview/roofwindmath.js", "git": "5d8969a81d5200918aa5185c98a315e41c705386" },
+    { "path": "js/farmview/roofwind.js", "git": "8b16c765f8433e7f8ebc96a0f7462b0715ca7afe" },
+    { "path": "js/farmview/roofwindmath.js", "git": "d8bb1453356aca16b2ae0facfb318c4d613cd267" },
     { "path": "js/farmview/shadepage.js", "git": "ae6a36e70041ce5cbd625200cbb17b01653414a5" },
     { "path": "js/farmview/side.js", "git": "31bdf0732c0ebd8969c0de3913e14f08a8fc20c4" },
     { "path": "js/farmview/switchpage.js", "git": "435e0ed210a1b9e25c9148dcc1b50d8018bcaf2d" },
@@ -202,7 +202,7 @@
     { "path": "js/ui.js", "git": "7f5bf64f8662df6c8d35ae5ff1b75955d90e2c56" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "e35e323883b8121d61dfe8e2c369e7b5e0d03de1" },
+    { "path": "js/update.js", "git": "dd2cba81aa21bd83c228112163b9a93cd21f5974" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -225,8 +225,8 @@
     { "path": "manifest.json", "git": "fb4a965e077b7e3c91f8e49e880047a9ec35b89f" },
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
-    { "path": "styles.css", "git": "8d22848c9c42d304ed687617414eb1faeafb0861" },
-    { "path": "sw.js", "git": "c27e5c1e2f742e92761daab94f7b033144f4e72b" },
-    { "path": "version.json", "git": "8860a35d09590b8f003dcff464d8a2b09ed6f514" }
+    { "path": "styles.css", "git": "4a5f73d337e08a0e84ec94487080fe1f71915779" },
+    { "path": "sw.js", "git": "e1768e9d7bd218be9ee0a838c1d651c726d99475" },
+    { "path": "version.json", "git": "9d15cd14f7529826f63e91bf1eac6f6bb151391b" }
   ]
 }

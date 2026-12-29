@@ -68,6 +68,8 @@ export function signalOf(r, design, face = 335) {
   const sides = on.filter(z => z !== 'R'), at = sides.length ? (sides.includes(zone) ? zone : sides[0]) : on.length ? 'R' : zone;
   return { at: at === null ? null : name(at), on: on.length > 0, all: on.map(name), held: on.length > 0 && zone !== null && at !== zone };
 }
+// the padlock of a window the storm protection holds closed, its middle at 0, 0: the same on the Overview and on this page
+export const LOCK = 'M-4 -1 h8 v5 h-8 Z M-2.4 -1 v-1.8 a2.4 2.4 0 0 1 4.8 0 v1.8';
 export const SECTOR_NAMES = { N: 'North', S: 'South', E: 'Ridge east', W: 'Ridge west', R: 'Ridge' };
 // where a sector begins and ends on the compass, clockwise
 export function sectorArc(at, w, face = 335) { const e = edges(w, face); return { N: [e.wn, e.ne], E: [e.ne, e.es], S: [e.es, e.sw], W: [e.sw, e.wn] }[at] || null; }

@@ -67,7 +67,7 @@
   /* the crops, on the planner, Irrigation and Recipes (owner, 28 Dec 2026: neutral, no pink, no violet; apart for colour-blind eyes only with the picture and the name beside them; --crop-ink: the picture on a pale one) */
   --crop-rocket: #baa54e; --crop-leaf: #598f60; --crop-herbs: #75a7b2; --crop-pepper: #ba7227; --crop-cucumber: #3b7097; --crop-tomato: #af3e32; --crop-strawberry: #d6c1a8;
   --crop-other: #7d8590; --crop-ink: #16181b; --uv: #a9b8c6;
-  /* the roof windows by the wind (owner, 28 Dec 2026; held closed: the palette's orange, not red, 29 Dec 2026), and a reading under, in or over its range */
+  /* the roof windows by the wind (owner, 28 Dec 2026; held closed: a lock, the window keeps its blue; --win-held is for the sector's signal, 29 Dec 2026), and a reading under, in or over its range */
   --win-ward: #7cc0f0; --win-lee: #2f6ba3; --win-any: #5592c4; --win-held: var(--crop-pepper); --lvl-low: #86bccb; --lvl-mid: #86bd8d; --lvl-high: #e07f66;
 }
 
@@ -3705,7 +3705,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 /* far out of its range: on a ground of its colour, as deep as the map's */
 .fvc-av.is-far { background: color-mix(in srgb, var(--lv) 20%, var(--surface)); border-radius: 7px; padding: 0 .3em; }
 .fvc-mark { font-style: normal; font-size: .5em; margin-left: .3em; vertical-align: .25em; } .fvc-mark:empty { display: none; }
-:is(.fvc-vent, .fvc-flap, .fvc-rose-side).is-ward { --wc: var(--win-ward); } :is(.fvc-vent, .fvc-flap, .fvc-rose-side).is-lee { --wc: var(--win-lee); } :is(.fvc-vent, .fvc-flap, .fvc-rose-side).is-any { --wc: var(--win-any); }
+:is(.fvc-vent, .fvc-flap, .fvc-rose-pane).is-ward { --wc: var(--win-ward); } :is(.fvc-vent, .fvc-flap, .fvc-rose-pane).is-lee { --wc: var(--win-lee); } :is(.fvc-vent, .fvc-flap, .fvc-rose-pane).is-any { --wc: var(--win-any); }
 .fvc-sector { align-self: flex-end; display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-2); color: var(--text-muted);
   font: inherit; font-size: var(--text-md); font-weight: 700; white-space: nowrap; cursor: pointer; }
 .fvc-sector:hover { text-decoration: underline; } .fvc-sector:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -3713,8 +3713,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-sector.is-held { border-color: var(--win-held); background: var(--surface); color: var(--win-held); } .fvc-sector.is-old, .fvc-closes.is-old { opacity: .55; }
 .fvc-closes { font-size: var(--text-base); color: var(--text-muted); } .fvc-closes.is-held { color: var(--win-held); font-weight: 700; }
 .fvc-sector-lock path, .fvc-lock path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-.fvc-lock { color: var(--surface); } .fvc-lock circle { fill: var(--win-held); stroke: var(--surface); stroke-width: 1.5; }
-.fvc-vent.is-held { --wc: var(--win-held); } .fvc-vent.is-held .fvc-vtile { stroke: var(--win-held); stroke-width: 2; } .fvc-vent.is-held .fvc-flap { --wc: var(--win-held); }
+.fvc-lock { color: var(--surface); } .fvc-lock circle { fill: var(--text); stroke: var(--surface); stroke-width: 1.5; }
 .fvc-av small { font-size: var(--text-base); font-weight: 500; color: var(--text-muted); }
 .fvc-wxr .fvc-wx { flex: 1; min-height: 0; }
 
@@ -3789,8 +3788,8 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fvc-rose-tick { stroke: var(--text-faint); stroke-width: 1.5; }
 .fvc-rose-pt { fill: var(--text-muted); font: 600 var(--text-xs) Inter, system-ui, sans-serif; } .fvc-rose-pt.is-n { fill: var(--text); font-weight: 800; }
 .fvc-rose-house { fill: var(--surface); stroke: var(--text-faint); stroke-width: 1; } .fvc-rose-front { stroke: var(--text-muted); stroke-width: 3; }
-.fvc-rose-side { stroke: var(--wc); stroke-width: 5; stroke-linecap: round; }
-.fvc-rose-arrow { stroke: var(--win-ward); stroke-width: 3; stroke-linecap: round; } .fvc-rose-head { fill: var(--win-ward); }
+.fvc-rose-pane { fill: var(--wc, var(--text-faint)); }
+.fvc-rose-arrow { stroke: var(--text); stroke-width: 3; stroke-linecap: round; } .fvc-rose-head { fill: var(--text); }
 .fvc-rose-cap { font-size: var(--text-base); color: var(--text-muted); text-align: center; }
 .fvc-irr-set { font-size: var(--text-base); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fvc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -4237,7 +4236,7 @@ input.set-cap { width: 5.5em; }
 .rw-now > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
 .rw-now:empty { display: none; }
 .rw-now b { display: block; font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
-.rw-now .is-storm b { color: var(--win-held); }
+.rw-lock { width: .95em; height: 1em; margin-right: .3em; vertical-align: -.1em; } .rw-lock path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .rw-part { display: flex; flex-direction: column; gap: var(--space-3); }
 .rw-sec { border-top: 1px solid var(--border); padding-top: var(--space-3); }
 section.rw-sec:not(.rw-row) { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -4255,7 +4254,7 @@ section.rw-sec:not(.rw-row) { display: flex; flex-direction: column; gap: var(--
 .rw-rim { fill: none; stroke: var(--border-strong); stroke-width: 2; }
 .rw-cp { fill: var(--text-muted); font-size: 13px; font-weight: 600; }
 .rw-house { fill: var(--surface); stroke: var(--text); stroke-width: 1.5; }
-.rw-pane, .rw-tip { fill: var(--text); }
+.rw-pane { fill: var(--win-any); } .rw-tip { fill: var(--text); }
 .rw-arrow { stroke: var(--text); stroke-width: 5; stroke-linecap: round; }
 .rw-arrow, .rw-tip { pointer-events: none; }
 .rw-follow { fill: var(--text-muted); }
@@ -4266,7 +4265,7 @@ section.rw-sec:not(.rw-row) { display: flex; flex-direction: column; gap: var(--
 .rw-swatch { width: 14px; height: 14px; border-radius: 4px; }
 .rw-b-face { --c: var(--win-ward); } .rw-b-ridge { --c: #9a9aa5; } .rw-b-lee { --c: var(--win-lee); }
 .rw-swatch, .rw-bar i { background: var(--c); }
-.rw-state { min-height: 20px; margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); } .rw-state b { color: var(--text); } .rw-state .is-storm b { color: var(--win-held); }
+.rw-state { min-height: 20px; margin-top: 2px; font-size: var(--text-sm); color: var(--text-muted); } .rw-state b { color: var(--text); }
 .rw-bar { display: flex; gap: 2px; height: 36px; margin: var(--space-2) 0 2px; }
 .rw-bar i { display: grid; place-items: center; border-radius: 4px; overflow: hidden; white-space: nowrap; font-style: normal; font-size: var(--text-xs); font-weight: 700; color: #16161a; }
 .rw-bar .is-75 { background: color-mix(in srgb, var(--c) 72%, #fff); } .rw-bar .is-50 { background: color-mix(in srgb, var(--c) 46%, #fff); }

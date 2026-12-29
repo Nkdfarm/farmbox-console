@@ -282,13 +282,15 @@ export function openRoofWind(fv, getState, zoneName = null, { after } = {}) {
       const lo = Math.min(...pos), hi = Math.max(...pos), why = M.whyOf(ws.find(v => v.storm) || ws[0], w.speed);
       return { why, who: `${ws.length} ${SLOPE[sl]} window${ws.length > 1 ? 's' : ''}`, is: !pos.length ? '—' : hi === 0 ? 'Closed' : lo === hi ? `${hi} % open` : `${lo}–${hi} % open` };
     };
+    // held closed by the storm protection: the lock of the Overview's windows, no colour of its own
+    const isNow = x => { const b = el('b', null, x.is); if (x.why.kind === 'storm') { const g = sv('svg', { viewBox: '-6 -7 12 13', 'aria-hidden': 'true' }, 'rw-lock'); g.append(sv('path', { d: M.LOCK })); b.prepend(g); } return b; };
     // each slope is told once: with the limit it follows now, or in two boxes when there is no such place (Override, Off, no wind read)
-    nowBox.replaceChildren(...(at ? [] : ['S', 'N'].map(slopeNow).filter(Boolean).map(x => { const b = el('div', 'is-' + x.why.kind); b.append(el('span', 'hint', x.who), el('b', null, x.is), el('span', 'hint', x.why.text)); return b; })));
+    nowBox.replaceChildren(...(at ? [] : ['S', 'N'].map(slopeNow).filter(Boolean).map(x => { const b = el('div', 'is-' + x.why.kind); b.append(el('span', 'hint', x.who), isNow(x), el('span', 'hint', x.why.text)); return b; })));
     if (rose && !dragging) paintRose();
     marks.forEach(([k, n]) => {
       let here = at ? [slope || 'N', lee()].filter(sl => at[sl] === k).map(slopeNow).filter(Boolean) : [];
       if (here.length === 2 && here[0].is === here[1].is && here[0].why.text === here[1].why.text) here = [{ ...here[0], who: `${mine().length} windows, both slopes,` }];
-      n.replaceChildren(...(here.length ? here.map(x => { const r = el('div', 'is-' + x.why.kind); r.append(`${x.who} now: `, el('b', null, x.is), `, ${x.why.text}`); return r; }) : [el('div', null, !at ? '' : k === 'face' && low ? `Not now: the wind is under ${n1(liveSettings().minWind)} m/s` : k !== 'ridge' && at.S === 'ridge' && at.N === 'ridge' ? 'Not now: the wind is along the ridge' : 'Not now')]));
+      n.replaceChildren(...(here.length ? here.map(x => { const r = el('div', 'is-' + x.why.kind); r.append(`${x.who} now: `, isNow(x), `, ${x.why.text}`); return r; }) : [el('div', null, !at ? '' : k === 'face' && low ? `Not now: the wind is under ${n1(liveSettings().minWind)} m/s` : k !== 'ridge' && at.S === 'ridge' && at.N === 'ridge' ? 'Not now: the wind is along the ridge' : 'Not now')]));
     });
     stamp.textContent = S.live ? `Read ${fmtTime(new Date(S.live.at))}` : 'The live numbers are not read yet';
   }

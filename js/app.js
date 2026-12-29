@@ -18,7 +18,8 @@ import { openSettings, applyTheme, startPage, renderFarmSettings } from './setti
 import { moved } from './moved.js';             // the old addresses (MOVED_TAB, MOVED_SEC)
 import { installMore, installCards, tabList } from './narrow.js';
 import { kioskOn } from './screen.js';             // the three sizes, touch, kiosk (13 Dec 2026)
-import { readCounts } from './today.js';   // the rail's numbers (D2, 18 Dec 2026)
+import { readPests, readSignals } from './today.js';   // what the rail's numbers count (D2, 18 Dec 2026)
+import { forgetSignals, installMenuAlerts, setSignals } from './menu-alerts.js';
 import { installJump } from './jump.js';        // search and jump, Ctrl+K (D3, 18 Dec 2026)
 import { installShortcuts } from './shortcuts.js';
 import { installNotify } from './notify.js';
@@ -577,7 +578,7 @@ function forgetConversations() {
 // the last person, a start that failed on the network was never retried and a reconnect drew the
 // last person's farm with the new token
 function resetState() {
-  dotSeen = { id: null, at: 0, mark: -1 };
+  dotSeen = { id: null, at: 0, mark: -1 }; railNums = { id: null, at: 0 }; forgetSignals();
   booted = false; farm = null; farms = []; choices = []; myRoles = []; setMyRoles([]);
   startError = null; startRetried = false; bootBar = null;
   liveOpen(null);
@@ -907,45 +908,40 @@ async function paintPestDot() {
   const asked = farm;
   if (dotSeen.id === farm.id && dotSeen.mark === changeMark() && Date.now() - dotSeen.at < 120000) return;
   dotSeen = { id: farm.id, at: Date.now(), mark: changeMark() };
-  const ds = await Promise.all(unitsOf(farm).map(u => rpc('pest_dot', { p_farm: u.id }).catch(() => { dotSeen.at = 0; return null; })));   // not read: asked again at the next page
+  const ds = await Promise.all(unitsOf(farm).map(u => rpc('pest_dot', { p_farm: u.id }).catch(() => { dotSeen.at = 0; return undefined; })));   // not read: asked again at the next page
   if (farm !== asked) return;              // switched FarmBox meanwhile: that farm's dot is not this one's
-  const d = ds.reduce((a, x) => (rank[x] || 0) > (rank[a] || 0) ? x : a, null);
-  a.querySelector('.rail-dot')?.remove();
-  if (d) {
-    const s = el('span', 'rail-dot ' + d);
-    s.title = { red: 'A severe case, or a trap over the limit', orange: 'A case open, or a trap on watch', green: 'Improving, or resolved recently' }[d];
-    a.append(s);
+  if (BOX || kioskOn()) {                  // the farm box and the entrance screen have no numbers: the dot, as before
+    const d = ds.reduce((a, x) => (rank[x] || 0) > (rank[a] || 0) ? x : a, null);
+    a.querySelector('.rail-dot')?.remove();
+    if (d) {
+      const s = el('span', 'rail-dot ' + d);
+      s.title = { red: 'A severe case, or a trap over the limit', orange: 'A case open, or a trap on watch', green: 'Improving, or resolved recently' }[d];
+      a.append(s);
+    }
+    return;
   }
+  a.querySelector('.rail-dot')?.remove();
+  const rows = await readPests(asked, ds);
+  if (farm !== asked) return;
+  if (!rows.length || rows.some(s => s.whole === false)) dotSeen.at = 0;       // a unit not read: asked again at the next page
+  setSignals(asked.id, rows);
 }
 
-// Numbers on the rail (D2, 18 Dec 2026): the Scouting dot's neighbours — overdue tasks on Tasks, orders to approve on Office,
-// batches to review on Grow, FarmNet's alarms now on FarmNet. Read by today.js
-// (readCounts), asked when the farm changes and at most every two minutes; never on the farm box or a kiosk screen.
-// A read that fails leaves the number as it was. RLS decides what each number counts.
+// Numbers on the rail (D2, 18 Dec 2026): overdue tasks on Tasks, orders to approve on Office, batches to review on Grow, FarmNet's alarms now
+// on FarmNet, and since 29 Dec 2026 cases and traps on Scouting. What they count is read by today.js (readSignals, readPests) when the farm
+// changes and at most every two minutes; menu-alerts.js draws them, less what the person checked or silenced (the bell). Never on the farm box or a
+// kiosk screen. A read that fails leaves the number as it was. RLS decides what each number counts.
 let railNums = { id: null, at: 0 };
-function setRailNum(sec, n, title) {
-  const a = document.querySelector(`.rail a[data-route="${sec}"]`);
-  if (!a || n == null) return;
-  a.querySelector('.rail-num')?.remove();
-  if (!n) return;
-  const s = el('span', 'rail-num', n > 99 ? '99+' : String(n));
-  s.title = `${n} ${title}`;
-  a.append(s);
-}
-function clearRailNums() { document.querySelectorAll('.rail .rail-num').forEach(n => n.remove()); }
-async function paintRailNumbers() {
-  if (BOX || kioskOn() || !booted || !farm || !connection().online) { if (BOX || kioskOn()) clearRailNums(); return; }
+async function paintRailNumbers(max = 120000) {
+  $('bellBtn').hidden = BOX || kioskOn();
+  if (BOX || kioskOn() || !booted || !farm || !connection().online) { if (BOX || kioskOn()) forgetSignals(); return; }
   const f = farm;
-  if (railNums.id === f.id && Date.now() - railNums.at < 120000) return;
-  if (railNums.id !== f.id) clearRailNums();       // another FarmBox: its numbers, not these
+  if (railNums.id === f.id && Date.now() - railNums.at < max) return;
+  if (railNums.id !== f.id) setSignals(f.id, null);       // another FarmBox: its numbers, not these
   railNums = { id: f.id, at: Date.now() };
-  let c;
-  try { c = await readCounts(f); } catch { railNums.at = 0; return; }
-  if (farm !== f) return;                          // switched FarmBox meanwhile
-  setRailNum('week', c.overdue, 'tasks overdue');
-  setRailNum('office', c.toApprove, 'to approve');
-  setRailNum('grow', c.toReview, 'to review');
-  setRailNum('farmnet', c.alarms, 'FarmNet alarms now');
+  let rows;
+  try { rows = await readSignals(f); } catch { railNums.at = 0; return; }
+  if (farm === f) setSignals(f.id, rows);                 // not switched meanwhile
 }
 
 // Refill mode (19 Dec 2026): while the stock tanks of a unit are being refilled, every page says so, to everyone of the farm.
@@ -1074,7 +1070,8 @@ initAssistant({ farm: () => farm, refresh: () => route(), user: () => myUserId, 
 try { initStrip({ farm: () => farm, user: () => myUserId, where: aiWhere }); } catch (e) { console.warn('history strip', e); }
 // search and jump (Ctrl+K), keyboard shortcuts and alerts on this device (D3, D4, D8, 18 Dec 2026): the sections are read at
 // run time, so a section hidden from this person (its rail icon hidden, or no tab they may open) is not offered
-const shownSections = () => [...document.querySelectorAll('.rail a[data-route]')].map(a => a.dataset.route)      // in the menu's order
+const shownOrder = () => [...document.querySelectorAll('.rail a[data-route]')].map(a => a.dataset.route);      // the menu's order
+const shownSections = () => shownOrder()
   .filter(k => { const a = document.querySelector(`.rail a[data-route="${k}"]`); return a && !a.hidden && tabsOf(k).length; })
   .map(k => [k, SECTIONS[k].title, tabsOf(k).filter(t => !tabHidden(t)).map(t => [t[0], t[1]])]);
 // with a unit (an alert is one unit's): the page opens on that unit, not on the one chosen last — a page shows one at a time (29 Dec 2026)
@@ -1087,6 +1084,10 @@ const goRoute = (r, unitId) => {
   }
   if (location.hash === '#/' + r) { if (u) route(); } else location.hash = '#/' + r;
 };
+installMenuAlerts({
+  button: $('bellBtn'), go: goRoute, order: sec => shownOrder().indexOf(sec), icon: sec => document.querySelector(`.rail a[data-route="${sec}"]`)?.dataset.icon || 'alert',
+  read: () => { if (Date.now() - railNums.at > 20000) dotSeen.at = 0; paintPestDot(); paintRailNumbers(20000); },
+});
 try {
   const jump = installJump({ sections: shownSections, go: goRoute, farm: () => farm, mount: document.querySelector('.rail-foot') });
   installShortcuts({ sections: shownSections, go: goRoute, openJump: jump.open });

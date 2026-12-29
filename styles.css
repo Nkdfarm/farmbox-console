@@ -4159,6 +4159,28 @@ a.tls-more { display: inline-flex; align-items: center; text-decoration: none; }
   text-align: center; pointer-events: none; }
 :root[data-orient="portrait"] .rail .rail-num { top: 4px; left: calc(50% + 4px); }
 
+/* the bell's list: what the red numbers are, to check or to silence (29 Dec 2026, menu-alerts.js) */
+#bellBtn.is-open { color: var(--accent); background: var(--accent-soft); }
+#bellBtn[hidden] { display: none; }
+.ma-pop { position: fixed; left: calc(var(--rail) + 8px); bottom: 12px; z-index: 70; width: min(390px, calc(100vw - 16px)); max-height: calc(var(--vh, 1vh) * 100 - 24px); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); box-shadow: var(--shadow-md); outline: 0; }
+.ma-head { display: flex; align-items: center; justify-content: space-between; }
+.ma-list { overflow-y: auto; min-height: 0; }
+.ma-kind { border-top: 1px solid var(--divider); padding: 3px 0; }
+.ma-row { display: flex; align-items: center; gap: 2px; }
+.ma-go { flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.ma-go:hover, .ma-btn:hover:not(:disabled) { background: var(--hover); }
+.ma-go > svg { width: 18px; height: 18px; flex: none; color: var(--text-muted); }
+.ma-words { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.ma-words b { font-weight: 600; } .ma-words small { color: var(--text-faint); font-size: var(--text-xs); }
+.ma-n { color: var(--text-faint); font-weight: 600; font-variant-numeric: tabular-nums; }
+.is-new > .ma-row:first-child .ma-n { min-width: 20px; padding: 0 5px; box-sizing: border-box; border-radius: var(--radius-sm); background: var(--error); color: #fff; font-size: var(--text-xs); line-height: 20px; text-align: center; }
+.is-silent .ma-go { opacity: .55; }
+.ma-btn { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); cursor: pointer; }
+.ma-btn svg { width: 19px; height: 19px; } .ma-btn:disabled { opacity: .25; cursor: default; } .ma-btn.is-on { color: var(--warning); }
+.ma-item { padding-right: 42px; } .ma-item .ma-go { min-height: 36px; padding-left: 34px; }
+:root[data-orient="portrait"] .ma-pop { left: auto; right: 8px; bottom: calc(var(--bbar) + 8px); max-height: calc(var(--vh, 1vh) * 100 - var(--bbar) - 16px); }
+
 /* ── 18 Dec 2026 improvements: period ── */
 /* C5 period picker (console/js/period.js): the buttons, and under Custom the two dates beside them */
 .period-picker { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }

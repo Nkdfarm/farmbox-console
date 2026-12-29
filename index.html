@@ -20,7 +20,7 @@
   <!-- Inter from the console itself (E3, 17 Dec 2026; was Google Fonts): the farm box runs offline. fonts/LICENSE.txt (SIL OFL) -->
   <link rel="preload" href="fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
   <!-- bump ?v when the stylesheet changes: a static host will serve the old one otherwise -->
-  <link rel="stylesheet" href="styles.css?v=20261229l">
+  <link rel="stylesheet" href="styles.css?v=20261229m">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icons/icon-192.png?v=6" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=6">
@@ -88,6 +88,8 @@
         <span id="meAvatar"></span>
       </button>
       <button class="rail-btn" id="settingsBtn" type="button" data-icon="settings" aria-label="Settings" title="Settings"></button>
+      <!-- what the red numbers are, to check or to silence (29 Dec 2026, menu-alerts.js) -->
+      <button class="rail-btn" id="bellBtn" type="button" data-icon="bell" aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" title="Notifications"></button>
       <!-- the history of changes (29 Dec 2026): opens the strip along the bottom of the screen; the number is today's changes -->
       <button class="rail-btn hist-btn" id="histBtn" type="button" data-icon="clock" aria-expanded="false" aria-controls="tlStrip" aria-label="History of changes" title="History of changes"><span class="rail-badge" hidden></span></button>
     </div>
@@ -148,6 +150,7 @@
 <link rel="modulepreload" href="js/jump.js">
 <link rel="modulepreload" href="js/shortcuts.js">
 <link rel="modulepreload" href="js/notify.js">
+<link rel="modulepreload" href="js/menu-alerts.js">
 <link rel="modulepreload" href="js/farmnet/refill-state.js">
 <link rel="modulepreload" href="js/undo.js">
 <link rel="modulepreload" href="js/farm-time.js">
@@ -168,7 +171,7 @@
 <link rel="modulepreload" href="js/report-capture.js">
 <link rel="modulepreload" href="js/weather.js">
 <!-- /modulepreload -->
-<script type="module" src="js/app.js?v=20261229l"></script>
+<script type="module" src="js/app.js?v=20261229m"></script>
 <script>
   // Installable, and it still opens when the signal drops between the
   // office and the container. The worker is network-first, so being

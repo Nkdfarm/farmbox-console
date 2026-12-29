@@ -1,5 +1,5 @@
 {
-  "version": "0.55.10",
+  "version": "0.55.11",
   "released": "2026-12-29",
-  "note": "The left menu in a new order: home, FarmNet, Scouting, Grow, Tasks, Office, Maintenance"
+  "note": "The bell: what the red numbers are, to check or to silence; Scouting has a number too"
 }

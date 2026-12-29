@@ -16,6 +16,7 @@
 // installed window is open (also in the background); a closed app gets none — that needs a push service, not built.
 import { rpc, getSession, BOX } from './api.js';
 import { kioskOn } from './screen.js';
+import { isSilent } from './menu-alerts.js';
 import { el, pref, toast } from './ui.js';
 
 const KEY = 'fbc_notify';
@@ -58,7 +59,7 @@ async function show(title, body, tag, route, unit) {
 const unitsOf = farm => { try { return state.api.units?.(farm) || [farm]; } catch { return [farm]; } };
 
 // one unit's pass: what is new since the last one is told; the first pass of a unit only learns what is already there
-async function check(unit, kinds, seen, told) {
+async function check(unit, kinds, seen, told, quiet = []) {
   const first = !state.baseline.has(unit.id);
   const found = [];   // { key, title, body, route }
   const jobs = [];
@@ -97,6 +98,7 @@ async function check(unit, kinds, seen, told) {
   for (const f of found) {
     if (seen.has(f.key)) continue;
     seen.add(f.key);
+    if (quiet.some(k => f.key.startsWith(k))) continue;
     if ((f.always || !first) && told.length < 4) told.push({ ...f, unit: unit.id });                  // at most four a pass; the rest are in the pages
   }
 }
@@ -109,7 +111,9 @@ async function poll() {
   try {
     const kinds = read().kinds || {};
     const seen = seenGet(), told = [];
-    await Promise.all(unitsOf(farm).map(u => check(u, kinds, seen, told)));
+    // a line silenced on the menu's list (menu-alerts.js) sends no alert either: what is new meanwhile is only learned, never told later
+    const quiet = [['alarm:', 'alarms'], ['case:', 'cases'], ['trap:', 'traps_over']].filter(([, id]) => isSilent(farm.id, id)).map(([k]) => k);
+    await Promise.all(unitsOf(farm).map(u => check(u, kinds, seen, told, quiet)));
     seenPut(seen);
     for (const f of told) await show(f.title, f.body, f.key, f.route, f.unit);
   } finally { if (state) state.running = false; }

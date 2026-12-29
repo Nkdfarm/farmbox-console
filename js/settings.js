@@ -381,8 +381,8 @@ function layout(ctx, touched) {
 
   const pick = el('select');
   pick.setAttribute('aria-label', 'Start page');
-  [['dashboard', 'Dashboard'], ['week', 'Tasks'], ['grow', 'Grow'], ['ipm', 'Scouting'], ['office', 'Office'],
-   ['maintenance', 'Maintenance'], ['farmnet', 'FarmNet'], ['connect', 'Connections'], ['farm', 'Farm setup']].forEach(([v, label]) => {
+  [['dashboard', 'Dashboard'], ['farmnet', 'FarmNet'], ['ipm', 'Scouting'], ['grow', 'Grow'], ['week', 'Tasks'], ['office', 'Office'],      // the menu's order (index.html)
+   ['maintenance', 'Maintenance'], ['connect', 'Connections'], ['farm', 'Farm setup']].forEach(([v, label]) => {
     const o = el('option', null, label);
     o.value = v;
     pick.append(o);

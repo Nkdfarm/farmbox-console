@@ -1,5 +1,5 @@
 {
-  "version": "0.55.09",
+  "version": "0.55.10",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,13 +8,13 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "edac8e226928d79a01e5f6c772e2bafcab72d2d7" },
+    { "path": "index.html", "git": "f7897fb17ec789a276b4fb1cee67aa98b4cfb3fd" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
     { "path": "js/aicost.js", "git": "47ea211ac10159e2d7efd48f41b91bfa47f804e8" },
     { "path": "js/api.js", "git": "053ab78b4a235dedbf5d5c389786eb21060d9703" },
-    { "path": "js/app.js", "git": "60cacd7b5942cf80c645ad4c8c9aae1cdddea22c" },
+    { "path": "js/app.js", "git": "5e63a1a28922f7febec91e42df531d8257970f4b" },
     { "path": "js/assistant-local-worker.js", "git": "0c8db02f99e1602db0bccb4576a6504d3501ed5f" },
     { "path": "js/assistant-local.js", "git": "6d61d69abb426287fd2a284772c2f38055ff5157" },
     { "path": "js/assistant-settings.js", "git": "f638175ab259852a608e8cb2092a8e0736cdc339" },
@@ -179,7 +179,7 @@
     { "path": "js/scouting/zapi.js", "git": "e026d2cb85a48ebf89481c2f945d6255c270ef70" },
     { "path": "js/scouting/zones.js", "git": "f8f62195b4e38170c5e445e2f026352b5e47c53b" },
     { "path": "js/screen.js", "git": "420bef34ca4fdd75e68d48b2c504fd39bbb41ece" },
-    { "path": "js/settings.js", "git": "82f333325a7540f284728aa0d001acb1269de856" },
+    { "path": "js/settings.js", "git": "e629b98e7cf1bd60fc17e7298aa2ee15ef0d47aa" },
     { "path": "js/shortcuts.js", "git": "44f7e6d10dd1ab48b57013fe01978f588fa89ce7" },
     { "path": "js/site/fb1.js", "git": "07ef8bcbac0726004c4fff509d247910188c7df3" },
     { "path": "js/site/fl.js", "git": "b874469696d8b752b47b3b93538dff7a6779a2e7" },
@@ -202,7 +202,7 @@
     { "path": "js/ui.js", "git": "7f5bf64f8662df6c8d35ae5ff1b75955d90e2c56" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "3d6d4429fe945236c72eb43f54103586aff274b9" },
+    { "path": "js/update.js", "git": "46e78fe4897adbcd2b9526718b8d807c2316dbcb" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -226,7 +226,7 @@
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
     { "path": "styles.css", "git": "b510d328456a587fbb384736d34632a6d9fc2cdd" },
-    { "path": "sw.js", "git": "1fb05e183bae96224cd9014fdb5e9ef1a817653d" },
-    { "path": "version.json", "git": "269e37eebce35a9e184a96909fb7a7765bf0ac21" }
+    { "path": "sw.js", "git": "fb96ee28615a0d92888aac059019ef0dac54c376" },
+    { "path": "version.json", "git": "febf6ab278c65f02a79616bc162fc75907791f78" }
   ]
 }

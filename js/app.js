@@ -1074,7 +1074,7 @@ initAssistant({ farm: () => farm, refresh: () => route(), user: () => myUserId, 
 try { initStrip({ farm: () => farm, user: () => myUserId, where: aiWhere }); } catch (e) { console.warn('history strip', e); }
 // search and jump (Ctrl+K), keyboard shortcuts and alerts on this device (D3, D4, D8, 18 Dec 2026): the sections are read at
 // run time, so a section hidden from this person (its rail icon hidden, or no tab they may open) is not offered
-const shownSections = () => Object.keys(SECTIONS)
+const shownSections = () => [...document.querySelectorAll('.rail a[data-route]')].map(a => a.dataset.route)      // in the menu's order
   .filter(k => { const a = document.querySelector(`.rail a[data-route="${k}"]`); return a && !a.hidden && tabsOf(k).length; })
   .map(k => [k, SECTIONS[k].title, tabsOf(k).filter(t => !tabHidden(t)).map(t => [t[0], t[1]])]);
 // with a unit (an alert is one unit's): the page opens on that unit, not on the one chosen last — a page shows one at a time (29 Dec 2026)

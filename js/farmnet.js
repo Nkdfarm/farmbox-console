@@ -10,7 +10,7 @@
 //   Irrigation  the water's way (tanks drawn to their level), today's programs on a clock, the recipes
 //               drawn and, for the Admin and Farm manager, changed (20 Nov 2026); runs
 //               A sun-cycle program opens its own simple panel (farmnet/suncycle.js, 21 Nov 2026)
-//   Mixing      each mixer live; its programs, its runs, the recipes in a list
+//   (Mixing     went on 29 Dec 2026: the mixer's side panel on Irrigation, farmnet/mixer-panel.js)
 //   Climate     each zone's devices and their state; its setpoints
 //   Sensors     every signal source FarmNet has, live values and history
 //   Alarms      now, and the past ones
@@ -24,7 +24,6 @@
 // (no deleting, no device settings, no shutting the system down) and logged.
 // Farm setup › FarmNet & sensors (Connections until 17 Dec 2026) keeps what comes in through `ingest`.
 // ═══════════════════════════════════════════════════════════════════════════
-export { renderFnMixing } from './farmnet/control.js';
 export { renderFnIrrigation } from './farmnet/irrigation.js';
-export { renderFnSensors, renderFnAlarms } from './farmnet/sensors.js';
+// no Alarms and no Sensors tab since 29 Dec 2026: Irrigation's alarms line, and the graph under it (farmnet/explorer.js)
 export { forgetFarmnet } from './farmnet/shell.js';   // the answers kept for opening a page at once (shell.js): gone at sign-out

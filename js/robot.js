@@ -11,7 +11,7 @@
 // robot named, or under the day's zones when it named none. The robot proposes,
 // a person validates: a manager confirms or dismisses each row.
 // ═══════════════════════════════════════════════════════════════════════════
-import { rpc } from './api.js';
+import { hasTable, rpc } from './api.js';
 import { el, num, cropAvatar, toast, busy, drawer, parseNoon as parse, farmTime, farmWhen, emptyState, fmtLocalDay } from './ui.js';
 
 const OBJECT = { plant: ['plant', 'plants'], head: ['head', 'heads'], fruit: ['fruit', 'fruit'], flower: ['flower', 'flowers'],
@@ -28,6 +28,9 @@ function sizeLines(measures) {
   return [...by.entries()].map(([k, ms]) => ({ item: k, text: ms.map(m => `${MEASURE_WORD[m.what] || m.what} ${num(m.mm, 0)}`).join(' · ') + ' mm' }));
 }
 
+// the way to its map, its walks and its pictures by place (robotmap.js)
+const mapLink = () => { const a = el('a', 'rb-map', 'Its page'); a.href = '#/ipm/robot'; a.title = 'Its map, its walks and the plants of each day'; a.onclick = e => e.stopPropagation(); a.hidden = true; hasTable('robot_walk').then(ok => { a.hidden = !ok; }); return a; };
+
 // each section carries its own options down to its cards: two units of a site draw their own sections, and one
 // shared ctx sent a Confirm to the other unit's reload with the other unit's rights (review 3 Oct 2026)
 const NO_OPTS = { mayWrite: false, onChange: () => {} };
@@ -41,6 +44,7 @@ export function robotSection(rows, opts) {
   const sum = el('summary');
   sum.append(el('b', null, names), el('span', 'hint', rows.length ? `robot · ${rows.length} observation${rows.length === 1 ? '' : 's'}` : 'robot · nothing sent that day'));
   if (w) sum.append(el('span', 'pill warn', `${w} to validate`));
+  sum.append(mapLink());
   const grid = el('div', rows.length ? 'sc-grid pd-sec-body' : 'pd-sec-body');
   rows.forEach(r => grid.append(card(r, ctx)));
   // a registered robot has its line on today's report before it has sent anything (0.7.185)
@@ -133,6 +137,7 @@ export function robotStrip(rows, opts) {
   const head = el('div', 'rb-strip-head');
   head.append(el('b', null, opts?.names || 'Robot'));
   if (ctx.live) { const lv = el('span', 'rb-live', 'live'); lv.title = 'New pictures appear here by themselves, within about ten seconds'; head.append(lv); }
+  head.append(mapLink());
   head.append(el('span', 'hint', rows.length ? `${rows.length} picture${rows.length === 1 ? '' : 's'} with their sizes` : ''));
   box.append(head);
   if (!rows.length) {

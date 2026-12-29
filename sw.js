@@ -9,7 +9,7 @@
 // Bump CACHE when the shell changes; the old one is deleted on activate.
 // TAG is the ?v= index.html puts on styles.css and app.js: the two must match
 // (the precached URL is the requested URL), so bump both together.
-const TAG = '20261229a';
+const TAG = '20261229b';
 const CACHE = 'farmbox-console-' + TAG;
 
 const SHELL = [
@@ -100,6 +100,13 @@ const SHELL = [
   './js/registry.js',
   './js/registry-catalogue.js',
   './js/robot.js',
+  './js/robotdoor.js',
+  './js/robotmap.js',
+  './js/robotmap/draw.js',
+  './js/robotmap/files.js',
+  './js/robotmap/geo.js',
+  './js/robotmap/place.js',
+  './js/robotmap/plants.js',
   './js/unfiled.js',
   './js/scouting.js',
   './js/settings.js',
@@ -119,7 +126,7 @@ const SHELL = [
   './js/yield.js',
   // the parts of the split pages (16 Nov 2026): each page's entry module imports them
   './js/farmnet/commands.js',
-  './js/farmnet/control.js',
+  './js/farmnet/mixer-panel.js',
   './js/farmnet/irrigation.js',
   './js/farmnet/light.js',
   './js/farmnet/overview.js',
@@ -132,7 +139,7 @@ const SHELL = [
   './js/farmnet/irrigation-day.js',
   './js/farmnet/irrigation-records.js',
   './js/farmnet/irrigation-schedule.js',
-  './js/farmnet/sensors.js',
+  './js/farmnet/sensors.js', './js/farmnet/explorer.js', './js/farmnet/explorer-data.js',
   './js/farmnet/shell.js',
   './js/farmnet/valves.js',
   './js/farmview/index.js',
@@ -165,6 +172,7 @@ const SHELL = [
   './js/camerapage.js',
   './js/farmnet/suncycle.js',
   './js/farmnet/mixing.js',
+  './js/farmnet/tankrefill.js',
   './js/farmnet/cleaning.js',
   './js/farmnet/cleaning-plan.js',
   './js/farmnet/windows-plan.js',

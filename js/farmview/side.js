@@ -32,7 +32,7 @@ export function missingSensors(id, state, now = Date.now()) {
 }
 
 const LINES = [
-  ['alarms', 'alert', 'pepper', 'FarmNet alarms', '#/farmnet/alarms'],
+  ['alarms', 'alert', 'pepper', 'FarmNet alarms', '#/farmnet/irrigation/alarms'],
   ['scouted', 'bug', 'herbs', 'Scouted today', '#/ipm/scouting'],
   ['cases', 'pin', 'tomato', 'Open cases', '#/ipm/scouting'],
   ['today', 'basket', 'leaf', 'Harvest due today', '#/grow/harvest'],

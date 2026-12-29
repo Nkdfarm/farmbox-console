@@ -390,13 +390,13 @@ export function drawClimate(slot, fv) {
   let wx = null;
   if (cells.tech) {
     const card = el('div', 'fvc-card fvc-wxcard');
-    card.title = 'Open FarmNet › Sensors';
+    card.title = 'Open the sensors graph (FarmNet › Irrigation)';
     const top = el('div', 'fvc-wxtop'), rest = el('div', 'fvc-wxr'), now = el('div', 'fvc-wxnow');
     const tile = el('div', 'fvc-wx'); tile.append(weatherTile(fv.farm));
     rest.append(now, tile);
     card.append(top, rest);
     cells.tech.append(card);
-    click(card, '#/farmnet/sensors');
+    click(card, '#/farmnet/irrigation/sensors');
     wx = { top, now };
   }
 

@@ -1,6 +1,6 @@
 // FarmNet commands: run, start irrigation / mixing, pause, resume, stop, setpoints
 import { el, drawer, field, selectBox, toast, busy, confirmDrawer, loading, emptyState } from '../ui.js';
-import { NO_SENSOR, ask, bad, num, secs, show } from './shell.js';
+import { NO_SENSOR, ask, bad, num, show } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { heldByRefill } from './refill.js';
 import { WM2, isKlux, toWm2 } from './light.js';
@@ -17,33 +17,6 @@ async function run(ctx, action, args, changes, okText) {
   }
   setTimeout(ctx.redraw, 1200);   // FarmNet takes a moment to show the new state
   return true;
-}
-
-export async function startIrrigation(ctx, c) {
-  const d = drawer('Start an irrigation program', `${c.name} · by hand, now`);
-  d.body.append(loading('Reading the programs…'));
-  let list;
-  try { list = await ask(ctx.farm, 'irrigation_manual', { id: c.id }) || []; } catch (e) { d.body.textContent = ''; d.body.append(bad(e.message)); return; }
-  d.body.textContent = '';
-  if (!list.length) { d.body.append(el('div', 'note', 'FarmNet lists no program to start by hand.')); return; }
-  const what = p => (p.SRC || []).map(s => `${s.NM}${s.FNM && s.FNM !== 'None' ? ' (' + s.FNM + ')' : ''}: ` +
-    (s.VALVE || []).map(v => `${v.NM} ${secs(v.ATM ?? v.STM)}`).join(', ')).join(' · ');
-  const sel = selectBox(list.map(p => [String(p.ID), p.NM]), String(list[0].ID));
-  const info = el('div', 'hint');
-  const paint = () => { info.textContent = what(list.find(p => String(p.ID) === sel.value) || {}); };
-  sel.onchange = paint; paint();
-  d.body.append(field('Program', sel), info);
-  const go = tagCmd(el('button', 'btn btn-primary', 'Start…'), 'irrigation_program_start');
-  go.onclick = async () => {
-    if (go.disabled) return; go.disabled = true;
-    const p = list.find(x => String(x.ID) === sel.value);
-    if (heldByRefill(ctx, c, (p.SRC || []).some(s => s.FNM && s.FNM !== 'None' && !/^-+$/.test(s.FNM)))) { go.disabled = false; return; }
-    if (!(await confirmDrawer('Start this program now?', `"${p.NM}" starts on ${c.name} at once — ${what(p)}.`, 'Start it'))) { go.disabled = false; return; }
-    busy(go, true, 'Sending…');
-    if (await run(ctx, 'irrigation_program_start', { id: c.id, proId: p.ID }, null, `Started "${p.NM}"`)) d.close();
-    else { busy(go, false, 'Start…'); }
-  };
-  d.footer.append(go);
 }
 
 // pick: the program chosen first; note: what is said above (the tank's level)

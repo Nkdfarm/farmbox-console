@@ -71,6 +71,7 @@ try {
   });
 } catch { /* no storage */ }
 export function forgetFarmnet() {
+  resetFarmnetHealth();   // the rail's plug (29 Dec 2026)
   try { Object.keys(localStorage).filter(k => k.startsWith(KEEP)).forEach(k => localStorage.removeItem(k)); } catch { /* nothing kept */ }
 }
 // read the network, keep the answer; while replaying: the kept answer or a miss (the whole replay is then dropped)
@@ -149,8 +150,16 @@ const sawLink = l => { broken = Object.hasOwn(LINKS, l ?? '') ? l : null; broken
 // (nor while this computer itself is offline: then nothing is known of the farm)
 export const farmnetLink = () => (broken && globalThis.navigator?.onLine !== false && Date.now() - brokenAt < DOWN_KEEP ? LINKS[broken] : null);
 const didNot = () => farmnetLink()?.long ?? 'FarmNet did not answer';
-const sawCloud = r => { if (r?.cloud === 'down') cloudDownAt = Date.now(); sawLink(r?.link); return r; };
-const sawNone = e => { sawLink(e?.body?.link); throw e; };
+// FarmNet's state for the rail (29 Dec 2026, app.js paintFarmnet): asked at all in this tab, when it last answered, and
+// whether it answers now; the rail hears of each change by the event fb:farmnet
+let askedEver = false, lastOkAt = 0, lastFailAt = 0;
+const told = () => setTimeout(() => { try { window.dispatchEvent(new Event('fb:farmnet')); } catch { /* not in a browser */ } }, 0);   // after the caller has counted the miss or the way
+// another FarmBox, or sign-out: nothing heard yet
+export const resetFarmnetHealth = () => { askedEver = false; lastOkAt = 0; lastFailAt = 0; told(); };
+export const farmnetHealth = () => ({ asked: askedEver, at: lastOkAt, via: lastVia,
+  down: farmnetPaused() || (lastFailAt > lastOkAt && !!farmnetLink()), link: farmnetLink()?.long || null });
+const sawCloud = r => { if (r?.cloud === 'down') cloudDownAt = Date.now(); sawLink(r?.link); askedEver = true; lastOkAt = Date.now(); told(); return r; };
+const sawNone = e => { sawLink(e?.body?.link); askedEver = true; lastFailAt = Date.now(); told(); throw e; };
 // The function shares an answer among every viewer for up to 20 s (60 s while the cloud is down, 0313). A read that must
 // be FarmNet itself says `fresh`: what an editor builds a change on (askNow), and every read of FRESH_MS after a Refresh by
 // hand.
@@ -194,7 +203,7 @@ function sendWaiting() {
       if (Number(e?.status) === 400 && /unknown action batch/.test(e?.message || '')) {
         batchOff = true;
         part.forEach(w => oneByOne(w.body).then(w.resolve, w.reject));
-      } else { sawLink(e?.body?.link); part.forEach(w => w.reject(e)); }
+      } else { sawLink(e?.body?.link); askedEver = true; lastFailAt = Date.now(); told(); part.forEach(w => w.reject(e)); }
     });
   }
 }
@@ -283,7 +292,7 @@ function refreshBehind(k, load, log = false) {
 // the page failed lately counts as fallen back on (the badge says its age).
 // A page that opens on its live values (liveFirst, 22 Dec 2026: Irrigation waited for three rounds of reads, 5.4 s) draws every
 // list kept less than OPEN_MAX ago and reads it again behind; `lists` is told of each one still on its way (keptAtOf says its
-// age too), so the page says so and has nothing to press but Pause, Resume and Stop until they have come — each part as its own
+// age too), so the page says so and has nothing to press but Stop the run until they have come — each part as its own
 // lists come (opts.parts, ctx.waits), and what only shows what ran (history) keeps nothing locked.
 let lists = null;   // the draw under way, when it may be drawn before its lists: { first, since: when the page opened, at: the oldest one still on its way, parts, late: key → its part }
 function keptForNow(k, max, load, slow = false, log = false, whole = null) {
@@ -422,8 +431,6 @@ export const nice = s => s ? farmLocal(s).replace('T', ' ').slice(5) : '—';   
 export const fnTime = s => farmMs(s);
 export const short = s => s ? String(s).slice(5, 16) : '—';        // "11-05 08:00"
 export const nowLocal = (minusMin = 0) => farmLocal(new Date(Date.now() - minusMin * 60000).toISOString()).replace('T', ' ');
-const HUES = [205, 28, 145, 285, 350, 55, 180, 320];
-export const colour = i => `hsl(${HUES[i % HUES.length]} 60% 52%)`;
 
 // ── what is kept between tabs (per farm): who may control, the sensor list ──
 const memo = new Map();
@@ -486,7 +493,7 @@ export const sourcesOf = farm => kept(farm, 'sources', 10 * 60000, async () => {
   return out;
 });
 
-// the sensors on the Overview, chosen on this computer (Sensors tab); until then the weather station and the greenhouse sensor
+// the sensors on the Overview, as ticked on the old Sensors tab: what its graph (explorer.js) starts with; without any, the weather station and the greenhouse sensor
 const PIN_KEY = farm => 'fbc_fn_pins_' + farm.id;
 const DEFAULT_PINS = ['Outdoor Temp', 'Outdoor RH', 'Outdoor Light', 'Wind Speed', 'Air Temp', 'Relative RH', 'Light Intensity', 'Dissolved Oxygen'];
 export const MAX_PINS = 8;
@@ -498,7 +505,6 @@ export function pinsOf(farm, sources) {
   DEFAULT_PINS.forEach(l => { const s = sources.find(x => x.group === 'general' && x.label === l); if (s) picked.push(s); });
   return picked.slice(0, MAX_PINS);
 }
-export const setPins = (farm, list) => pref.set(PIN_KEY(farm), JSON.stringify(list.map(s => s.id)));
 
 // a mouse button or a finger down anywhere: the 5-s re-read waits for it to be let go (a drag, a press on a button)
 let pressedAt = 0;   // when; a release never seen (let go outside the window) counts for 20 s at most
@@ -596,7 +602,7 @@ export function fnBadge(refresh) {
 // way), fnLists (when the oldest list still on its way was read: a page opened on its live values), fnWaits (the first part of
 // the page still waiting for its lists). One clock a mount repaints it
 // every 5 s.
-const LATE = { programs: ['Its programs and runs are', ': only Pause, Resume and Stop until they have come.'], each: ['Its programs and runs are', ': each program can be used as soon as it has been read.'],
+const LATE = { programs: ['Its programs and runs are', ': they cannot be used until they have come.'], each: ['Its programs and runs are', ': each program can be used as soon as it has been read.'],
   tanks: ['Its tanks, cleaning and runs are', ': the programs can be used, the rest in a moment.'], history: ['What ran is', '.'] };
 function paintAge(mount) {
   const box = mount._age;
@@ -633,8 +639,14 @@ export function page(mount, farm, blurb, draw, opts = {}) {
 }
 // a page drawn before its lists: nothing in it takes a press, a key or a selection, except the head of its cards and a block
 // that says which part it needs (data-fn-part), once that part has come
-const lockLists = (body, waits) => [...body.children].forEach(c => (c.classList.contains('fc-card')
-  ? [...c.children].forEach(x => { x.inert = (!x.classList.contains('fc-head') || x.classList.contains('fc-subhead')) && waits(x.dataset.fnPart); }) : c.inert = waits()));
+// (the zone chips lifted into the tool bar and the alarms line need no list: never locked, 29 Dec 2026)
+// (Stop the run, an icon inside the water path: what holds it is locked piece by piece around it, 29 Dec 2026)
+const lock = (x, on) => {
+  if (x.classList.contains('is-urgent')) return;
+  if (on && x.querySelector('.is-urgent')) [...x.children].forEach(k => lock(k, on)); else x.inert = on;
+};
+const lockLists = (body, waits) => [...body.children].filter(c => !c.classList.contains('tb-lift') && !c.classList.contains('fn-alarms')).forEach(c => (c.classList.contains('fc-card')
+  ? [...c.children].forEach(x => lock(x, (!x.classList.contains('fc-head') || x.classList.contains('fc-subhead')) && waits(x.dataset.fnPart))) : c.inert = waits()));
 async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   const my = ++token;
   const every = opts.every ?? EVERY;
@@ -756,7 +768,7 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
     return;
   }
   // what a person presses must be as FarmNet has it: while a list drawn is still being read again nothing can be pressed (ctx.may
-  // false, lockLists below) but what asks nothing of the lists — ctx.partly: Pause, Resume and Stop, sooner than before.
+  // false, lockLists below) but what asks nothing of the lists — ctx.partly: Stop the run, sooner than before.
   // Part by part (22 Dec 2026): waits(part), that part's lists are not all here; waits(), those of any part a press is built on
   // (history is only shown). ctx.programs: the same ctx, whose `may` waits only for the lists every program needs; a program's
   // own reading is waits('program:<its number>')

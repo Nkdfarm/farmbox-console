@@ -23,10 +23,10 @@
 //   Deleted    the programs and recipes deleted here, kept by the function (0283), to make again, folded
 //   Valves and bays   which zones and positions each valve waters, folded (0288, valves.js); EC and pH per crop, once for
 //              the page, folded (0288)
-// The commands (start a program, pause, resume, stop) stay in the card's head, as before.
-// Each program's row also has its On / Off switch and ▶ Water now (owner, 15 Dec 2026; irrigation-actions.js).
-import { el, drawer, field, pref, toast, fmtNum, farmLocal } from '../ui.js';
-import { centreButtons, urgentButtons } from './overview.js';
+// Each program's row has its On / Off switch and ▶ Water now (owner, 15 Dec 2026; irrigation-actions.js). Since 29 Dec 2026 (owner)
+// the card has no title and no row of buttons: Stop the run and Refill mode are two icons on the mixer's box, the valve's box has none.
+// A tank that refills by itself has a settings icon: the levels it starts and stops at (tankrefill.js).
+import { el, drawer, field, icon, pref, toast, fmtNum, farmLocal } from '../ui.js';
 import { openRecipe, newRecipe, recipeCard, gauge, chanLabel, EC_SCALE, PH_SCALE, TEMP_SCALE } from './recipes.js';
 import { openProgram, newProgram, treeOf } from './programs.js';
 import { openSunCycle, newSunCycle } from './suncycle.js';
@@ -36,9 +36,13 @@ import { mixingRows, openMixing, tankChoices, tankOf, fillRow, fillTank, dropBar
 import { cleanRow, openCleaning } from './cleaning.js';
 import { valvesSection, rangesSection, confirmBays } from './valves.js';
 import { placesOf, toConfirm } from './bays.js';
-import { refillButtons, refillLog, refillPanel } from './refill.js';
+import { mixerIcon, openMixer } from './mixer-panel.js';
+import { gearIcon, openTankRefill } from './tankrefill.js';
+import { refillIcon, refillLog, refillPanel } from './refill.js';
+import { stop } from './commands.js';
 import { refillsOf } from './refill-state.js';
-import { logCard } from './sensors.js';
+import { sensorExplorer } from './explorer.js';
+import { logCard, alarmsLine } from './sensors.js';
 import { tagCmd } from '../registry.js';
 import { dayClock, dayName, dayNav, programsNow, readDay } from './irrigation-day.js';
 import { DAYS_BEFORE, WATER_NAME, airPumpId, airPumpNow, chillerNow, cleanSources, fillsOn, fromDayTank, handStartsToday, joinSignals, logOf, mixerTempIds, mixingLater, mixingNow, openValve, pumpNow, readGaps, recipeWord, refused, renamedPrograms, routeIds, signalHalves, sumpId, sumpLevel, switchedOnToday, changedToday, valveNames, tankProbe, tankProbeIds, tod, underNewNames, unlisted, valveIdsOf, valvesToRead, waterFlows, waterOrder, waterTemp, withSignals } from './irrigation-records.js';
@@ -57,12 +61,35 @@ const say = s => { const t = String(s ?? '').trim(); return WORDS[t] ?? t.replac
 
 // days: the day on show of each centre (a past day, or today) and the past days already read — for as long as the page is
 // open: opened again, it is on today (owner, 19 Dec 2026)
-export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Map()) {
-  const go = () => renderFnIrrigation(mount, farm, null, true, days);
+// the opening of the page whose address asked for the alarms line (farmnet/irrigation/alarms) or the first mixer's panel (…/mixing) open
+const alarmsOpened = new WeakSet(), mixingOpened = new WeakSet();
+// The page FarmNet's beat draws again every 5 s, and under it the Sensors graph (explorer.js), which is never drawn again
+export function renderFnIrrigation(mount, farm, app, quiet) {
+  let host = mount.querySelector(':scope > .fn-live');
+  if (!host || mount._fnFarm !== farm.id) {
+    host = el('div', 'fn-live'); mount._fnFarm = farm.id;
+    const asked = String(app?.arg || '').split('/')[0] === 'sensors';
+    if (asked) history.replaceState(history.state, '', location.hash.replace(/\/sensors(?=\/|$)/, ''));
+    mount.replaceChildren(host, sensorExplorer(farm, asked));
+  }
+  return drawIrrigation(host, farm, app, quiet);
+}
+async function drawIrrigation(mount, farm, _app, quiet, days = new Map()) {
+  const go = () => drawIrrigation(mount, farm, null, true, days);
   await page(mount, farm, null, async (ctx, body) => {
     const { at, seg } = spanPicker('fbc_fn_irr_span', DAY_SPANS, go);
-    body.append(drainStrip(farm));   // each bay's last drain reading, a link to the bay; nothing without one (28 Dec 2026)
-    const [cl, cmds, zones] = await Promise.all([centres(farm), soft(refillLog(farm)), soft(valveZones(farm))]);
+    // each bay's last drain reading, a link to the bay; nothing without one (28 Dec 2026). In the tool bar since 29 Dec 2026, on
+    // the line of the tabs, FarmNet's age and the units (tb-lift: app.js collectActions)
+    const chips = drainStrip(farm);
+    chips.classList.add('tb-lift');
+    body.append(chips);
+    // the alarms line above the water path (29 Dec 2026: the Alarms tab went); the address farmnet/irrigation/alarms opens it
+    // once: the beats every 5 s draw with the same _app, and the address loses its /alarms, so a fold sticks and a reload keeps it
+    const openAlarms = !!_app && String(_app.arg || '').split('/')[0] === 'alarms' && !alarmsOpened.has(_app);
+    if (openAlarms) { alarmsOpened.add(_app); history.replaceState(history.state, '', location.hash.replace(/\/alarms(?=\/|$)/, '')); }
+    const [cl, cmds, zones, alarms] = await Promise.all([centres(farm), soft(refillLog(farm)), soft(valveZones(farm)),
+      alarmsLine(farm, go, openAlarms).catch(e => { console.warn('FarmNet alarms line', e); return null; })]);
+    if (alarms) body.append(alarms);
     const log = { ...cmds, v: (cmds.v || []).slice(0, 10) };
     const refills = ctx.refills = ctx.programs.refills = refillsOf(cmds.v);      // refill mode (19 Dec 2026): the mixers paused to refill the tanks
     if (!cl.length) { body.append(el('div', 'note', 'FarmNet lists no fertigation centre.')); return; }
@@ -148,9 +175,16 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
     const live = (await extra).v || { temp: null, chiller: null, routes: null, level: null, sump: null, probe: null, airPump: null };
     if (!ctx.live()) return;
 
-    // the page opens before its lists (shell.js liveFirst): Start a program can be used once the lists every program needs are here
+    // the page opens before its lists (shell.js liveFirst): what every program needs is waited for first
     // (px.may), a program's row once it has itself been read too (ready), the tanks, cleaning and recipes once all that is here
     // (ctx.may); what ran keeps nothing locked
+    // once the page is drawn from FarmNet, not from a kept copy: the panel's buttons are the person's then
+    if (!!_app && String(_app.arg || '').split('/')[0] === 'mixing' && !ctx.stale && !mixingOpened.has(_app)) {
+      const c = cl.find(x => x.status.v?.fertList?.length);
+      // a centre FarmNet did not answer for may hold the mixer: the next draw looks again
+      if (c || cl.every(x => x.status.v)) { mixingOpened.add(_app); history.replaceState(history.state, '', location.hash.replace(/\/mixing(?=\/|$)/, '')); }
+      if (c) openMixer(ctx, c, c.status.v.fertList[0], ctx.programs.may || !!ctx.partly);
+    }
     const px = ctx.programs, ready = id => !ctx.waits(`program:${id}`);
     // each line of the clock waits for what it is drawn from: a program for its own reading, a tank's filling (mix-…) and the
     // disinfectors' for theirs
@@ -197,10 +231,15 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
       // ── the card of the centre ──
       const refillInfo = { refills, pars: mixPars.map(x => x.par).filter(Boolean),
         programs: (programs.v || []).map((p, j) => ({ p, par: params[j]?.v || null, on: programOn(params[j]?.v || null, suns[j]) })) };
-      // not from a list that was not read: it might hide a program or a refill already open
-      const k = card(`${c.name} — irrigation`, ...(ctx.may && !programs.e && !cmds.e ? refillButtons(ctx, c, refillInfo) : []), ...(px.may ? centreButtons(px, c) : ctx.partly ? urgentButtons(ctx, c) : []));
+      // no title and no row of buttons (owner, 29 Dec 2026): the water path is the first thing. The name stays only where a farm
+      // has several centres, to tell their cards apart
+      const k = card(cl.length > 1 ? c.name : '');
+      if (cl.length === 1) k.querySelector('.fc-head').remove();
+      k.setAttribute('role', 'region'); k.setAttribute('aria-label', `${c.name} — irrigation`);
       refills.filter(r => r.centre === Number(c.id)).forEach(r => k.append(refillPanel(ctx, c, r, refillInfo)));
-      if (c.status.e) k.append(bad(c.status.e));
+      // no water path is drawn then, so no mixer's box: Stop the run stands beside the error
+      const mayStop = px.may || ctx.partly;
+      if (c.status.e) { const n = bad(c.status.e); if (mayStop) { n.classList.add('ir-no-status'); n.append(stopIcon(px, c)); } k.append(n); }
       // the tanks a mixing program fills (19 Dec 2026): a press or a dropped recipe changes it
       const fills = [];
       const fresh = keptAtOf(s) === null;
@@ -216,9 +255,17 @@ export async function renderFnIrrigation(mount, farm, _app, quiet, days = new Ma
         fillTank(ctx, c, node, txt, item, recipes, fullMark);
         fills.push({ item, node, name: t.name, fullMark });
       }, d => openCleaning(ctx, c, d, live.routes),
+        // the two icons on the mixer's box (owner, 29 Dec 2026). Stop is the centre's irrigation, so on its first mixer alone, and asks
+        // nothing of the lists: never locked while they come (is-urgent, shell.js lockLists). A refill not from a list that was not
+        // read: it might hide a program or a refill already open
+        // the third (the same day): the mixer's panel, what FarmNet › Mixing was. It reads its own lists
+        (f, i) => [ctx.stale ? null : mixerIcon(ctx, c, f, mayStop), mayStop ? i === 0 && stopIcon(px, c) : null, ctx.may && !programs.e && !cmds.e ? refillIcon(ctx, c, f, refillInfo) : null].filter(Boolean),
         // a kept copy says what ran then, not now
         { ...waterFlows(fresh ? sNow : null, live.kept ? null : live.chiller, name => (parOf((programs.v || []).find(p => String(p.NM ?? '').trim() === name)?.ID)?.SRC || []).map(x => x?.SID)),
-          pump: pumpNow(live.level, nowLocal(), filled), fresh }));
+          pump: pumpNow(live.level, nowLocal(), filled), fresh },
+        // the settings icon (owner, 29 Dec 2026): a water-in tank that FarmNet refills, and the tank a mixing program fills (its own window)
+        (t, node) => (t.type === T.RAW ? (t.dataList || []).some(x => Number(x.T) === -1) && gearIcon(t.name, () => openTankRefill(ctx, c, t))
+          : fills.some(f => f.node === node) && gearIcon(t.name, () => node.click()))));
 
       // the tanks' fillings, a line each on the clock; of a past day with that day's records
       const markOf = x => fills.find(f => f.item === x)?.fullMark;
@@ -491,7 +538,8 @@ const fullOf = (farm, t) => { const n = num(pref.get(fullKey(farm, t))); return 
 
 // dress(tank, its node, its text, its full mark line): what the page adds to a tank a mixing program fills.
 // now: where water runs (waterFlows)
-function waterPath(farm, s, colourOf, redraw, live, dress, settings, now) {
+// gear(tank, its node): the settings icon of a tank that refills by itself, or null
+function waterPath(farm, s, colourOf, redraw, live, dress, settings, acts, now, gear) {
   const tanks = s.tankList || [], disi = s.disiList || [];
   const flow = el('div', 'ir-flow');
   const stage = (title, ...items) => {
@@ -505,11 +553,18 @@ function waterPath(farm, s, colourOf, redraw, live, dress, settings, now) {
   };
   // the disinfected and non-disinfected tanks are not drawn (owner, 15 Dec 2026: "remove the disef and not disfect tanks
   // from this page" — FarmNet gives them no level reading); they stay out of "Other tanks" too
+  // beside the tank's own button, not in it: a button holds no other
+  const geared = (t, node) => {
+    const g = gear?.(t, node);
+    if (!g) return node;
+    const w = el('div', 'ir-tank-w'); w.append(node, g);
+    return w;
+  };
   const water = stage('Water in', waterOrder(tanks.filter(t => t.type === T.RAW))
     // none into the RO and rain tank: the filtered water does not go there (owner, 19 Dec 2026); its room is left empty (20 Dec)
-    .flatMap((t, i) => [!i ? null : isRo(t) ? el('span', 'ir-arr is-none') : arrow(), tankView(farm, t, redraw)]));
-  const mixing = stage('Mixing', (s.fertList || []).map(f => mixerView(f, colourOf, mixingNow(s).filter(x => x.mixer === f.id && x.on), live.temp, now.fresh)));
-  const day = stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => tankView(farm, t.type === T.DAY ? { ...t, probe: live.probe, airPump: live.airPump } : t, redraw, dress)));
+    .flatMap((t, i) => [!i ? null : isRo(t) ? el('span', 'ir-arr is-none') : arrow(), geared(t, tankView(farm, t, redraw))]));
+  const mixing = stage('Mixing', (s.fertList || []).map((f, i) => mixerView(f, colourOf, mixingNow(s).filter(x => x.mixer === f.id && x.on), live.temp, now.fresh, acts(f, i))));
+  const day = stage('Day tank', tanks.filter(t => t.type === T.DAY || t.type === T.ACID).map(t => geared(t, tankView(farm, t.type === T.DAY ? { ...t, probe: live.probe, airPump: live.airPump } : t, redraw, dress))));
   const plants = stage('To the plants', s.valve ? valveView(s.valve, colourOf, now.fresh) : null);
   const clean = stage('Cleaning', disi.map(d => cleanerView(d, settings)));
   const other = stage('Other tanks', tanks.filter(t => ![T.RAW, T.DAY, T.ACID, T.DISINFECTED, T.NOT_DISINFECTED].includes(t.type)).map(t => tankView(farm, t, redraw, dress)));
@@ -719,9 +774,17 @@ function chillerView(c) {
 
 // runs: what it mixes now, the day tank's filling too: at its foot, a dot of the recipe's colour that flashes; nothing while it
 // rests, the line's room kept so that the block does not jump (owner, 20 Dec 2026). temp: its water's temperature in ℃ (its EC probe's), or null: the line is left out
-function mixerView(f, colourOf, runs, temp, fresh) {
+function stopIcon(ctx, c) {
+  const b = tagCmd(el('button', 'ir-act is-stop is-urgent'), 'irrigation_stop'); b.type = 'button'; b.append(icon('stopRun'));
+  b.title = 'Stop the run…: the irrigation running now. The programs stay on and start again at their next time';
+  b.setAttribute('aria-label', 'Stop the run…');
+  b.onclick = () => stop(ctx, c, null);
+  return b;
+}
+function mixerView(f, colourOf, runs, temp, fresh, acts = []) {
   const m = el('div', 'ir-machine ir-mixer');
   const h = el('div', 'fc-unit-head'); h.append(el('b', null, f.name), el('span', 'pill ' + (f.run ? 'ok' : Number(f.status) ? 'warn' : ''), f.run ? 'Mixing' : Number(f.status) === 1 ? 'Paused' : Number(f.status) === 2 ? 'Stopped' : 'Idle'));
+  if (acts.length) { const a = el('span', 'ir-acts'); a.append(...acts); h.append(a); }
   m.append(h);
   const of = n => reading(val(f.dataList, n));
   m.append(measure('EC', of('EC'), { ...EC_LINE, t: of('EC Target') }), measure('pH', of('pH'), { ...PH_LINE, t: of('pH Target') }));

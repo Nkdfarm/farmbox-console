@@ -277,7 +277,7 @@ export function programControls(ctx, c, p, par, { manual, running, after, sunEn 
     let res = null;
     const ok = await confirmPop(`Switch "${name}" ${to ? 'on' : 'off'}?`,
       to ? `FarmNet starts it again on its days${sun ? ', in the periods that have a cycle' : ''}.`
-         : `FarmNet stops starting it until it is switched on again.${isRunning ? ' A shot under way goes on: Stop the run ends it.' : ''}`,
+         : `FarmNet stops starting it until it is switched on again.${isRunning ? ' A shot under way goes on: Stop the run, on the mixer\'s box, ends it.' : ''}`,
       to ? 'Switch on' : 'Switch off', !to,
       { work: async () => { res = sun ? await switchSun(ctx, c, p, name, to)
                                       : await runCommand('program_set', { id: c.id, proId: p.ID, changes: { on: to } }, { ctx }); return res; },

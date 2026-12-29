@@ -34,6 +34,7 @@ const ROUTE = /^#\/[a-z0-9_/-]*$/;
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SVG = {
   fold: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg>',
+  close: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3L3 9"/></svg>',
   first: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 2.5v7"/><path d="M9.5 2.5L5 6l4.5 3.5z" class="g-solid"/></svg>',
   back: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M8.5 2.5L4 6l4.5 3.5z" class="g-solid"/></svg>',
   play: '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 2.2v7.6L9.8 6z" class="g-solid"/></svg>',
@@ -160,21 +161,16 @@ function paint() {
   const keep = old && old.scrollWidth - old.clientWidth - old.scrollLeft > 4 ? old.scrollLeft : null;
   root.textContent = '';
   root.classList.toggle('is-open', opts.open);
-  const fold = iconBtn(SVG.fold, opts.open ? 'Fold the history' : 'Open the history', 'tls-fold');
-  fold.setAttribute('aria-expanded', String(opts.open));
+  // along the bottom of the screen since 29 Dec 2026: folded, it is not drawn at all; the clock in the rail opens it and
+  // carries today's count
+  root.hidden = !opts.open;
+  paintRailButton();
+  if (!opts.open) return;
+  const fold = iconBtn(SVG.close, 'Close the history', 'tls-fold');
+  fold.setAttribute('aria-expanded', 'true');
   fold.setAttribute('aria-controls', 'tlBody');
-  fold.onclick = () => { opts.open = !opts.open; saveOpts(); if (!opts.open) { stopPlay(); closePop(); } else unfolded(); paint(); root.querySelector('.tls-fold')?.focus(); };
-  root.append(fold);
-  if (!opts.open) {
-    const label = el('button', 'tls-label', 'History');
-    label.type = 'button'; label.onclick = fold.onclick;
-    root.append(label);
-    if (state === 'ok') {
-      const n = countToday(flat, farmToday(), dayOf);
-      root.append(el('span', 'tls-badge' + (n ? '' : ' is-zero'), `${n} change${n === 1 ? '' : 's'} today`));
-    }
-    return;
-  }
+  fold.onclick = () => { toggleStrip(); document.getElementById('histBtn')?.focus(); };
+  root.append(fold, el('span', 'tls-label', 'History'));
   const body = el('div', 'tls-body');
   body.id = 'tlBody';
   body.append(controls());
@@ -191,6 +187,27 @@ function paint() {
   track.scrollLeft = keep ?? track.scrollWidth;
   // a mouse wheel scrolls the strip sideways (its scroll bar is hidden: 34 px leave no room for one)
   track.onwheel = e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && track.scrollWidth > track.clientWidth) { e.preventDefault(); track.scrollLeft += e.deltaY; } };
+}
+
+// the clock in the rail: open or not, and today's changes (once read)
+function paintRailButton() {
+  const b = document.getElementById('histBtn');
+  if (!b) return;
+  b.setAttribute('aria-expanded', String(opts.open));
+  b.classList.toggle('is-open', opts.open);
+  const badge = b.querySelector('.rail-badge');
+  const n = state === 'ok' ? countToday(flat, farmToday(), dayOf) : 0;
+  if (badge) { badge.hidden = !n; badge.textContent = n > 99 ? '99+' : String(n); }
+  const words = state === 'ok' ? ` — ${n} change${n === 1 ? '' : 's'} today` : '';
+  b.title = (opts.open ? 'Close the history of changes' : 'History of changes') + words;
+  b.setAttribute('aria-label', 'History of changes' + words);
+}
+// the rail's clock (app.js)
+export function toggleStrip() {
+  if (!root) return;
+  opts.open = !opts.open; saveOpts();
+  if (!opts.open) { stopPlay(); closePop(); } else unfolded();
+  paint();
 }
 
 function controls() {
@@ -438,7 +455,9 @@ function hideTip() { tip?.remove(); tip = null; }
 function place(box, anchor) {
   const r = anchor.getBoundingClientRect(), w = box.offsetWidth, vw = document.documentElement.clientWidth;
   box.style.left = Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
-  box.style.top = (r.bottom + 6) + 'px';
+  // the strip sits along the bottom of the screen (29 Dec 2026): a box with no room under its anchor opens above it
+  const h = box.offsetHeight;
+  box.style.top = (r.bottom + 6 + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
 }
 
 // ── a click: the same detail and actions as the Timeline ──────────────────────────────────────────────────────────

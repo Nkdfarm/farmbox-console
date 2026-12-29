@@ -3,7 +3,7 @@
 //   start   refill_start pauses the one mixer on FarmNet for a day (its longest) and reads it back; no program is switched
 //   open    the panel says "Safe to refill" only when FarmNet, read just now, shows the mixer paused and not mixing
 //   finish  refill_end starts the mixer again, after the person ticked what has to be put back by hand at the tanks
-import { el, drawer, toast, busy, fmtTime, farmLocal } from '../ui.js';
+import { el, drawer, icon, toast, busy, fmtTime, farmLocal } from '../ui.js';
 import { askNow, commandLog, soft } from './shell.js';
 import { runCommand, tagCmd } from '../registry.js';
 import { refillRows, refillAt, takesRecipe, lookAt, spanText } from './refill-state.js';
@@ -48,14 +48,14 @@ export function paintRefillBar(bar, watched) {
 // ── FarmNet › Irrigation ───────────────────────────────────────────────────
 const hm = nx => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(String(nx || '')) ? String(nx) : null;
 
-// the button in the centre's head: one per mixer, none while its refill is open
-export function refillButtons(ctx, c, info) {
-  return (c.status.v?.fertList || []).filter(f => !(info.refills || []).some(r => r.centre === Number(c.id) && r.mixer === Number(f.id))).map(f => {
-    const b = tagCmd(el('button', 'btn btn-sm', 'Refill tanks…'), 'refill_start', f.id); b.type = 'button';
-    b.title = `Pause ${f.name} to empty, wash or refill the stock tanks; NFT and ebb-and-flow keep running`;
-    b.onclick = () => startRefill(ctx, c, f, info);
-    return b;
-  });
+// the icon on the mixer's box that opens a refill (29 Dec 2026; a button in the centre's head before): none while its refill is open
+export function refillIcon(ctx, c, f, info) {
+  if ((info.refills || []).some(r => r.centre === Number(c.id) && r.mixer === Number(f.id))) return null;
+  const b = tagCmd(el('button', 'ir-act'), 'refill_start', f.id); b.type = 'button'; b.append(icon('refill'));
+  b.title = `Refill mode…: pause ${f.name} to empty, wash or refill the stock tanks; NFT and ebb-and-flow keep running`;
+  b.setAttribute('aria-label', 'Refill mode…');
+  b.onclick = () => startRefill(ctx, c, f, info);
+  return b;
 }
 
 // info: { refills, programs: [{ p, par, on }], pars: the mixing programs in full }

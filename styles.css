@@ -1621,12 +1621,6 @@ table.table td.warn { color: var(--warning); font-weight: 700; }
 .fc-subhead { margin: var(--space-4) 0 6px; }
 .fc-subhead .fc-sub { margin: 0; }
 .fn-kinds { margin-bottom: 10px; }
-.fn-search { width: min(320px, 100%); }
-.fn-sources { display: grid; gap: 8px; }
-.fn-group > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
-.fn-dev { padding: 4px 0 8px 12px; border-left: 2px solid var(--divider); margin: 4px 0 8px 4px; }
-.fn-src { display: inline-flex; align-items: center; gap: 6px; margin: 2px 14px 2px 0; font-size: var(--text-sm); cursor: pointer; }
-.fn-src .hint { font-size: var(--text-2xs); }
 /* FarmNet › Irrigation (farmnet/irrigation.js, recipes.js; 20 Nov 2026): the water's way, today's clock, the recipes */
 /* one line as it is piped (19 Dec 2026): it scrolls sideways when the room is short, and stands upright on a phone */
 .ir-flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; margin: 4px 0 6px; padding-bottom: 4px; overflow-x: auto; container-type: inline-size; }
@@ -3263,11 +3257,11 @@ body.ai-building .toast { z-index: 1004; }
 @media (max-width: 640px) { body.ai-locked #page { padding-bottom: calc(var(--vh, 1vh) * 60); } .ai-tray.min { top: auto; bottom: 8px; height: auto; } }
 /* reports (0297, owner 1 Dec 2026): a mode of the band; until it is sent or discarded only the band and the emergency
    controls are used (body.ai-reporting; report-ui.js keeps the keys and the focus in the band) */
-body.ai-reporting .rail, body.ai-reporting #page > *, body.ai-reporting #head > :not(#aiBand),
+body.ai-reporting .rail, body.ai-reporting #page > *, body.ai-reporting #head > :not(#aiDrawer),
 body.ai-reporting #aiTray, body.ai-reporting .drawer:not([data-emergency]), body.ai-reporting .scrim:not([data-emergency]) { pointer-events: none; user-select: none; }
-body.ai-reporting .rail, body.ai-reporting #page, body.ai-reporting #head > :not(#aiBand), body.ai-reporting #aiTray,
+body.ai-reporting .rail, body.ai-reporting #page, body.ai-reporting #head > :not(#aiDrawer), body.ai-reporting #aiTray,
 body.ai-reporting .drawer:not([data-emergency]) { filter: saturate(0.4) opacity(0.6); }
-body.ai-locked.ai-reporting #head > #aiBand { pointer-events: auto; user-select: auto; filter: none; }   /* above the build's lock */
+body.ai-locked.ai-reporting #head > #aiDrawer { pointer-events: auto; user-select: auto; filter: none; }   /* above the build's lock */
 body.ai-reporting:not(.rep-capturing) #aiBand { box-shadow: inset 0 0 0 2px var(--accent); }
 .ai-report-chip { border-style: dashed; }
 body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *, body.rep-capturing .drawer, body.rep-capturing #aiTray { filter: none !important; }   /* the picture, undimmed */
@@ -4628,3 +4622,222 @@ button.fm-tile:hover, .fm-tile:focus-visible { border-color: var(--accent); }
 @media (min-width: 700px) { .fm.is-free .fm-side { display: grid; grid-template-columns: 1fr 1fr; } .fm.is-free .fk-tanks { height: auto; } .fm.is-free .fm-side > div:first-child { grid-column: 1 / -1; } }
 .fv-view.is-tablet[data-view="map"] :is(.fv-scroll, .fv-layer-wrap, .fv-bar > .btn-ghost) { display: none; }
 .fv-view:not(.is-tablet)[data-view="map"] .fv-layer-wrap { visibility: hidden; }
+
+/* ── the robot's page in Scouting (robotmap.js): its map, the walks and the plants of the day on the left, the place chosen on the right ── */
+.rmap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-rows: auto auto 1fr; gap: var(--space-4); align-items: start; }
+.rmap.is-none { display: block; }
+.rmap.is-reading .rmap-stage { opacity: .75; }
+.rmap-main { display: grid; min-width: 0; overflow: hidden; }
+.rmap-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--divider); }
+.rmap-bar .spacer { flex: 1; }
+.rmap-when { display: flex; align-items: center; gap: 4px; }
+.rmap :is(.rmap-when, .rmap-bar, .rmap-col) select { min-height: 34px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-full); background: var(--surface-2); font-size: var(--text-sm); }
+.rmap-step { min-width: 34px; padding: 0; font-size: var(--text-md); }
+.rmap-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: var(--text-sm); }
+.rmap-now b::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--success); }
+.rmap-now.is-old b::before, .rmap-now:not(:has(span + span)) b::before { background: var(--text-faint); }
+.rmap-stage { position: relative; background: var(--field-bg); }
+.rmap-svg { display: block; width: 100%; height: clamp(380px, calc(var(--vh, 1vh) * 100 - var(--head-h, 120px) - 230px), 860px); cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.rmap-svg:focus-visible { outline-offset: -3px; }
+.rmap-flood { flood-color: var(--text-muted); flood-opacity: .62; }
+.rmap-aisle { stroke: var(--border-strong); stroke-width: 46; stroke-linecap: round; }
+.rmap-aisle.is-done { stroke: var(--success); stroke-opacity: .42; } .rmap-aisle.is-part { stroke: var(--warning); stroke-opacity: .45; } .rmap-aisle.is-left { stroke: var(--text-faint); stroke-opacity: .5; stroke-dasharray: 60 80; }
+.rmap-walk { fill: none; stroke: var(--accent); stroke-width: 1.6px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.rmap-walk.is-new { stroke-width: 2.6px; }
+.rmap-name-text { font-size: 11px; font-weight: 600; fill: var(--text-muted); paint-order: stroke; stroke: var(--field-bg); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.rmap-name-text.is-done { fill: var(--success); } .rmap-name-text.is-part { fill: var(--warning); }
+.rmap-robot circle { fill: var(--text); stroke: var(--field-bg); stroke-width: 2.5px; } .rmap-robot path { fill: var(--field-bg); } .rmap-robot.is-old { opacity: .5; }
+.rmap-reach { stroke: var(--text); stroke-width: 90; stroke-opacity: .28; pointer-events: none; }
+.rmap-pin { pointer-events: none; } .rmap-pin circle { fill: none; stroke: var(--text); stroke-width: 2.5px; } .rmap-pin .rmap-dot { fill: var(--text); stroke: none; }
+.rmap-zoom { position: absolute; right: 12px; top: 12px; display: grid; gap: 6px; } .rmap-zoom .btn { width: 36px; min-height: 36px; padding: 0; font-size: var(--text-md); }
+.rmap-key { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px var(--space-4) 10px; font-size: var(--text-xs); color: var(--text-muted); }
+.rmap-key span { display: inline-flex; align-items: center; gap: 6px; } .rmap-key i { width: 16px; height: 8px; border-radius: 4px; }
+.rmap-key .is-done { background: var(--success); opacity: .6; } .rmap-key .is-part { background: var(--warning); opacity: .6; } .rmap-key .is-walk { height: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), var(--accent)); } .rmap-key .is-robot { width: 10px; height: 10px; border-radius: 50%; background: var(--text); }
+.rmap-walks { display: grid; min-width: 0; padding: var(--space-3) var(--space-2); }
+.rmap-walks-head { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 var(--space-2); }
+.rmap-walk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-4); width: 100%; padding: 8px; border: 0; border-radius: var(--radius-sm); background: none; text-align: left; font-size: var(--text-sm); cursor: pointer; }
+.rmap-walk-row:hover { background: var(--row-hover); } .rmap-walk-row[aria-pressed="true"] { background: var(--accent-soft); }
+.rmap-walk-when { display: grid; min-width: 150px; font-variant-numeric: tabular-nums; } .rmap-walk-aisles { display: flex; flex-wrap: wrap; gap: 5px; } .rmap-walk-why { flex: 1 1 100%; }
+.rmap-side { grid-row: 1 / span 3; grid-column: 2; position: sticky; top: calc(var(--head-h, 120px) + 12px); max-height: calc(var(--vh, 1vh) * 100 - var(--head-h, 120px) - 28px); overflow-y: auto; padding: var(--space-4); display: grid; gap: var(--space-3); align-content: start; scroll-margin: 70px 0 12px; }
+.rmap-idle { padding: var(--space-6) var(--space-2); text-align: center; color: var(--text-muted); font-size: var(--text-sm); } .rmap-idle b { color: var(--text); } .rmap-idle p { margin: 6px 0 0; }
+.rmap-side-head { display: flex; align-items: flex-start; gap: var(--space-2); } .rmap-side-head h2 { font-size: var(--text-lg); font-weight: 650; } .rmap-side-head .spacer { flex: 1; }
+.rmap-side-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.rmap-days { display: grid; gap: var(--space-5); min-width: 0; } .rmap-day { display: grid; gap: var(--space-2); justify-items: start; } .rmap-day h3 { font-size: var(--text-sm); font-weight: 650; }
+.rmap-climate { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: var(--text-xs); font-variant-numeric: tabular-nums; } .rmap-climate > div { display: flex; gap: 5px; } .rmap-climate dt { color: var(--text-muted); } .rmap-climate dd { margin: 0; font-weight: 600; } .rmap-climate .hint { font-weight: 400; }
+.rmap-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); width: 100%; }
+.rmap-fig { display: grid; align-content: start; gap: 6px; min-width: 0; width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; text-align: left; font-size: var(--text-xs); cursor: pointer; }
+.rmap-pic-box { display: grid; place-items: center; aspect-ratio: 4 / 3; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-offset); text-align: center; } .rmap-pic-box img { width: 100%; height: 100%; object-fit: cover; display: block; } .rmap-pic-box.is-large { margin-bottom: var(--space-3); }
+.rmap-cap { display: grid; gap: 1px; } .rmap-cap b { font-weight: 600; line-height: 1.35; }
+.rmap-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); } .rmap-col { display: grid; gap: var(--space-2); align-content: start; min-width: 0; } .rmap-col select { width: 100%; } .rmap-col .rmap-climate { display: grid; gap: 2px; }
+.rmap-plants { display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-4); } .rmap-plants-head, .rmap-row-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3); }
+.rmap-row { display: grid; gap: var(--space-2); justify-items: start; min-width: 0; } .rmap-row h3 { font-size: var(--text-md); font-weight: 650; } .rmap-row + .rmap-row { padding-top: var(--space-4); border-top: 1px solid var(--divider); }
+.rmap-small { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 190px)); gap: var(--space-3) var(--space-2); width: 100%; } .rmap-cap .warn { color: var(--warning); }
+.rmap-foot { margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--divider); }
+.rb-map { font-size: var(--text-xs); font-weight: 600; color: var(--accent); text-decoration: none; } .rb-map:hover { text-decoration: underline; }
+/* what a robot may do (robotdoor.js) */
+.rd-right { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--divider); } .rd-right .toggle { flex: none; min-width: 58px; }
+.rd-calls { margin-top: var(--space-4); } .rd-call { display: grid; grid-template-columns: 104px 1fr; gap: 0 var(--space-3); padding: 5px 0; font-size: var(--text-sm); } .rd-call > :last-child { grid-column: 2; font-size: var(--text-xs); }
+/* one column: the panel right under the map, the walks after it. A phone held upright turns the map so that the corridor stands on the left (draw.js) */
+:root:is([data-size="phone"], [data-size="tablet"]) .rmap { gap: var(--space-3); }
+:root[data-size="phone"] .rmap, :root[data-size="tablet"] .rmap { grid-template-columns: minmax(0, 1fr); }
+:root:is([data-size="phone"], [data-size="tablet"]) .rmap-side { position: static; max-height: none; grid-row: auto; grid-column: auto; }
+:root[data-size="phone"] .rmap-bar { padding: var(--space-3); } :root[data-size="phone"] .rmap-bar .spacer { display: none; }
+:root[data-size="phone"] .rmap-small { grid-template-columns: repeat(3, minmax(0, 1fr)); } :root[data-size="phone"] .rmap-plants { padding: var(--space-3); }
+:root[data-size="phone"] .rmap-svg { height: calc(var(--vh, 1vh) * 72); }
+:root[data-pointer="coarse"] .rmap :is(.rmap-when .btn, .rmap-when select, .seg-btn, .rmap-zoom .btn) { min-height: 40px; } :root[data-pointer="coarse"] .rmap .rmap-zoom .btn, :root[data-pointer="coarse"] .rmap-step { width: 40px; }
+@media (min-width: 1200px) { :root[data-size="tablet"] .rmap:not(.is-none) { grid-template-columns: minmax(0, 1fr) 340px; } :root[data-size="tablet"] .rmap-side { grid-row: 1 / span 3; grid-column: 2; position: sticky; max-height: calc(var(--vh, 1vh) * 100 - var(--head-h, 120px) - 28px); } }
+
+/* ── the rail's top and the two drawers (29 Dec 2026, owner: "a more minimalist UI, more free space on the screen") ──────
+   the assistant's mark at the top of the rail opens the assistant as a drawer over the page; the database (cloud) and
+   FarmNet (plug) under it; the clock at the foot opens the history of changes along the bottom of the screen */
+.rail-top { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0 0 var(--space-3); flex: none; }
+.rail-ai { position: relative; width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 12px; cursor: pointer;
+  background: var(--accent-grad); color: #fff; box-shadow: var(--shadow-accent); }
+.rail-ai svg { width: 22px; height: 22px; }
+.rail-ai:hover { filter: brightness(1.08); }
+.rail-ai.is-open { box-shadow: 0 0 0 2px var(--rail-bg), 0 0 0 4px var(--accent); }
+.rail-ai.is-busy svg { animation: netPulse 1s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .rail-ai.is-busy svg { animation: none; } }
+.rail-ai-dot { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--warning); border: 2px solid var(--rail-bg); }
+.rail-ai-dot[hidden] { display: none; }
+.rail-status { display: flex; gap: 2px; }
+.rail-status .rail-btn { width: 26px; height: 26px; border-radius: 7px; }
+.rail-status .rail-btn svg { width: 16px; height: 16px; }
+.rail-btn.fn-net { cursor: pointer; }
+.rail-btn.fn-net[hidden] { display: none; }
+.rail-btn.fn-net.is-ok svg { color: var(--success); }
+.rail-btn.fn-net.is-warn svg { color: var(--warning); }
+.rail-btn.fn-net.is-down svg { color: var(--error); }
+.hist-btn { position: relative; }
+.hist-btn.is-open { color: var(--accent); background: var(--accent-soft); }
+.rail-badge { position: absolute; top: 1px; right: 0; min-width: 15px; padding: 0 4px; box-sizing: border-box; border-radius: var(--radius-full);
+  background: var(--accent); color: #fff; font: 700 10px/15px var(--font-body); text-align: center; pointer-events: none; }
+.rail-badge[hidden] { display: none; }
+.me-version { color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.ai-drawer { display: none; position: absolute; top: 0; left: 0; right: 0; z-index: 30; background: var(--surface);
+  border-bottom: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); }
+.ai-drawer.open { display: block; }
+.ai-drawer .ai-grip { border-bottom: 0; border-top: 1px solid var(--border); }
+/* reports: only the drawer is used, so it is open over everything (the rail's mark stays usable to close it) */
+body.ai-reporting .rail .rail-ai { pointer-events: none; }
+/* an AI build: the build line (Stop, Validate) is at the top of the head and the page is locked; the drawer steps aside
+   until the build is over and comes back as it was (a report opened meanwhile still shows it) */
+body.ai-locked:not(.ai-reporting) .ai-drawer.open { display: none; }
+/* phone: the head is not a box there (display: contents), so the drawer hangs from the screen */
+:root[data-size="phone"] .ai-drawer { position: fixed; z-index: 36; }
+#tlStrip { position: fixed; left: var(--rail); right: 0; bottom: 0; z-index: 30; height: 40px; background: var(--surface);
+  border-top: 1px solid var(--border-strong); box-shadow: 0 -12px 40px rgba(0, 0, 0, .45); }
+#tlStrip[hidden] { display: none; }
+#tlStrip .tls-label { cursor: default; color: var(--text); font-weight: 600; padding-right: 4px; }
+.main:has(#tlStrip:not([hidden])) .page { padding-bottom: 56px; }
+:root[data-orient="portrait"] #tlStrip { left: 0; bottom: var(--bbar); }
+:root[data-orient="portrait"] .rail-top { flex-direction: row; align-self: center; margin: 0 4px 0 0; padding: 0 6px 0 2px; border-right: 1px solid var(--divider); }
+:root[data-orient="portrait"] .rail-status { flex-direction: column; }
+:root[data-size="phone"][data-orient="portrait"] .rail-status { display: none; }
+:root[data-size="phone"][data-orient="portrait"] .rail.is-open .rail-top { display: none; }
+
+/* ── FarmNet › Irrigation on one page (29 Dec 2026, owner): the zone chips on the line of the tabs, FarmNet's age and the units;
+   the alarms as one line above the water path (no Alarms tab) ── */
+.tb-slot:has(.tb-lift) { flex: 1 1 auto; min-width: 0; }
+.toolbar:has(.tb-lift) .sec-tabs { flex: 0 0 auto; flex-wrap: nowrap; }   /* the tabs keep their width; the chips take what is left */
+/* an upright tablet has no room for them beside the tabs: they go under FarmNet's age, every chip shown */
+:root[data-size="tablet"][data-orient="portrait"] .tb-slot:has(.tb-lift) { flex-wrap: wrap; justify-content: flex-end; padding: 4px 0; }
+:root[data-size="tablet"][data-orient="portrait"] .tb-slot .by-drains.tb-lift { order: 2; flex: 1 0 100%; flex-wrap: wrap; margin: 0; justify-content: flex-end; }
+.tb-slot .by-drains.tb-lift { margin: 0 auto 0 4px; flex-wrap: nowrap; overflow: hidden; gap: 6px; min-width: 0; }
+.tb-slot .by-drains.tb-lift .by-drain { min-height: 28px; padding: 2px 10px; flex: none; }
+:root[data-size="phone"] .tb-slot .by-drains.tb-lift { display: none; }   /* no room on the phone's one line; the bay pages have them */
+.fn-alarms { border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); margin-bottom: var(--space-3); }
+.fn-alarms.is-on { border-color: var(--error); background: var(--error-bg); }
+.fn-alarms.is-bad { border-color: var(--warning); }
+.fn-alarms-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 14px; border: 0; background: none;
+  color: var(--text); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; border-radius: inherit; }
+.fn-alarms-head:hover { background: var(--hover); }
+.fn-alarms-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none; }
+.fn-alarms.is-on .fn-alarms-dot { background: var(--error); }
+.fn-alarms.is-bad .fn-alarms-dot { background: var(--warning); }
+.fn-alarms-sum { color: var(--text-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-alarms-head .spacer { flex: 1; }
+.fn-alarms-body { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 14px 12px; }
+
+/* the two icons on the mixer's box: Stop the run, Refill mode (29 Dec 2026) */
+.ir-mixer .fc-unit-head { flex-wrap: wrap; justify-content: flex-start; }
+.ir-acts { display: flex; gap: 4px; margin-left: auto; }
+.ir-act { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--divider); border-radius: 8px; background: none; color: var(--text-muted); cursor: pointer; }
+.ir-act svg { width: 15px; height: 15px; }
+.ir-act:hover { color: var(--text); border-color: var(--border); }
+.ir-act.is-stop { color: var(--error); }
+.ir-act.is-stop:hover { background: var(--error-bg); border-color: var(--error); color: var(--error); }
+@media (hover: none) { .ir-act { width: 40px; height: 40px; } .ir-acts { gap: 8px; } }
+@media (hover: hover) { .ir-mixer .ir-act { width: 25px; height: 25px; } .ir-mixer .ir-acts { gap: 2px; } .ir-mixer .fc-unit-head { gap: 6px; } }   /* three icons on the line of its name */
+.mx-now .fc-btns { margin-top: 10px; }
+.mx-runs { display: flex; flex-direction: column; }
+.mx-run { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--divider); }
+.mx-run > div { display: flex; flex-direction: column; } .mx-run > div:nth-child(2) { align-items: flex-end; font-variant-numeric: tabular-nums; }
+.mx-why { flex: 1 0 100%; }
+body:is(.ai-locked, .ai-reporting) .mx-rest { opacity: .5; }
+.ir-tank-w { position: relative; display: flex; }          /* a tank and its settings icon: beside its button, over its corner */
+.ir-tank-w > .ir-gear { position: absolute; top: 5px; right: 5px; width: 26px; height: 26px; background: var(--surface-2); }
+.ir-tank-w .ir-tank-svg { margin-right: 24px; }
+.ir-split .ir-tank-w, .ir-flow .ir-stage-items > .ir-tank-w { flex: 1; }
+@media (hover: none) { .ir-tank-w > .ir-gear::before { content: ''; position: absolute; inset: -6px -5px -9px -9px; } }   /* a finger's room, the drawing not covered */
+.ir-no-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+/* ── FarmNet › Irrigation › Sensors: any sensor on one graph (farmnet/explorer.js, 29 Dec 2026) ── */
+.fn-live:not(:has(.fn-page)) + .fx { display: none; }
+.fx { margin-top: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); container-type: inline-size; scroll-margin-top: calc(var(--head-h, 0px) + 8px); }
+.fx-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 14px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; border-radius: inherit; }
+.fx-head:hover { background: var(--hover); }
+.fx-head svg { width: 18px; height: 18px; flex: none; color: var(--text-muted); }
+.fx-what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-head .spacer, .fx-bar .spacer, .fx-foot .spacer { flex: 1; }
+.fx-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 4px 14px 12px; }
+.fx.is-picking .fx-body { grid-template-columns: 260px minmax(0, 1fr); }
+.fx-pick { display: none; flex-direction: column; gap: 8px; min-width: 0; }
+.fx.is-picking .fx-pick { display: flex; }
+.fx-find { width: 100%; }
+.fx-list { flex: 1 1 0; min-height: 240px; overflow-y: auto; overscroll-behavior: contain; }
+.fx-gr > summary { padding: 6px 2px; font-weight: 600; font-size: var(--text-sm); cursor: pointer; }
+.fx-src { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px; border-radius: 6px; font-size: var(--text-sm); cursor: pointer; }
+.fx-src:hover { background: var(--hover); }
+.fx-src > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fx-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fx-bar, .fx-foot, .fx-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.fx-group { gap: 6px; }
+.fx-time { flex-wrap: nowrap; }
+.fx-time .seg { flex-wrap: wrap; min-width: 0; }
+.fx-view { width: auto; max-width: 220px; }
+.fx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; padding: 0 2px 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-full); font-size: var(--text-xs); }
+.fx-chip.is-bad { border-color: var(--warning); }
+.fx-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.fx-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-now { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fx-ax, .fx-off { min-width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-muted); font: inherit; font-weight: 700; cursor: pointer; }
+.fx-ax { background: var(--surface-offset); color: var(--text); }
+.fx-ax:hover, .fx-off:hover { background: var(--hover); color: var(--text); }
+.fx-stage { position: relative; }
+.fx-canvas { width: 100%; height: clamp(300px, 52vh, 640px); }
+.fx-note { position: absolute; inset: 0 0 60px; display: grid; place-items: center; text-align: center; pointer-events: none; }
+.fx-note:empty { display: none; }
+.fx-tip-r { display: flex; align-items: center; gap: 6px; }
+.fx-tip-r span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.fx-tip-r b { margin-left: auto; padding-left: 10px; font-variant-numeric: tabular-nums; }
+.fx-share { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+@container (max-width: 720px) {
+  /* the list opens under the bar that calls it, over the graph */
+  .fx .fx-body { display: flex; flex-direction: column; }
+  .fx-main { display: contents; }
+  .fx-pick { order: 1; } .fx-chips { order: 2; } .fx-stage { order: 3; } .fx-foot { order: 4; }
+  .fx-list { flex: none; min-height: 0; max-height: 300px; }
+  .fx-bar .spacer { display: none; }
+  .fx-time { width: 100%; gap: 2px; }
+  .fx-time .seg { flex: 1; justify-content: space-between; }
+  .fx-time .seg-btn { padding-inline: 8px; }
+  .fx-time > .btn { padding-inline: 10px; }
+  .fx-how, .fx-what { display: none; }
+}
+@media (pointer: coarse) {
+  .fx-src { min-height: 40px; }
+  .fx-ax, .fx-off { min-width: 36px; height: 36px; }
+  .fx-chip { min-height: 40px; }
+}

@@ -262,7 +262,9 @@ const READ_RPCS = new Set([
   'customers', 'yield_dashboard', 'step_harvests', 'labour_hours', 'money', 'forecast_review', 'field_corrections', 'to_decide', 'connections', 'farmnet_dashboard', 'camera_heatmap', 'camera_growth_view', 'camera_counts_view', 'robot_scouting', 'task_feedback_list', 'task_feedback_state', 'sump_history', 'zone_growth', 'removed_photos', 'ai_cost', 'ai_model_setting', 'ai_scan_state', 'ai_found', 'photo_chat', 'ipm_library', 'product_detail', 'product_changes', 'product_side_effects', 'spray_volumes', 'zone_treatments', 'scouting_day_light', 'scouting_thumbs', 'zone_panels', 'extra_scoutings', 'crop_tracking', 'scouting_people', 'scouting_coverage', 'unfiled_photos', 'photo_traps', 'farm_photos', 'dg_my_requests', 'dg_people', 'dg_day', 'greenhouse_days', 'greenhouse_day', 'person_history',
   'mcp_team', 'mcp_call_log', 'mcp_act_detail',   // Farm setup › AI (0242, 0271): reads
   'roadmap',   // the franchisor's roadmap board and questions (0292): the read; its saves and deletes are writes
+  'chart_views',   // the saved graphs of FarmNet's sensors (29 Dec 2026): a read; save_chart_view and remove_chart_view are not
   'log_board', 'farm_log', 'bay_page', 'cultivar_yield', 'drain_now',   // the farm log and a bay's page (28 Dec 2026): reads; log_harvest, log_drain, log_treatment, log_planting, log_remove, save_seedling_line are writes
+  'robot_map_view', 'robot_place', 'robot_day', 'robot_door',   // the robot's page in Scouting (20261229100000, 20261229103000): reads, nothing there writes
   'farm_cameras',   // the fixed cameras of the farms, rows since 0309: the read; camera_assign and camera_unassign are writes
 ]);
 const DATA_CACHE = 'fbc-data';   // sw.js leaves caches with this prefix alone
@@ -607,6 +609,12 @@ export async function askAi(body, more, { wait = () => pause(1000 + Math.random(
 }
 
 export const select = (table, query) => api(`/rest/v1/${table}?${query}`);
+// Is this table in the database yet? A page may be published before its migration is applied: its way in waits for it. Asked once a session
+const known = new Map();
+export const hasTable = t => known.get(t) ?? known.set(t, select(t, 'select=farm_id&limit=1').then(() => true, e => {
+  if (e?.status !== 404) known.delete(t);
+  return e instanceof ApiError && e.status !== 404 && e.status !== 0;
+})).get(t);
 
 export const patch = (table, query, body) =>
   api(`/rest/v1/${table}?${query}`, {

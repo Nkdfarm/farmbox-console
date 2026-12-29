@@ -527,7 +527,7 @@ async function send(text, opts = {}) {
   }
   if (!opts.voice) mic?.hush();
   sending = true;   // before the first await: a second Enter, or a phrase, while the first reads the database is refused
-  try { return await sendNow(text, opts); } finally { sending = false; }
+  try { paintDrawer(); return await sendNow(text, opts); } finally { sending = false; paintDrawer(); }
 }
 async function sendNow(text, opts) {
   const c = convo(), key = ckey();
@@ -581,7 +581,7 @@ async function sendNow(text, opts) {
   }
   busyRow.hidden = true; sendBtn.disabled = false; checkBtn.disabled = false; sending = false;
   save(key); paint();
-  if (closed() && ctx.farm()?.id === f.id && key === ckey()) setFrac(AUTO);   // closed meanwhile: the answer is here, show it
+  if (closed() && ctx.farm()?.id === f.id && key === ckey()) { unseen = true; paintDrawer(); }   // closed meanwhile: the mark's dot says the answer is here (29 Dec 2026: it no longer pops open over the page)
   // a typed question or To check: read aloud only when this device asks for every answer (a spoken one is read by the mic itself)
   if (out && !opts.voice && readAllOn() && key === ckey()) mic?.read(out.reply, out.cards);
   return out;
@@ -640,6 +640,7 @@ function setFrac(f, keep = true) {
   frac = Math.max(0, Math.min(MAX, f));
   if (frac > 0) lastOpen = frac;
   band.classList.toggle('closed', frac === 0);
+  paintDrawer();
   if (frac === 0) mic?.cancel();   // closed: nothing keeps recording or reading unseen
   band.style.height = frac === 0 ? '' : Math.round(frac * screenH()) + 'px';
   grip.setAttribute('aria-valuenow', String(Math.round(frac * 100)));
@@ -652,7 +653,8 @@ function loadFrac() {
   let v = null;
   try { v = JSON.parse(pref.get(bandKey()) || 'null'); } catch { /* none */ }
   lastOpen = v && v.open > 0 ? Math.min(MAX, v.open) : AUTO;
-  setFrac(v ? Number(v.f) || 0 : 0, false);
+  setFrac(0, false);   // a drawer over the page (29 Dec 2026): it opens when asked for, at the person's last height
+
 }
 const snap = f => f < 0.12 ? 0 : SNAPS.reduce((a, x) => Math.abs(x - f) < Math.abs(a - f) ? x : a, SNAPS[1]);
 function openBand() { setFrac(lastOpen || AUTO); }
@@ -787,12 +789,36 @@ function shapeChips() {
 }
 
 // closed, the band says in one line what the assistant last said (or that it is thinking)
+// since 29 Dec 2026 the closed band is not on screen: the line is the mark's tooltip, and the mark's dot says that an answer
+// came while the drawer was closed (seen: the last answer the person had on screen)
+let unseen = false;   // an answer came in this tab while the drawer was closed
 function paintPeek() {
   if (!peek) return;
   const last = mode === 'chat' ? [...convo().view].reverse().find(v => v.role === 'assistant') : null;
   peek.textContent = sending ? 'Reading the farm and thinking…'
     : last ? words(last.text).replace(/[*`#]/g, '').replace(/^\s*(?:[-•]\s+)?\[[+~=\-]\]\s*/gm, '').split('\n').find(l => l.trim()) || '' : '';   // no label and no hint (owner, 19 Nov 2026)
+  paintDrawer();
 }
+
+// ── the drawer and the rail's mark (29 Dec 2026, owner: "the AI bar opens from the Naked Heart logo") ─────────────────
+function paintDrawer() {
+  if (!band) return;
+  const open = frac > 0;
+  band.parentElement?.classList.toggle('open', open);
+  if (open) unseen = false;
+  const mark = document.getElementById('aiMark');
+  if (!mark) return;
+  mark.setAttribute('aria-expanded', String(open));
+  mark.classList.toggle('is-open', open);
+  mark.classList.toggle('is-busy', !!sending);
+  const fresh = !open && unseen;
+  const dot = mark.querySelector('.rail-ai-dot');
+  if (dot) dot.hidden = !fresh;
+  const line = peek?.textContent || '';
+  mark.title = (open ? 'Close the assistant (Ctrl+J or Esc)' : 'Ask the assistant (Ctrl+J)') + (line && !open ? ' — ' + line : '');
+  mark.setAttribute('aria-label', fresh ? 'Assistant — a new answer' : 'Assistant');
+}
+export function toggleAssistant() { if (band) setOpen(closed()); }
 
 export function initAssistant(context) {
   ctx = context;
@@ -873,6 +899,17 @@ export function initAssistant(context) {
   band.after(grip);
   wireGrip();
   setFrac(0, false);
+  // the mark opens and closes it; Ctrl+J from anywhere; Esc closes it from inside it, or from nowhere in particular
+  document.getElementById('aiMark')?.addEventListener('click', toggleAssistant);
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'j' || e.key === 'J')) {
+      if (!ctx.farm() || document.getElementById('shell')?.hidden || (closed() && document.querySelector('dialog[open], [aria-modal="true"]'))) return;   // signed in, nothing modal over the page
+      e.preventDefault(); toggleAssistant(); return;
+    }
+    if (e.key !== 'Escape' || e.defaultPrevented || closed() || document.querySelector('dialog[open], [aria-modal="true"]')) return;
+    const t = e.target;
+    if (t === document.body || t === document.documentElement || band.parentElement.contains(t)) { setOpen(false); document.getElementById('aiMark')?.focus(); }
+  });
 
   initReports({
     farm: () => ctx.farm(),
@@ -890,7 +927,7 @@ export function initAssistant(context) {
 }
 
 // signed in (or another person on this tab): their own height on this screen, their conversation
-export function assistantReady() { mode = 'chat'; ctxOff = { page: false, units: false }; prune(); loadFrac(); paint(); loadBuildPerm(); }
+export function assistantReady() { mode = 'chat'; ctxOff = { page: false, units: false }; prune(); loadFrac(); unseen = false; paint(); loadBuildPerm(); }
 // another page or another choice of units: the chips follow, and what was dropped comes back
 // one conversation across pages (P2): the answers on screen stay as they are; only the chips follow the page
 let shownKey = '';

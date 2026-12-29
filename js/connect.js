@@ -21,6 +21,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 import { openFast, rpc, URL_BASE } from './api.js';
 import { loading, el, pageHead, drawer, field, selectBox, toast, busy, confirmDrawer, cropAvatar, pref, icon, farmDate, ymd, ago, farmWhen, once, emptyState, fmtNum, fmtDate } from './ui.js';
+import { openRobotDoor } from './robotdoor.js';
 
 const niceDay = s => s ? fmtDate(String(s).slice(0, 10), { weekday: 'short' }) : '—';
 const daysAgo = n => { const t = farmDate(); return ymd(new Date(t.getFullYear(), t.getMonth(), t.getDate() - n)); };
@@ -464,6 +465,8 @@ function paintDevices(mount, farm, d) {
         const nk = el('button', 'btn btn-sm', v.key_set ? 'New key' : 'Add a key'); nk.onclick = () => newKey(mount, farm, v);
         // a box gets its key from a setup code, typed in its installer (a key shown here would have to be copied by hand)
         if (v.kind === 'box') act.append(ed); else act.append(ed, nk);
+        // what a robot may do with its key (20261229110000): every right off until an admin switches it on
+        if (v.kind === 'robot') { const rt = el('button', 'btn btn-sm', 'What it may do'); rt.onclick = () => openRobotDoor(farm.id, v.id, v.name); act.append(rt); }
       }
       tr.append(name, el('td', null, KIND_NAME[v.kind] || v.kind), el('td', null, [v.zone, v.system, v.area].filter(Boolean).join(' · ') || 'the farm'),
                 state, el('td', 'hint', ago(v.last_seen_at)), el('td', 'num', String(v.readings_24h || 0)), key, act);

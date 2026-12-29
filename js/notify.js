@@ -8,7 +8,7 @@
 // permission is asked only when the person turns them on. No new server function and no push service: a light poll of reads
 // the console already makes, every 2 minutes, while signed in, never in the entrance screen (kiosk) or the farm box.
 //
-// installNotify(api): api = { farm: () => farm, go?: route => void, units?: farm => [unit, …] }. Does nothing until called;
+// installNotify(api): api = { farm: () => farm, go?: (route, unitId) => void, units?: farm => [unit, …] }. Does nothing until called;
 // without opt-in it reads nothing. Returns { poll, remove }.
 // renderNotifySettings(container): the switch and the four kinds, for the gear drawer.
 //
@@ -45,11 +45,11 @@ const seenPut = s => pref.set(`${SEEN}:${uid()}`, JSON.stringify([...s].slice(-3
 
 let state = null;   // { api, timer, baseline:Set<farmId>, running }
 
-async function show(title, body, tag, route) {
+async function show(title, body, tag, route, unit) {
   const opts = { body, tag, icon: 'icons/icon-192.png', data: { route } };
   try {
     const n = new Notification(title, opts);   // a desktop tab or window: a click brings it forward and opens the page
-    n.onclick = () => { try { window.focus(); } catch { /* ok */ } if (route) (state?.api?.go ? state.api.go(route) : (location.hash = '#/' + route)); n.close(); };
+    n.onclick = () => { try { window.focus(); } catch { /* ok */ } if (route) (state?.api?.go ? state.api.go(route, unit) : (location.hash = '#/' + route)); n.close(); };
     return;
   } catch { /* a phone's browser only allows it through the service worker */ }
   try { const reg = await navigator.serviceWorker?.getRegistration?.(); await reg?.showNotification?.(title, opts); } catch { /* refused */ }
@@ -66,7 +66,7 @@ async function check(unit, kinds, seen, told) {
     const { ask } = await import('./farmnet/shell.js');            // loaded only now, and only for a person who opted in
     const now = await ask(unit, 'alarms_now');
     (Array.isArray(now) ? now : []).forEach(a => found.push({ key: `alarm:${unit.id}:${a.TP}|${a.DES}|${a.STM}`,
-      title: `FarmNet alarm · ${unit.name || ''}`.replace(/ · $/, ''), body: [a.TP, a.DES].filter(Boolean).join(' · ') || 'A new alarm', route: 'farmnet/alarms' }));
+      title: `FarmNet alarm · ${unit.name || ''}`.replace(/ · $/, ''), body: [a.TP, a.DES].filter(Boolean).join(' · ') || 'A new alarm', route: 'farmnet/irrigation/alarms' }));
   })().catch(() => { /* FarmNet not answering: next time */ }));
   // `always`: told even on the first pass — a refill forgotten yesterday is what somebody opening the console must hear.
   // Choices kept before this kind existed have no 'refill': on
@@ -97,7 +97,7 @@ async function check(unit, kinds, seen, told) {
   for (const f of found) {
     if (seen.has(f.key)) continue;
     seen.add(f.key);
-    if ((f.always || !first) && told.length < 4) told.push(f);                  // at most four a pass; the rest are in the pages
+    if ((f.always || !first) && told.length < 4) told.push({ ...f, unit: unit.id });                  // at most four a pass; the rest are in the pages
   }
 }
 
@@ -111,7 +111,7 @@ async function poll() {
     const seen = seenGet(), told = [];
     await Promise.all(unitsOf(farm).map(u => check(u, kinds, seen, told)));
     seenPut(seen);
-    for (const f of told) await show(f.title, f.body, f.key, f.route);
+    for (const f of told) await show(f.title, f.body, f.key, f.route, f.unit);
   } finally { if (state) state.running = false; }
 }
 

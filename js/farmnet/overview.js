@@ -1,10 +1,7 @@
-// FarmNet shared helpers: the plan of each farm's bays (Farm view), live values and history, and the centre and mixer buttons (Irrigation, Mixing). The Overview tab itself is gone (17 Dec 2026).
-import { lineChart } from '../connect.js';
-import { el, fmtNum } from '../ui.js';
-import { pause, resume, startIrrigation, startMixing, stop } from './commands.js';
+// FarmNet shared helpers: the plan of each farm's bays (Farm view), live values, and the mixer buttons (mixer-panel.js). The Overview tab itself is gone (17 Dec 2026).
+import { pause, resume, startMixing, stop } from './commands.js';
 import { tagCmd } from '../registry.js';
-import { LIGHT_TIP, WM2, isKlux, toWm2 } from './light.js';
-import { GROUPS, NO_SENSOR, ask, bad, btn, colour, isReplay, fnTime, nowLocal, num } from './shell.js';
+import { NO_SENSOR, ask, btn, num } from './shell.js';
 
 // live values of any number of sources: the function takes 2000 characters of ids a call, so several calls when needed
 export async function realOf(farm, ids) {
@@ -113,59 +110,7 @@ export function planOf(P, src) {
 
 export const valueOf = (real, s) => { if (!s) return null; const n = num(real.find(x => x.id === s.id)?.value); return n === null || NO_SENSOR(n) ? null : n; };
 
-export function liveVals(list, real) {
-  const row = el('div', 'cx-vals');
-  list.forEach(p => {
-    const r = real.find(x => x.id === p.id);
-    const n = num(r?.value);
-    const unit = r?.unit || p.unit, lit = isKlux(unit), dec = Math.min(Math.max(p.dec, 0), 3);
-    const s = n === null || NO_SENSOR(n) ? '—' : lit ? fmtNum(toWm2(n), 0) : fmtNum(n, dec);
-    const v = el('div', 'cx-val');
-    v.title = [GROUPS[p.group], ...p.path, p.label].filter(Boolean).join(' › ') + (lit ? ` · ${LIGHT_TIP}${s === '—' ? '' : `. FarmNet: ${fmtNum(n, dec)} ${unit}`}` : '');
-    v.append(el('span', 'cx-v', s), el('span', 'cx-u', s === '—' ? '' : lit ? WM2 : unit), el('span', 'cx-l', `${p.label} · ${p.path[p.path.length - 1] || ''}`));
-    row.append(v);
-  });
-  return row;
-}
-
-// history of the chosen sensors, one chart per unit (℃ together, % together…), at most `charts`
-const histMemo = new Map();
-export async function history(farm, pins, minutes, charts) {
-  const byUnit = [];
-  pins.forEach(p => { let g = byUnit.find(x => x.unit === p.unit); if (!g) byUnit.push(g = { unit: p.unit, list: [] }); g.list.push(p); });
-  const groups = byUnit.filter(g => g.unit).slice(0, charts);
-  const span = minutes > 1440 ? `${Math.round(minutes / 1440)} days` : `${Math.round(minutes / 60)} h`;
-  return Promise.all(groups.map(async (g, gi) => {
-    const ids = g.list.map(p => p.id).join(',');
-    const key = `${farm.id}|${ids}|${minutes}`;
-    let m = histMemo.get(key);
-    if (isReplay()) m = { at: 0, p: ask(farm, 'source_history', { srcId: ids, startTime: nowLocal(minutes), endTime: nowLocal(0) }) };   // the kept copy: never memoised
-    else if (!m || Date.now() - m.at > 5 * 60000) {           // history moves slowly: asked again after 5 min
-      m = { at: Date.now(), p: ask(farm, 'source_history', { srcId: ids, startTime: nowLocal(minutes), endTime: nowLocal(0) }) };
-      histMemo.set(key, m);
-      m.p.catch(() => histMemo.delete(key));
-    }
-    let d;
-    try { d = await m.p; } catch (e) { return bad(`History (${g.unit}): ${e.message}`); }
-    const order = (d?.idList || []).map(x => x.id);
-    const rows = d?.dataList || [], lit = isKlux(g.unit);
-    const series = g.list.map((p, i) => {
-      const col = order.indexOf(p.id);
-      const pts = col < 0 ? [] : rows.map(r => [fnTime(r[0]), num(r[col + 1])]).filter(([t, v]) => t !== null && v !== null && !NO_SENSOR(v)).map(([t, v]) => [t, lit ? toWm2(v) : v]);
-      return { name: `${p.label} · ${p.path[p.path.length - 1] || ''}`, colour: colour(i + gi * 3), pts };
-    });
-    return lineChart(series, {}, `${lit ? WM2 : g.unit} · last ${span}`, lit ? 0 : Math.min(Math.max(g.list[0].dec, 0), 2));
-  }));
-}
-
 // each button carries its registry command (data-cmd: where the replay of an AI build finds it, P5)
-export const centreButtons = (ctx, c) => [
-  tagCmd(btn('Start a program…', () => startIrrigation(ctx, c)), 'irrigation_program_start'),
-  tagCmd(btn('Pause…', () => pause(ctx, c, null)), 'irrigation_pause'),
-  tagCmd(btn('Resume', () => resume(ctx, c, null)), 'irrigation_resume'),
-  tagCmd(btn('Stop the run', () => stop(ctx, c, null), 'btn btn-sm btn-danger'), 'irrigation_stop')];
-// what a page drawn before its lists still offers (shell.js, ctx.partly): these ask nothing of the lists
-export const urgentButtons = (ctx, c) => centreButtons(ctx, c).slice(1);
 export const mixerButtons = (ctx, c, f) => [
   tagCmd(btn('Start mixing…', () => startMixing(ctx, c, f)), 'fert_program_start'), tagCmd(btn('Pause…', () => pause(ctx, c, f)), 'fert_pause'),
   tagCmd(btn('Resume', () => resume(ctx, c, f)), 'fert_resume'), tagCmd(btn('Stop', () => stop(ctx, c, f), 'btn btn-sm btn-danger'), 'fert_stop')];

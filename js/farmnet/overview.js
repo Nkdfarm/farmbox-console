@@ -1,7 +1,5 @@
-// FarmNet shared helpers: the plan of each farm's bays (Farm view), live values, and the mixer buttons (mixer-panel.js). The Overview tab itself is gone (17 Dec 2026).
-import { pause, resume, startMixing, stop } from './commands.js';
-import { tagCmd } from '../registry.js';
-import { NO_SENSOR, ask, btn, num } from './shell.js';
+// FarmNet shared helpers: the plan of each farm's bays (Farm view), and live values. The Overview tab itself is gone (17 Dec 2026).
+import { NO_SENSOR, ask, num } from './shell.js';
 import { findMeasures } from '../farmview/roofwindmath.js';
 
 // live values of any number of sources: the function takes 2000 characters of ids a call, so several calls when needed
@@ -113,8 +111,3 @@ export function planOf(P, src) {
 }
 
 export const valueOf = (real, s) => { if (!s) return null; const n = num(real.find(x => x.id === s.id)?.value); return n === null || NO_SENSOR(n) ? null : n; };
-
-// each button carries its registry command (data-cmd: where the replay of an AI build finds it, P5)
-export const mixerButtons = (ctx, c, f) => [
-  tagCmd(btn('Start mixing…', () => startMixing(ctx, c, f)), 'fert_program_start'), tagCmd(btn('Pause…', () => pause(ctx, c, f)), 'fert_pause'),
-  tagCmd(btn('Resume', () => resume(ctx, c, f)), 'fert_resume'), tagCmd(btn('Stop', () => stop(ctx, c, f), 'btn btn-sm btn-danger'), 'fert_stop')];

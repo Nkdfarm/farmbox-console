@@ -9,7 +9,7 @@
 // Bump CACHE when the shell changes; the old one is deleted on activate.
 // TAG is the ?v= index.html puts on styles.css and app.js: the two must match
 // (the precached URL is the requested URL), so bump both together.
-const TAG = '20261229o';
+const TAG = '20261229p';
 const CACHE = 'farmbox-console-' + TAG;
 
 const SHELL = [
@@ -127,7 +127,6 @@ const SHELL = [
   './js/yield.js',
   // the parts of the split pages (16 Nov 2026): each page's entry module imports them
   './js/farmnet/commands.js',
-  './js/farmnet/mixer-panel.js',
   './js/farmnet/irrigation.js',
   './js/farmnet/light.js',
   './js/farmnet/overview.js',
@@ -174,7 +173,6 @@ const SHELL = [
   './js/camerapage.js',
   './js/farmnet/suncycle.js',
   './js/farmnet/mixing.js',
-  './js/farmnet/tankrefill.js',
   './js/farmnet/cleaning.js',
   './js/farmnet/cleaning-plan.js',
   './js/farmnet/windows-plan.js',

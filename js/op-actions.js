@@ -167,12 +167,11 @@ export function stopped(n, what, why) {
 // ── class B: the compensating action, where it makes sense (the server decides: app.op_compensation) ───────────
 export function undoneBy(o) {
   switch (o.command) {
-    case 'fert_program_start': return 'Undone by Stop, in the mixer\'s panel on FarmNet › Irrigation';
+    case 'fert_program_start': return 'Stopped on FarmNet, or at the machine';
     case 'refill_start': return 'Undone by Finish refill on FarmNet › Irrigation';
-    case 'refill_end': return 'Undone by Refill mode, on the mixer\'s box of FarmNet › Irrigation';
+    case 'refill_end': return 'Undone by the refill icon, on the mixer\'s box of FarmNet › Irrigation';
     case 'mix_set': return 'Undone by its switch, or by setting the old levels again, on FarmNet › Irrigation';
     case 'water_add': return 'Undone by deleting the program on FarmNet';
-    case 'tank_refill_set': return 'Undone by setting the old levels again, with the settings icon of the tank on FarmNet › Irrigation';
     case 'disi_set': return 'Undone by its switch on FarmNet › Irrigation (the pencil of the disinfector)';
     case 'vent_side_set': return 'Undone by setting the old angle again in the panel of a window of that side on the Farm view';
     case 'vent_storm_set': return 'Undone by setting the old limits again in the window\'s panel on the Farm view';

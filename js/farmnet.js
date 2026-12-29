@@ -10,7 +10,7 @@
 //   Irrigation  the water's way (tanks drawn to their level), today's programs on a clock, the recipes
 //               drawn and, for the Admin and Farm manager, changed (20 Nov 2026); runs
 //               A sun-cycle program opens its own simple panel (farmnet/suncycle.js, 21 Nov 2026)
-//   (Mixing     went on 29 Dec 2026: the mixer's side panel on Irrigation, farmnet/mixer-panel.js)
+//   (Mixing     went on 29 Dec 2026: its programs are lines of Irrigation's clock)
 //   Climate     each zone's devices and their state; its setpoints
 //   Sensors     every signal source FarmNet has, live values and history
 //   Alarms      now, and the past ones
@@ -19,7 +19,7 @@
 // The Overview tab was removed on 17 Dec 2026 (#/farmnet/overview opens Irrigation); farmnet/overview.js keeps
 // the helpers other pages share.
 // The farm's Admin and Farm manager also get the commands: start an irrigation
-// or a mixing program by hand, pause, resume, stop the current run, change a
+// or a mixing program by hand, stop the mixer for a tank refill, change a
 // zone's setpoints. Each one is confirmed here, checked again in the function
 // (no deleting, no device settings, no shutting the system down) and logged.
 // Farm setup › FarmNet & sensors (Connections until 17 Dec 2026) keeps what comes in through `ingest`.

@@ -81,7 +81,7 @@ export function drawer(title, subtitle, opts = {}) {
   box.append(head, body, footer);
   // opened from the photo viewer (z 60): above it, or it opened unseen behind the photo (0.7.162)
   if (document.querySelector('.viewer')) { scrim.style.zIndex = '62'; box.style.zIndex = '63'; }
-  // an emergency control's drawer (FarmNet's Pause, Resume, Stop and their confirms, opened with { emergency: true })
+  // an emergency control's drawer (opened with { emergency: true }; none is since 29 Dec 2026)
   // stays usable while an AI build locks the console (AI build mode P5). Only those: a drawer that something else opens
   // during the lock (a late answer, a background read) is locked like the page
   if (opts.emergency) { scrim.dataset.emergency = ''; box.dataset.emergency = ''; }
@@ -546,10 +546,8 @@ const ICONS = {
   arrowUp: '<path d="M12 20V5"/><path d="m6 11 6-6 6 6"/>',
   pin: '<path d="M20 10c0 5-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 15 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
   external: '<path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
-  stopRun: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
   // a stock tank being filled: refill mode
   refill: '<path d="M5 10v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9"/><path d="M12 3v9M8.5 8.8L12 12.3l3.5-3.5M5 16.5h14"/>',
-  sliders: '<path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.6"/><circle cx="10" cy="17" r="2.6"/>',
   droplet: '<path d="M12 2.7c-2.3 3-6 7.4-6 11.3a6 6 0 0 0 12 0c0-3.9-3.7-8.3-6-11.3z"/>',
   cpu: '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/>',
   camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3Z"/><circle cx="12" cy="13" r="3.5"/>',

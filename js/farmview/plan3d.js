@@ -123,7 +123,7 @@ export async function drawPlan3d(slot, fv) {
     t.tag.append(el('b', null, 'UV'), el('span', null, !d ? (state ? 'not in FarmNet' : '…') : `${d.uv === 'on' ? 'on' : d.uv === 'off' ? 'off' : '—'} · ${d.run ? 'running' : 'stopped'}`));
   });
   const mix = eq.find(e => e.kind === 'mixer');
-  if (mix) add('mix', '#/farmnet/irrigation/mixing', mix.name + ': its programs and runs', toModel(mix.s, mix.d, mix.h + 0.6), t => {
+  if (mix) add('mix', '#/farmnet/irrigation', mix.name + ': Irrigation', toModel(mix.s, mix.d, mix.h + 0.6), t => {
     const m = state?.mixers?.[0];
     t.tag.textContent = '';
     t.tag.append(el('b', null, 'Mixer'), el('span', null, !m ? (state ? 'not in FarmNet' : '…') : `EC ${fmt(num(m.ec), 2)} · pH ${fmt(num(m.ph), 1)}`));

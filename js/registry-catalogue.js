@@ -278,13 +278,6 @@ const FARMNET = [
     hint: 'A person only: a mixing program with no recipe that never starts by itself, one a tank; fert_program_start runs it, for the minutes the person gives.',
     preview: a => `Add a water-only filling of tank ${a.changes?.tank}` },
 
-  // the automatic refill of a water-in tank (owner, 29 Dec 2026): its two levels. A person's: too high overflows it (ai-coverage.json)
-  { name: 'tank_refill_set', family: 'water', label: 'Change the automatic refill of a tank', pages: IRR, revert: 'B', stageable: false,
-    args: { id: centre, devId: { type: 'int', required: true, min: 0, label: 'the tank number' }, changes: { type: 'object', required: true, label: 'What changes', fields: {
-      start: { type: 'int', min: 0, max: 1000, label: 'the level it starts at, cm' }, stop: { type: 'int', min: 0, max: 1000, label: 'the level it stops at, cm' } } } },
-    hint: 'A person only: the levels at which a raw-water tank starts and stops refilling by itself. Its pump, valves and sensors are changed on FarmNet.',
-    preview: a => `Refill of tank ${a.devId}: ${[a.changes?.start !== undefined ? `starts at ${a.changes.start} cm` : '', a.changes?.stop !== undefined ? `stops at ${a.changes.stop} cm` : ''].filter(Boolean).join(', ')}` },
-
   // the disinfector (the Dismart; owner, 19 Dec 2026): its program's days and times, or its on/off, and the two temperatures of
   // the chiller. A copy is kept before each (0312): put back (A). A person's: the AI never proposes them (ai-coverage.json)
   { name: 'disi_set', family: 'water', label: 'Change a cleaning program', pages: IRR, revert: 'A', stageable: false,

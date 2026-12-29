@@ -278,6 +278,8 @@ th.right, td.right { text-align: right; }
 }
 /* refill mode (19 Dec 2026): the bar on every page and the panel on FarmNet › Irrigation */
 .refill-bar { font-weight: 500; }
+/* on Irrigation the panel of the same refill says it, read live: not twice. Two rows: another unit's refill is open too, the bar stays */
+body:has(#page .refill-panel) .refill-bar:not(:has(.refill-row + .refill-row)) { display: none; }
 .refill-bar.is-bad { background: var(--error-bg); color: var(--error); }
 .refill-row { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; }
 .refill-row a { color: inherit; font-weight: 600; text-decoration: underline; }
@@ -4796,28 +4798,12 @@ body.ai-locked:not(.ai-reporting) .ai-drawer.open { display: none; }
 :root[data-size="phone"] .fn-alarms-chip .fn-alarms-word { display: none; } :root[data-size="phone"] .fn-alarms-chip { min-height: 34px; }   /* a phone: the sign and the number */
 .fn-alarms-body { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 14px 12px; }
 
-/* the two icons on the mixer's box: Stop the run, Refill mode (29 Dec 2026) */
+/* the one icon on the mixer's box: the tank refill (29 Dec 2026) */
 .ir-mixer .fc-unit-head { flex-wrap: wrap; justify-content: flex-start; }
-.ir-acts { display: flex; gap: 4px; margin-left: auto; }
-.ir-act { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--divider); border-radius: 8px; background: none; color: var(--text-muted); cursor: pointer; }
+.ir-act { display: grid; place-items: center; width: 28px; height: 28px; flex: none; margin-left: auto; padding: 0; border: 1px solid var(--divider); border-radius: 8px; background: none; color: var(--text-muted); cursor: pointer; }
 .ir-act svg { width: 15px; height: 15px; }
 .ir-act:hover { color: var(--text); border-color: var(--border); }
-.ir-act.is-stop { color: var(--error); }
-.ir-act.is-stop:hover { background: var(--error-bg); border-color: var(--error); color: var(--error); }
-@media (hover: none) { .ir-act { width: 40px; height: 40px; } .ir-acts { gap: 8px; } }
-@media (hover: hover) { .ir-mixer .ir-act { width: 25px; height: 25px; } .ir-mixer .ir-acts { gap: 2px; } .ir-mixer .fc-unit-head { gap: 6px; } }   /* three icons on the line of its name */
-.mx-now .fc-btns { margin-top: 10px; }
-.mx-runs { display: flex; flex-direction: column; }
-.mx-run { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--divider); }
-.mx-run > div { display: flex; flex-direction: column; } .mx-run > div:nth-child(2) { align-items: flex-end; font-variant-numeric: tabular-nums; }
-.mx-why { flex: 1 0 100%; }
-body:is(.ai-locked, .ai-reporting) .mx-rest { opacity: .5; }
-.ir-tank-w { position: relative; display: flex; }          /* a tank and its settings icon: beside its button, over its corner */
-.ir-tank-w > .ir-gear { position: absolute; top: 5px; right: 5px; width: 26px; height: 26px; background: var(--surface-2); }
-.ir-tank-w .ir-tank-svg { margin-right: 24px; }
-.ir-split .ir-tank-w, .ir-flow .ir-stage-items > .ir-tank-w { flex: 1; }
-@media (hover: none) { .ir-tank-w > .ir-gear::before { content: ''; position: absolute; inset: -6px -5px -9px -9px; } }   /* a finger's room, the drawing not covered */
-.ir-no-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+@media (hover: none) { .ir-act { width: 40px; height: 40px; } }
 
 /* ── FarmNet › Irrigation › Sensors: any sensor on one graph (farmnet/explorer.js, 29 Dec 2026) ── */
 .fn-live:not(:has(.fn-page)) + .fx { display: none; }

@@ -203,7 +203,7 @@ export function drawPlan(slot, fv) {
     eg.append(svgEl('path', { d: `M ${X(col.s0 + 0.5 + cardW)} ${Y(top - rowH / 2 + 0.3)} L ${X(q.s - (q.r || q.w / 2))} ${Y(q.d)}` }, 'fv-eq-lead'));
     const node = el('div', 'fv-eq fv-eq-' + q.kind);
     node.append(el('div', 'fv-eq-name', q.name), el('div', 'fv-eq-val', '—'), el('div', 'fv-eq-sub', ''));
-    go(node, q.kind === 'mixer' ? '#/farmnet/irrigation/mixing' : '#/farmnet/irrigation', 'sensors');
+    go(node, '#/farmnet/irrigation', 'sensors');
     place(node, col.s0 + 0.5, top, M(cardW)).style.height = M(rowH - 0.6) + 'px';
     equip.set(q.id, node);
   });

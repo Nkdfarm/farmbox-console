@@ -292,7 +292,7 @@ function refreshBehind(k, load, log = false) {
 // the page failed lately counts as fallen back on (the badge says its age).
 // A page that opens on its live values (liveFirst, 22 Dec 2026: Irrigation waited for three rounds of reads, 5.4 s) draws every
 // list kept less than OPEN_MAX ago and reads it again behind; `lists` is told of each one still on its way (keptAtOf says its
-// age too), so the page says so and has nothing to press but Stop the run until they have come — each part as its own
+// age too), so the page says so and has nothing to press until they have come — each part as its own
 // lists come (opts.parts, ctx.waits), and what only shows what ran (history) keeps nothing locked.
 let lists = null;   // the draw under way, when it may be drawn before its lists: { first, since: when the page opened, at: the oldest one still on its way, parts, late: key → its part }
 function keptForNow(k, max, load, slow = false, log = false, whole = null) {
@@ -641,13 +641,8 @@ export function page(mount, farm, blurb, draw, opts = {}) {
 // a page drawn before its lists: nothing in it takes a press, a key or a selection, except the head of its cards and a block
 // that says which part it needs (data-fn-part), once that part has come
 // (the zone chips lifted into the tool bar and the alarms line need no list: never locked, 29 Dec 2026)
-// (Stop the run, an icon inside the water path: what holds it is locked piece by piece around it, 29 Dec 2026)
-const lock = (x, on) => {
-  if (x.classList.contains('is-urgent')) return;
-  if (on && x.querySelector('.is-urgent')) [...x.children].forEach(k => lock(k, on)); else x.inert = on;
-};
 const lockLists = (body, waits) => [...body.children].filter(c => !c.classList.contains('tb-lift') && !c.classList.contains('fn-alarms')).forEach(c => (c.classList.contains('fc-card')
-  ? [...c.children].forEach(x => lock(x, (!x.classList.contains('fc-head') || x.classList.contains('fc-subhead')) && waits(x.dataset.fnPart))) : c.inert = waits()));
+  ? [...c.children].forEach(x => { x.inert = (!x.classList.contains('fc-head') || x.classList.contains('fc-subhead')) && waits(x.dataset.fnPart); }) : c.inert = waits()));
 async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   const my = ++token;
   const every = opts.every ?? EVERY;
@@ -769,7 +764,7 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
     return;
   }
   // what a person presses must be as FarmNet has it: while a list drawn is still being read again nothing can be pressed (ctx.may
-  // false, lockLists below) but what asks nothing of the lists — ctx.partly: Stop the run, sooner than before.
+  // false, lockLists below).
   // Part by part (22 Dec 2026): waits(part), that part's lists are not all here; waits(), those of any part a press is built on
   // (history is only shown). ctx.programs: the same ctx, whose `may` waits only for the lists every program needs; a program's
   // own reading is waits('program:<its number>')
@@ -777,7 +772,7 @@ async function pageOnce(mount, farm, blurb, draw, opts = {}) {
   const waits = p => !!own && [...own.late.values()].some(x => (p ? needs(p, x) : x !== 'history'));
   // its own members, none inherited: a command is run with a copy of it ({ ...ctx }, registry.js)
   const ctxOf = part => ({
-    farm, get may() { return !!h.may_control && !waits(part); }, get partly() { return !!h.may_control && waits(); }, waits, actions: h.actions || {}, fresh: !opts.quiet,
+    farm, get may() { return !!h.may_control && !waits(part); }, waits, actions: h.actions || {}, fresh: !opts.quiet,
     live: () => mount.isConnected && my === token,
     // after a command: in place, no "Asking…"; everything asked again (not an automatic re-read)
     redraw: () => { if (mount.isConnected) again(true, false); },

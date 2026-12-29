@@ -35,7 +35,7 @@ export async function refillRows(read, now = Date.now(), unit = null) {
 }
 
 // the open refills of a farm: [{ id, centre, mixer, at, by, until, lapsed, unsure }], from those rows. Only refill_end
-// closes one: a Resume sent another way (a card, the mixer's panel on another console) ends the pause, not the refill — somebody
+// closes one: a Resume sent another way (an AI card, FarmNet itself) ends the pause, not the refill — somebody
 // may still be at the tanks, so it stays open, and says so (lapsed). Started twice: the first one's time and name
 export function refillsOf(rows, now = Date.now()) {
   const closed = new Set(), until = new Map(), open = new Map();

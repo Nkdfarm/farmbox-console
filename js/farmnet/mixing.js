@@ -8,7 +8,7 @@
 // On Irrigation the day tank's own picture carries all this since 19 Dec 2026 (owner: "on top we are already the day tank, so
 // just open a window after clicking for selecting the recipe or drag and drop a recipe in this tank"): tankOf says which
 // program fills a drawn tank, fillTank dresses the picture, dropBar is the target shown while a recipe card is dragged from
-// further down the page. The lines (mixingRows) are in the mixer's panel (mixer-panel.js).
+// further down the page. A program that fills no drawn tank has a plain line (mixingRows).
 // A tank may have one more: water alone (recipe None), by hand only, for when its EC is too high (owner, 20 Dec 2026: "a water only
 // program for day tank to run manually for few minutes"). addWater makes it (water_add), its ▶ starts it for the minutes the person gives, with no
 // limit from the level: the tank has an overflow (startWater; owner, 20 Dec 2026).
@@ -194,9 +194,8 @@ export function tankChoices(ctx, c, items, opened) {
     } }))];
 }
 
-// the two levels, in the window: a field each and a bar of the tank. want: { start, stop }, changed here. wrong(), note: a water-in
-// tank's own (tankrefill.js)
-export function levelFields(lim, want, level, { wrong: check = () => levelsWrong(want.start, want.stop, lim), note = 'The sump pumps its water back into this tank too, which can take it over the stop level.' } = {}) {
+// the two levels, in the window: a field each and a bar of the tank. want: { start, stop }, changed here
+export function levelFields(lim, want, level) {
   const box = el('div', 'ir-levels'), bar = el('div', 'ir-lvl'), say = el('div', 'hint');
   const x = cm => `${Math.max(0, Math.min(100, (cm / lim.top) * 100))}%`;
   const ok = el('i', 'ir-lvl-ok'), band = el('i', 'ir-lvl-band');
@@ -206,9 +205,9 @@ export function levelFields(lim, want, level, { wrong: check = () => levelsWrong
   const ends = el('div', 'ir-lvl-ends hint');
   ends.append(el('span', null, '0'), el('span', null, level !== null ? `now ${level} cm` : 'level not read'), el('span', null, `${lim.top} cm`));
   const paint = () => {
-    const wrong = check();
+    const wrong = levelsWrong(want.start, want.stop, lim);
     band.style.left = x(want.start ?? 0); band.style.width = want.stop > want.start ? `calc(${x(want.stop)} - ${x(want.start)})` : '0';
-    say.textContent = wrong || `Fills ${want.stop - want.start} cm each time. ${note}`;
+    say.textContent = wrong || `Fills ${want.stop - want.start} cm each time. The sump pumps its water back into this tank too, which can take it over the stop level.`;
     say.classList.toggle('ir-wrong', !!wrong);
   };
   const one = (key, label) => {

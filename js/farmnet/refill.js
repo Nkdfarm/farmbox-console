@@ -39,7 +39,7 @@ export function paintRefillBar(bar, watched) {
     const row = el('div', 'refill-row'), a = el('a', null, 'Open');
     a.href = '#/farmnet/irrigation';
     const bad = look.warns.filter(x => x.bad).map(x => x.text), unread = look.warns.some(x => x.key === 'unread');
-    row.append(el('b', null, `Refill mode${unit.name ? ' · ' + unit.name : ''}`),
+    row.append(el('b', null, `${bad.length || unread ? 'Tank refill: be careful' : 'Stopped for the tank refill'}${unit.name ? ' · ' + unit.name : ''}`),
       el('span', null, `Since ${fmtTime(r.at)} by ${r.by} (${spanText(Date.now() - r.at)}). ${bad.length ? bad.join('. ') + '.' : unread ? 'FarmNet cannot be read just now: do not rely on the pause.' : `${look.mixer} is paused: crop programs get no feed until the refill is finished.`}`), a);
     return row;
   }));
@@ -52,15 +52,15 @@ const hm = nx => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(String(nx || '')) ? Strin
 export function refillIcon(ctx, c, f, info) {
   if ((info.refills || []).some(r => r.centre === Number(c.id) && r.mixer === Number(f.id))) return null;
   const b = tagCmd(el('button', 'ir-act'), 'refill_start', f.id); b.type = 'button'; b.append(icon('refill'));
-  b.title = `Refill mode…: pause ${f.name} to empty, wash or refill the stock tanks; NFT and ebb-and-flow keep running`;
-  b.setAttribute('aria-label', 'Refill mode…');
+  b.title = `Refill the stock tanks…: stops ${f.name}; NFT and ebb-and-flow keep running`;
+  b.setAttribute('aria-label', 'Refill the stock tanks…');
   b.onclick = () => startRefill(ctx, c, f, info);
   return b;
 }
 
 // info: { refills, programs: [{ p, par, on }], pars: the mixing programs in full }
 function startRefill(ctx, c, f, info) {
-  const d = drawer('Refill mode', `${c.name} · ${f.name}`);
+  const d = drawer('Refill the stock tanks', `${c.name} · ${f.name}`);
   const on = info.programs.filter(x => x.on !== false);
   const fed = on.filter(x => !x.par || takesRecipe(x.par)), plain = on.filter(x => x.par && !takesRecipe(x.par));
   const list = (title, xs, none) => {
@@ -70,20 +70,20 @@ function startRefill(ctx, c, f, info) {
     if (!xs.length) s.append(el('div', 'hint', none));
     return s;
   };
-  d.body.append(el('p', null, `${f.name} will be paused, so nothing is taken from the stock tanks. No program is switched off.`),
+  d.body.append(el('p', null, `${f.name} stops until you finish the refill, so nothing is taken from the stock tanks. No program is switched off.`),
     list(`No feed until you finish`, fed, 'No crop program is on.'), list('Keep running from the day tank', plain, 'None.'));
   // a crop start in the next two hours, on the farm's clock
   const now = farmLocal(new Date().toISOString()).replace('T', ' ').slice(0, 16), soon = farmLocal(new Date(Date.now() + 2 * 3600000).toISOString()).replace('T', ' ').slice(0, 16);
   const due = fed.filter(({ p }) => hm(p.NX) && hm(p.NX).slice(0, 16) >= now && hm(p.NX).slice(0, 16) <= soon);
   if (due.length) d.body.append(el('div', 'note warn', `Due within two hours: ${due.map(({ p }) => `${String(p.NM).trim()} ${hm(p.NX).slice(11, 16)}`).join(', ')}. Best after the last crop irrigation of the day.`));
-  d.body.append(el('div', 'hint', 'The day tank is not filled again meanwhile. Everyone sees that the refill is open; after two hours it is told as forgotten. FarmNet holds the pause for 24 hours at most.'));
+  d.body.append(el('div', 'hint', 'The day tank is not filled again meanwhile. Everyone sees that the refill is open; after two hours it is told as forgotten. FarmNet holds it for 24 hours at most. In an emergency, press the red button on the machine.'));
   if (f.run) d.body.append(el('div', 'note bad', `${f.name} is mixing now: wait until it is idle, then open this again.`));
-  const go = tagCmd(el('button', 'btn btn-primary', `Pause ${f.name}`), 'refill_start', f.id); go.type = 'button'; go.disabled = !!f.run;
+  const go = tagCmd(el('button', 'btn btn-primary', `Stop ${f.name}`), 'refill_start', f.id); go.type = 'button'; go.disabled = !!f.run;
   go.onclick = async () => {
     if (go.disabled) return;
-    busy(go, true, 'Pausing on FarmNet…');
-    try { tell(await runCommand('refill_start', { id: c.id, devId: f.id }, { ctx }), `${f.name} is paused`); }
-    catch (e) { toast(e.message, 'bad'); busy(go, false, `Pause ${f.name}`); changed(); ctx.redraw(); return; }
+    busy(go, true, 'Stopping on FarmNet…');
+    try { tell(await runCommand('refill_start', { id: c.id, devId: f.id }, { ctx }), `${f.name} is stopped for the refill`); }
+    catch (e) { toast(e.message, 'bad'); busy(go, false, `Stop ${f.name}`); changed(); ctx.redraw(); return; }
     d.close(); changed(); ctx.redraw();
   };
   d.footer.append(go);
@@ -116,7 +116,7 @@ export function refillPanel(ctx, c, r, info) {
   const box = el('div', 'refill-panel' + (look.safe ? ' is-safe' : '') + (look.warns.some(x => x.bad) ? ' is-bad' : '')); box.setAttribute('role', 'status');
   const head = el('div', 'fc-head');
   head.append(el('b', 'refill-word', look.safe ? 'Safe to refill' : 'Not safe yet'),
-    el('span', null, `Refill mode since ${fmtTime(r.at)} by ${r.by} · ${spanText(Date.now() - r.at)}${r.unsure ? ' · FarmNet did not answer the pause' : ''}`), el('div', 'spacer'));
+    el('span', null, `${look.mixer}: tank refill since ${fmtTime(r.at)} by ${r.by} · ${spanText(Date.now() - r.at)}${r.unsure ? ' · FarmNet did not answer the pause' : ''}`), el('div', 'spacer'));
   if (ctx.may) {
     const b = tagCmd(el('button', 'btn btn-sm btn-primary', 'Finish refill…'), 'refill_end', r.mixer); b.type = 'button';
     b.onclick = () => finishRefill(ctx, c, r, look.mixer);
@@ -130,6 +130,6 @@ export function refillPanel(ctx, c, r, info) {
 // a start that would draw on the tanks while a refill is open: said, not sent. fed: the program takes a recipe (or is not known)
 export function heldByRefill(ctx, c, fed = true) {
   if (!fed || !refillAt(ctx.refills, c.id)) return false;
-  toast('Refill mode is on: finish the refill first (FarmNet › Irrigation)', 'bad');
+  toast('The stock tanks are being refilled: finish the refill first (FarmNet › Irrigation)', 'bad');
   return true;
 }

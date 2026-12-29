@@ -11,7 +11,7 @@
 //     review everything but the tray, the build line and the emergency controls is inert (pointer-events, aria-disabled,
 //     focus and keys kept out) and dimmed. The emergency controls are the registry's emergency commands (Stop the run,
 //     Pause, Resume) and anything inside a drawer marked data-emergency: ui.js marks a drawer so when it is opened with
-//     { emergency: true } (FarmNet's Pause, Resume and Stop drawers and their confirms, farmnet/commands.js), and only
+//     { emergency: true } (none does since 29 Dec 2026, when FarmNet's Pause, Resume and Stop windows went), and only
 //     then — a drawer anything else opens during the lock is locked too; such a drawer sits above the tray. The console
 //     has no alarm acknowledgement yet; one would carry data-emergency. A drawer opened before the build is locked too;
 //   - the band always has a way out: Stop while building (to review, or ended when nothing was staged), Discard all in

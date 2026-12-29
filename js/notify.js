@@ -77,7 +77,7 @@ async function check(unit, kinds, seen, told, quiet = []) {
     const open = refillsOf(await refillRows(n => rpc('farmnet_commands', { p_farm: unit.id, p_limit: n }, { quiet: true }), Date.now(), unit.id));
     if (!open.length) return;
     (await (await import('./farmnet/refill.js')).refillWatch(unit, open)).forEach(({ refill: r, look }) => look.warns.filter(w => w.bad).forEach(w => found.push({ always: true,
-      key: `refill:${r.id}:${w.key}`, title: `Refill mode · ${unit.name || ''}`.replace(/ · $/, ''), body: w.text, route: 'farmnet/irrigation' })));
+      key: `refill:${r.id}:${w.key}`, title: `Tank refill · ${unit.name || ''}`.replace(/ · $/, ''), body: w.text, route: 'farmnet/irrigation' })));
   })().catch(() => { /* not read: next time */ }));
   if (kinds.issue) jobs.push(rpc('issues', { p_farm: unit.id, p_include_closed: false }).then(d =>
     (d?.issues || []).filter(i => i.severity === 'critical' && i.status !== 'closed').forEach(i => found.push({ key: `issue:${i.id}`,

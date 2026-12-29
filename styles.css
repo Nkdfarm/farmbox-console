@@ -4676,6 +4676,7 @@ button.fm-tile:hover, .fm-tile:focus-visible { border-color: var(--accent); }
 .rb-map { font-size: var(--text-xs); font-weight: 600; color: var(--accent); text-decoration: none; } .rb-map:hover { text-decoration: underline; }
 /* what a robot may do (robotdoor.js) */
 .rd-right { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-bottom: 1px solid var(--divider); } .rd-right .toggle { flex: none; min-width: 58px; }
+.rd-title { margin-top: var(--space-5); } .rd-right.is-act { display: grid; gap: var(--space-2); } .rd-houses { display: flex; flex-wrap: wrap; gap: 6px; } .rd-right .hint.warn { color: var(--warning); }
 .rd-calls { margin-top: var(--space-4); } .rd-call { display: grid; grid-template-columns: 104px 1fr; gap: 0 var(--space-3); padding: 5px 0; font-size: var(--text-sm); } .rd-call > :last-child { grid-column: 2; font-size: var(--text-xs); }
 /* one column: the panel right under the map, the walks after it. A phone held upright turns the map so that the corridor stands on the left (draw.js) */
 :root:is([data-size="phone"], [data-size="tablet"]) .rmap { gap: var(--space-3); }

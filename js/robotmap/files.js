@@ -5,7 +5,8 @@ import { el, num, farmTime, fmtDate } from '../ui.js';
 const BUCKET = 'robot-photos';
 export const SIDE = { left: 'left side', right: 'right side' }, WAY = { in: 'going in', out: 'coming out' };
 const many = (n, one, more) => `${num(n)} ${Number(n) === 1 ? one : more}`;
-// what the robot's vision saw, in words
+// what the robot's vision saw, in words. A picture it never looked at is not one on which it saw nothing
+export const sawWords = seen => sawText(seen) || (seen && Object.keys(seen).length ? 'nothing recognised' : 'not looked at by its vision');
 export function sawText(seen) {
   const x = seen || {}, out = [];
   if (x.plants != null) out.push(many(x.plants, 'plant', 'plants'));

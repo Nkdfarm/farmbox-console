@@ -73,9 +73,15 @@ export function robotDrawing({ onPick }) {
   function paintNames() {
     if (!map || !view) return;
     const st = aisleStates(last.walks), k = scale(), narrow = tight(k), far = (k * 9);
+    // aisles on both sides of a corridor have their entrances face to face: outside them there is room for one name only, so each stands inside its own aisle
+    const ends = map.aisles.map(a => [F.on(a.x0, a.y0), F.on(a.x1, a.y1)]), ahead = e => Math.sign(flat ? e[1][0] - e[0][0] : e[0][1] - e[1][1]), facing = new Set(ends.map(ahead)).size > 1;
     for (let i = fixed.length - 1; i >= 0; i--) if (fixed[i][0].classList.contains('rmap-name')) fixed.splice(i, 1);
-    layer.names.replaceChildren(...map.aisles.map(a => {
-      const [u, v] = F.on(a.x0, a.y0), x = st.get(a.name);
+    layer.names.replaceChildren(...map.aisles.map((a, i) => {
+      const [u, v] = ends[i][0], x = st.get(a.name);
+      if (facing) {
+        const up = ahead(ends[i]) > 0, t = s('text', { class: 'rmap-name-text' + (x ? ' is-' + x.state : ''), 'text-anchor': flat || narrow ? (up ? 'start' : 'end') : 'middle', y: 4 }, a.name), into = up ? 1 : -1;
+        return keep(s('g', { class: 'rmap-name' }, t), flat ? u + into * far : u, flat ? v : v - into * (narrow ? far : far * 1.6), !flat && narrow ? -90 : 0);
+      }
       const t = s('text', { class: 'rmap-name-text' + (x ? ' is-' + x.state : ''), 'text-anchor': flat || narrow ? 'end' : 'middle', y: flat || narrow ? 4 : 9 }, a.name);
       return keep(s('g', { class: 'rmap-name' }, t), flat ? u - far - 30 : u, flat ? v : v + far + 30, !flat && narrow ? -90 : 0);
     }));

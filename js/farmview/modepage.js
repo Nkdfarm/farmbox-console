@@ -8,7 +8,7 @@
 // Reads through askNow (never a kept copy shown as fresh). The kind K:
 //   title, overCmd, state(m) → S (over, overPos, overLeft, moving, autoOn, onValue, offValue, held, onDiy: its on/off follows DIY periods …),
 //   word(S) (the Auto word), auto { name, noneText, lockText(S), start(S) → {…} | null, sliders(S), hint(ed, S), change(from, to, S), changes(m, from, to), askTitle, ask(S, text, to) },
-//   over { title, ask(text, S), end(S), heldText(S), back(S), onOff?: no position, it is on; hours? { list, start } }, now?(S), overWord?(S), off? { text, ask, block }, more?(m, ask, where) (one more read), notes?(m, S, view), blocks, shown, names?
+//   over { title, ask(text, S), end(S), heldText(S), back(S), onOff?: no position, it is on; hours? { list, start } }, now?(S), overWord?(S), off? { text, ask, block }, more?(m, ask, where, unit, zone) (one more read), notes?(m, S, view), blocks, shown, names?
 import { el, drawer, toast, confirmDrawer, fmtTime } from '../ui.js';
 import { askNow, soft, mayChange, farmnetSlow } from '../farmnet/shell.js';
 import { WM2, isKlux, toWm2 } from '../farmnet/light.js';
@@ -68,7 +68,7 @@ export function openMode(fv, { dev, zone, devs = [] }, K, { after } = {}) {
       }
       const got = deviceOf((await askNow(unit, 'climate_params', { ghId: where.ghId, typeId: where.typeId }))?.funList, dev);
       if (!got.status || !got.override) throw new Error(`FarmNet sent no settings for ${dev}`);
-      if (K.more) await K.more(got, (action, args) => askNow(unit, action, args), where);
+      if (K.more) await K.more(got, (action, args) => askNow(unit, action, args), where, unit, zone);
       return got;
     })());
     if (closed || my !== seq || where0 !== where) return false;

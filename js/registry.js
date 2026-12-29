@@ -20,7 +20,7 @@ const COMMANDS = new Map();
 export const REVERT = { A: 'put back', B: 'a compensating action', C: 'final' };
 export const ACTORS = ['human', 'ai'];          // who may run a command from the console
 // every actor of the operation log (0286): an MCP connection writes through mcp.act, the phone and the platform their own way
-export const ACTORS_LOGGED = { human: 'Person', ai: 'AI build', mcp: 'AI connection (MCP)', phone: 'Phone', system: 'Platform' };
+export const ACTORS_LOGGED = { human: 'Person', ai: 'AI build', mcp: 'AI connection (MCP)', phone: 'Phone', system: 'Platform', robot: 'Robot' };
 const TYPES = new Set(['int', 'number', 'string', 'boolean', 'object', 'array', 'date', 'uuid', 'any']);
 // an argument's spec (the AI manual, phase B, 22 Nov 2026: the registry is the one source of what a command takes):
 //   type, required, min/max (a number; the length of a string or a list), enum, label (the argument's name in words),

@@ -2,7 +2,7 @@
 // that zone on that day — and two days side by side. What the vision saw is the robot's word: said on the panel, never a count of the farm.
 import { rpc, cachedRpc } from '../api.js';
 import { el, num, selectBox, drawer, emptyState, loading, farmTime, fmtDate } from '../ui.js';
-import { SIDE, WAY, sawText, signAll, picture } from './files.js';
+import { SIDE, WAY, sawWords, signAll, picture } from './files.js';
 
 const FIRST = 2;                           // pictures of a day shown before "more"
 const CLIMATE = { air_temp: 'Air', rh: 'Humidity', vpd: 'VPD', co2: 'CO₂' };
@@ -65,7 +65,7 @@ export function placePanel({ farm, robot, close }) {
   function figure(p) {
     const f = el('button', 'rmap-fig'); f.type = 'button';
     const cap = el('span', 'rmap-cap');
-    cap.append(el('b', null, sawText(p.seen) || 'nothing recognised'), el('span', 'hint', [farmTime(p.at), side === 'both' && SIDE[p.side], WAY[p.way]].filter(Boolean).join(' · ')));
+    cap.append(el('b', null, sawWords(p.seen)), el('span', 'hint', [farmTime(p.at), side === 'both' && SIDE[p.side], WAY[p.way]].filter(Boolean).join(' · ')));
     f.append(picture(p, where()), cap);
     f.onclick = () => large(p);
     return f;
@@ -75,7 +75,7 @@ export function placePanel({ farm, robot, close }) {
     d.box.classList.add('rmap-drawer');
     d.body.append(picture(p, where(), { cls: 'is-large' }));
     const facts = el('div', 'rb-facts'), row = (k, v) => { if (!v) return; const r = el('div'); r.append(el('span', 'hint', k), el('b', null, v)); facts.append(r); };
-    row('Seen', sawText(p.seen) || 'nothing recognised'); row('Crop', p.seen?.crop);
+    row('Seen', sawWords(p.seen)); row('Crop', p.seen?.crop);
     row('How sure', sure(p.seen)); row('Model', p.seen?.model);
     row('Side', SIDE[p.side]); row('Taken', WAY[p.way]); row('Zone', data.zone?.name);
     d.body.append(facts, el('p', 'hint', 'What the robot’s vision saw is the robot’s word, not a confirmed count.'));

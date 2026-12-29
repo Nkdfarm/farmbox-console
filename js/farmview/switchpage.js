@@ -10,6 +10,7 @@ import { stateOf } from './ventmode.js';
 import { openMode, n1, pct } from './modepage.js';
 import { readChiller } from '../farmnet/cleaning-plan.js';
 import { keptAtOf } from '../farmnet/shell.js';
+import { robotHere, pausedText } from './robothere.js';
 
 const WAYS = ['humid', 'cool', 'custom', 'external'];
 const on = (m, k) => (m[k]?.n('Enable') ?? 0) > 0;
@@ -112,7 +113,7 @@ function kind({ title, thing, care, hours }) {
   // another control of FarmNet's that is on may still start it: never said to stay off then
   const but = S => (S.others.length ? ` ${S.others.join(' and ')} ${S.others.length > 1 ? 'are' : 'is'} also on for it on FarmNet, and may still start it.` : '');
   return {
-    title, overCmd: 'switch_override_set', state: m => switchState(m, fog ? 'humid' : wayOf(m)), more: fog ? null : ruleOf, word: S => (two(S) || (S.rule && S.start !== null) ? `AUTO ${text(S)(S.start)}` : 'AUTO'), overWord: () => 'OVR ON',
+    title, overCmd: 'switch_override_set', state: m => switchState(m, fog ? 'humid' : wayOf(m)), more: fog ? async (m, _ask, _where, unit, zone) => { m.robot = pausedText(await robotHere(unit), zone); } : ruleOf, word: S => (two(S) || (S.rule && S.start !== null) ? `AUTO ${text(S)(S.start)}` : 'AUTO'), overWord: () => 'OVR ON',
     // "S1_CirFan2" → "Circ. fan 2"; a name not of that form stays FarmNet's
     devName: x => String(x).replace(/^(S\d+_)?Cir\w*?Fan(\d*)$/i, (_, _s, n) => `Circ. fan${n ? ' ' + n : ''}`).replace(/_/g, ' '),
     // a pulse has a pause: FarmNet's Switch Status is 0 in it, its Active stays on (seen on the fogging, 26 Dec 2026)
@@ -146,7 +147,7 @@ function kind({ title, thing, care, hours }) {
       askTitle: `Switch ${thing.toLowerCase()} off?`, ask: S => (S.others.length ? `This Auto stays off until somebody switches it on again.${but(S)}` : `${fog ? 'No mist in this house, also when the air is dry,' : 'It does not run'} until somebody switches Auto on again. There is no time limit.`),
       onAsk: S => `${two(S) ? runs(S) + '.' : infoOf(S)} It may start at once: ${care}`,
     },
-    notes: (m, S, view) => (S.others.length && view !== 'X' ? [`Also on for it on FarmNet: ${S.others.join(', ')}.`] : []),
+    notes: (m, S, view) => [m.robot, S.others.length && view !== 'X' ? `Also on for it on FarmNet: ${S.others.join(', ')}.` : null].filter(Boolean),
     blocks: ['humid', 'cool', 'custom', 'external', 'pulse', 'config', 'storm', 'rain', 'frost'],
     shown: S => ({ [S.way]: ['Enable', 'Start RH', 'Stop RH', 'Start Temp', 'Stop Temp'] }),
     names: { 'Pulse Period': 'A pulse every (s)', 'Pulse Width': 'A pulse lasts (s)' },

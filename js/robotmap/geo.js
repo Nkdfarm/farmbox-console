@@ -8,10 +8,11 @@ const MIDDLE = 0.2;           // this near its middle, neither side was meant
 export const dirOf = a => { const dx = a.x1 - a.x0, dy = a.y1 - a.y0, long = Math.hypot(dx, dy) || 1; return { dx: dx / long, dy: dy / long, long }; };
 // degrees: how much the picture is turned
 export function turnOf(aisles, flat = false) {
-  let u = 0, v = 0;
-  for (const a of aisles) { const d = dirOf(a); u -= d.dy; v -= d.dx; }
-  if (Math.hypot(u, v) < 0.5 && aisles.length) { const d = dirOf(aisles[0]); u = -d.dy; v = -d.dx; }   // as many each way: the first one
-  if (!u && !v) return 0;
+  if (!aisles.length) return 0;
+  // the line they lie along, whichever way each one goes (a corridor may have aisles on both its sides: they would cancel out); then the way most of them go
+  let c = 0, s = 0;
+  const way = aisles.map(a => { const d = dirOf(a), t = Math.atan2(-d.dx, -d.dy); c += Math.cos(2 * t); s += Math.sin(2 * t); return t; });
+  const line = Math.atan2(s, c) / 2, most = way.reduce((n, t) => n + Math.sign(Math.cos(t - line)), 0) || Math.sign(Math.cos(way[0] - line)), u = Math.cos(line) * Math.sign(most), v = Math.sin(line) * Math.sign(most);
   return (Math.atan2(flat ? 0 : -1, flat ? 1 : 0) - Math.atan2(v, u)) * 180 / Math.PI;
 }
 // a point of the map on the drawing, and back

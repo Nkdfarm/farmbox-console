@@ -2,7 +2,7 @@
 // what the robot's vision saw. Six an aisle and "more" (24 at a time): a full round has hundreds. A picture pressed opens its place on the right.
 import { rpc, cachedRpc } from '../api.js';
 import { el, num, emptyState, loading, fmtDate } from '../ui.js';
-import { SIDE, sawText, signAll, picture } from './files.js';
+import { SIDE, sawWords, signAll, picture } from './files.js';
 
 export function dayPlants({ farm, onPlace }) {
   const box = el('section', 'rmap-plants card'), more = new Map();      // aisle → the pictures asked for after its first six
@@ -47,9 +47,9 @@ export function dayPlants({ farm, onPlace }) {
     return c;
   }
   function figure(a, p) {
-    const f = el('button', 'rmap-fig is-small'), cap = el('span', 'rmap-cap'), seen = { plants: p.plants, holes: p.holes || undefined };
+    const f = el('button', 'rmap-fig is-small'), cap = el('span', 'rmap-cap'), seen = p.plants == null && p.holes == null ? null : { plants: p.plants, holes: p.holes || undefined };
     f.type = 'button'; f.title = 'Open this place by date';
-    cap.append(el('b', null, p.along != null ? `${num(p.along, 1)} m${p.side ? ' · ' + p.side : ''}` : SIDE[p.side] || 'a place'), el('span', Number(p.holes) ? 'warn' : 'hint', sawText(seen) || 'nothing recognised'));
+    cap.append(el('b', null, p.along != null ? `${num(p.along, 1)} m${p.side ? ' · ' + p.side : ''}` : SIDE[p.side] || 'a place'), el('span', Number(p.holes) ? 'warn' : 'hint', sawWords(seen)));
     f.append(picture({ ...p, seen }, a.name ? 'Aisle ' + a.name : 'Outside the aisles', { small: true }), cap);
     f.onclick = () => onPlace(a.name, p);
     return f;

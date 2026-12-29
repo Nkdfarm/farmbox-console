@@ -264,7 +264,7 @@ const READ_RPCS = new Set([
   'roadmap',   // the franchisor's roadmap board and questions (0292): the read; its saves and deletes are writes
   'chart_views',   // the saved graphs of FarmNet's sensors (29 Dec 2026): a read; save_chart_view and remove_chart_view are not
   'log_board', 'farm_log', 'bay_page', 'cultivar_yield', 'drain_now',   // the farm log and a bay's page (28 Dec 2026): reads; log_harvest, log_drain, log_treatment, log_planting, log_remove, save_seedling_line are writes
-  'robot_map_view', 'robot_place', 'robot_day', 'robot_door',   // the robot's page in Scouting (20261229100000, 20261229103000): reads, nothing there writes
+  'robot_map_view', 'robot_place', 'robot_day', 'robot_door', 'robot_acts', 'robot_here',   // the robot's page in Scouting (20261229100000, 20261229103000): reads, nothing there writes
   'farm_cameras',   // the fixed cameras of the farms, rows since 0309: the read; camera_assign and camera_unassign are writes
 ]);
 const DATA_CACHE = 'fbc-data';   // sw.js leaves caches with this prefix alone

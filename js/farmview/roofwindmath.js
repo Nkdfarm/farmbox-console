@@ -72,8 +72,8 @@ export function signalOf(r, design, face = 335) {
 export const LOCK = 'M-4 -1 h8 v5 h-8 Z M-2.4 -1 v-1.8 a2.4 2.4 0 0 1 4.8 0 v1.8';
 export const SECTOR_NAMES = { N: 'North', S: 'South', E: 'Ridge east', W: 'Ridge west', R: 'Ridge' };
 // the blues of the windows, one rule for the roofs, the small greenhouse in the rose and Roof windows (owner, 29 Dec 2026): a strong wind from the north or
-// the south: that side light, the sheltered one dark; a light wind, a wind along the ridge, or both sides on a lower limit: both light.
-// on: every sector that lowers a limit now → the side the wind is strong on, 'N' | 'S', or null: both light
+// the south: that side dark blue, the sheltered one light; a light wind, a wind along the ridge, or both sides on a lower limit: both dark
+// on: every sector that lowers a limit now → the side the wind is strong on, 'N' | 'S', or null: both the same
 export const strongSide = on => (on.length === 1 && (on[0] === 'N' || on[0] === 'S') ? on[0] : null);
 // where a sector begins and ends on the compass, clockwise
 export function sectorArc(at, w, face = 335) { const e = edges(w, face); return { N: [e.wn, e.ne], E: [e.ne, e.es], S: [e.es, e.sw], W: [e.sw, e.wn] }[at] || null; }

@@ -333,7 +333,7 @@ export function drawClimate(slot, fv) {
     if (t) fv.go(t.dataset.go); else if (typeof dflt === 'function') dflt(); else fv.go(dflt);
   });
 
-  let last = null, wind = null;      // wind: the side it is strong on, one for the rose and every roof (strongSide); null: both sides light
+  let last = null, wind = null;      // wind: the side it is strong on, one for the rose and every roof (strongSide); null: both sides the same
   // the device window (device.js) reads FarmNet itself and again every 30 s while it is open; nothing here is written
   const openSpec = spec => openDevice(fv, spec, () => last);
   // the strawberry lift has a page of its own, like the roof windows' (owner, 23 Dec 2026)
@@ -494,7 +494,7 @@ export function drawClimate(slot, fv) {
       sw.append(b);
     });
     const side = el('div', 'fvc-wxwind');
-    // the sector FarmNet's storm protection goes by, at the card's top right: grey in a light wind, light blue when it lowers a limit, with a lock while windows
+    // the sector FarmNet's storm protection goes by, at the card's top right: grey in a light wind, blue when it lowers a limit, with a lock while windows
     // are held closed; under the force, the wind that closes the first windows now
     let signal = null, closes = null;
     if (sig) {

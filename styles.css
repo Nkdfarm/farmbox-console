@@ -67,8 +67,8 @@
   /* the crops, on the planner, Irrigation and Recipes (owner, 28 Dec 2026: neutral, no pink, no violet; apart for colour-blind eyes only with the picture and the name beside them; --crop-ink: the picture on a pale one) */
   --crop-rocket: #baa54e; --crop-leaf: #598f60; --crop-herbs: #75a7b2; --crop-pepper: #ba7227; --crop-cucumber: #3b7097; --crop-tomato: #af3e32; --crop-strawberry: #d6c1a8;
   --crop-other: #7d8590; --crop-ink: #16181b; --uv: #a9b8c6;
-  /* the roof windows by the wind (owner, 28 Dec 2026; held closed: a lock, the window keeps its blue; --win-sign: the sector's signal in the light blue, a step darker on white to be read, 29 Dec 2026), and a reading under, in or over its range */
-  --win-ward: #7cc0f0; --win-lee: #2f6ba3; --win-any: #5592c4; --win-sign: var(--win-ward); --lvl-low: #86bccb; --lvl-mid: #86bd8d; --lvl-high: #e07f66;
+  /* the roof windows by the wind (owner, 28 Dec 2026; held closed: a lock, the window keeps its blue; dark to the wind and light in its lee since the same evening; --win-sign: the sector's signal as text, the dark blue a step lighter on black to be read, 29 Dec 2026), and a reading under, in or over its range */
+  --win-ward: #2f6ba3; --win-lee: #7cc0f0; --win-any: #5592c4; --win-sign: var(--win-any); --lvl-low: #86bccb; --lvl-mid: #86bd8d; --lvl-high: #e07f66;
 }
 
 * { box-sizing: border-box; }
@@ -741,7 +741,7 @@ textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
    on white, and the state colours darkened for contrast. Chosen in Settings;
    index.html sets data-theme before the first paint. */
 :root[data-theme="light"] {
-  --win-ward: #3f8fcb; --win-lee: #1f4f7e; --win-any: #2f6da2; --win-sign: var(--win-any); --lvl-low: #2b6f82; --lvl-mid: #34703f; --lvl-high: #a8371f;
+  --win-ward: #1f4f7e; --win-lee: #3f8fcb; --win-any: #2f6da2; --win-sign: var(--win-ward); --lvl-low: #2b6f82; --lvl-mid: #34703f; --lvl-high: #a8371f;
   --crop-rocket: #a8923b; --crop-leaf: #438151; --crop-herbs: #6695a0; --crop-pepper: #ab5e1d; --crop-cucumber: #1f4f7e; --crop-tomato: #8d1d08; --crop-strawberry: #685746;
   --crop-other: #6b7280; --uv: #5f7488;
   color-scheme: light;
@@ -3772,7 +3772,7 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 
 /* irrigation: a cell a valve group, as wide as its bays */
 .fvc-irrs { display: grid; gap: 6px; height: 100%; }
-.fvc-irr { --dc: var(--win-lee); display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 4px; cursor: pointer;
+.fvc-irr { --dc: var(--win-ward); display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 4px; cursor: pointer;
   border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
 .fvc-irr:hover { border-color: var(--accent); }
 .fvc-irr .fvc-disc { width: 40px; height: 40px; } .fvc-irr .fvc-ic { width: 25px; height: 25px; }
@@ -4613,7 +4613,7 @@ button.fm-tile:hover, .fm-tile:focus-visible { border-color: var(--accent); }
 .fk-bars { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .3em; }
 .fk-bar { position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; border: 1px solid var(--border); border-radius: .3em; background: var(--surface-2); color: var(--text); text-decoration: none; }
 .fk-bar:hover, .fk-bar:focus-visible { border-color: var(--accent); }
-.fk-bar i { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--win-lee) 62%, var(--surface)); border-top: .14em solid var(--win-ward); transition: height .6s ease; }
+.fk-bar i { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--win-ward) 62%, var(--surface)); border-top: .14em solid var(--win-lee); transition: height .6s ease; }
 .fk-level { position: relative; flex: 1 1 0; min-height: 0; writing-mode: vertical-rl; transform: rotate(180deg); display: flex; flex-direction: column; justify-content: center; align-self: center; overflow: hidden; white-space: nowrap; line-height: 1.15; padding: .4em 0; }
 .fk-level b { font-weight: 650; } .fk-level span { font-size: .85em; font-variant-numeric: tabular-nums; }
 .fk-foot { position: relative; text-align: center; font-size: .85em; font-weight: 700; padding: .15em 0 .25em; font-variant-numeric: tabular-nums; }

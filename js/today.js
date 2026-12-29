@@ -57,7 +57,7 @@ export async function readSignals(farm) {
 // Scouting's: the cases open, the traps over their limit and those on watch. `dots`: each unit's dot, read before (none: nothing
 // to ask; green: a case that is getting better may still be open, no trap); undefined: not read
 // The traps by the dot's own rule (app.pest_dot): insects a day, the sides of a card added, each side's last reading of the last ten days. Not
-// `pest_overview`: heavy, and its counts keep a card last read weeks ago (FarmLab's six of 6 Nov were counted on 29 Dec 2026).
+// `pest_overview`: the same counts since 20261229200000, but heavy.
 export function trapLevels(rows, th, now) {
   const out = { over: [], watch: [] };
   (rows || []).forEach(t => {

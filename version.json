@@ -1,5 +1,5 @@
 {
-  "version": "0.55.12",
+  "version": "0.55.13",
   "released": "2026-12-29",
-  "note": "Scouting's red number: only traps read in the last ten days, each by its name"
+  "note": "The Scouting page counts only traps read in the last ten days"
 }

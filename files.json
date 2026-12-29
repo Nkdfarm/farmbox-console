@@ -1,5 +1,5 @@
 {
-  "version": "0.55.12",
+  "version": "0.55.13",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,7 +8,7 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "b9199e1afcd18a6e6972b6a5d823bce6346ea383" },
+    { "path": "index.html", "git": "f91d7c1dac4e5f8d78d964a99f79898b482bc66a" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
@@ -102,7 +102,7 @@
     { "path": "js/greenhouse.js", "git": "596c26439f4276b0b3583ae897963277caa0e090" },
     { "path": "js/harvest.js", "git": "41a78aeed798ba46c78c1fb0127a3bd856c38b5d" },
     { "path": "js/hours.js", "git": "1b4b7c331b0528c54755782a27bd7c51d28171ae" },
-    { "path": "js/ipm.js", "git": "48e9691bf1c0eb9064cc6ddb1750c5a5e335914a" },
+    { "path": "js/ipm.js", "git": "40d9218f175d1bc71c86a65a99d1d2d51ddff1f5" },
     { "path": "js/issues.js", "git": "969d3179780612aa4d46ab011be15bcbef28cec0" },
     { "path": "js/jump.js", "git": "aa51d7590edf01e3a991be2eba44a2aa6fb06d45" },
     { "path": "js/kinds.js", "git": "e597f4919c20ebf8b9072eed61f422683f911d4f" },
@@ -197,13 +197,13 @@
     { "path": "js/team/screens.js", "git": "aaf431e91a724f1688b77b540523a7f5540784e1" },
     { "path": "js/team/state.js", "git": "f80d08faa2a30d95c20820aabb1e37cd6f6ea1e5" },
     { "path": "js/team/table.js", "git": "39dfd011267339f94802442a14fb9022e96be3ee" },
-    { "path": "js/today.js", "git": "a2e5ec32ae942c00811c899be4e263eb1fe7b0ef" },
+    { "path": "js/today.js", "git": "2e5866d503fdc881cd7a0a8ad2db1750ba78d10d" },
     { "path": "js/trapmap.js", "git": "a8ea1c8c99caaad6d0de1eaccbc46b0b8251e24f" },
     { "path": "js/treatments.js", "git": "22f0510c2231f7653c169e52e1b48c2572d7a875" },
     { "path": "js/ui.js", "git": "b52d5879bbd3c7e8028ac16ad22447e22d2270e5" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "5748375ac82432295403c7728ba248cb6202759d" },
+    { "path": "js/update.js", "git": "7b205003140d80a0cd999fb3fbb840bac8d2c35c" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -227,7 +227,7 @@
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
     { "path": "styles.css", "git": "46063b167b0b1707714c164e0c2c7e90758aa019" },
-    { "path": "sw.js", "git": "19d370af6c2772944d6a1d03dde4608475b3774b" },
-    { "path": "version.json", "git": "833f22fbc3eaf97197b4e42af0615875f312db3c" }
+    { "path": "sw.js", "git": "a72a835e36366e85d8d8e2534001a9379b0ede04" },
+    { "path": "version.json", "git": "0f3ce9c3382871e15927105eda173e89152433dd" }
   ]
 }

@@ -40,15 +40,16 @@ async function load() {
 
 const when = ts => farmDay(ts);
 // insects a day since the photo before (0147) against watch / over
-const level = (n, th) => n == null ? '' : n >= th.over ? 'over' : n >= th.watch ? 'watch' : 'ok';
+// the server's word (app.ipm): the sides of a card added, read in the last ten days; 'old' when it was not read since
+const level = t => (t.active !== false && t.level) || '';
 
 function paint() {
   mount.textContent = '';
   const th = data.threshold || { watch: 3.5, over: 7 };
   const traps = data.zones.flatMap(z => z.traps.map(t => ({ ...t, zone: z })));
   const active = traps.filter(t => t.active);
-  const over = active.filter(t => level(t.last?.day_rate, th) === 'over');
-  const watch = active.filter(t => level(t.last?.day_rate, th) === 'watch');
+  const over = active.filter(t => level(t) === 'over');
+  const watch = active.filter(t => level(t) === 'watch');
   const stale = active.filter(t => !t.last || (Date.now() - new Date(t.last.read_at)) > 10 * 86400000);
 
   const add = data.may_edit ? el('button', 'btn btn-primary', 'Add a trap') : null;
@@ -123,11 +124,11 @@ function paint() {
           b.append(el('div', 'hint', [t.row_label ? 'row ' + t.row_label : null, t.metres != null ? `${num(t.metres, 0)} m from the corridor` : null,
                                       t.installed_at ? 'hung ' + shortDate(t.installed_at) : null].filter(Boolean).join(' · ')));
           return b; } },
-      { key: 'last', label: 'Last count', align: 'right', fmt: v => {
+      { key: 'last', label: 'Last count', align: 'right', fmt: (v, t) => {
           if (!v) return el('span', 'hint', 'not read yet');
           const b = el('div');
-          // the colour is insects a day (the limits' unit since 0147), not the card's running total
-          b.append(el('b', 'ipm-' + level(v.day_rate, th), num(v.total, 0)));
+          // the colour is the trap's level, in insects a day (the limits' unit since 0147), not the card's running total
+          b.append(el('b', 'ipm-' + level(t), num(v.total, 0)));
           b.append(el('div', 'hint', (v.day_rate != null ? `${num(v.day_rate, 1)} a day · ` : '') + when(v.read_at) + (v.replaced ? ' · replaced' : '')));
           return b; } },
       { key: 'previous', label: 'Change', align: 'right', fmt: (v, t) => {
@@ -149,8 +150,8 @@ function paint() {
           const im = el('img', 'ipm-thumb'); im.src = v.photo_data; im.alt = `trap ${t.code}`;
           im.onclick = e => { e.stopPropagation(); viewReading(t, v, z); };
           return im; } },
-      { key: 'active', label: 'Status', fmt: (v, t) => el('span', 'pill' + (v ? (level(t.last?.day_rate, th) === 'over' ? ' bad' : level(t.last?.day_rate, th) === 'watch' ? ' warn' : ' ok') : ''),
-                                                        v ? (level(t.last?.day_rate, th) || (t.last ? 'count starts' : 'no reading')) : 'taken down') },
+      { key: 'active', label: 'Status', fmt: (v, t) => el('span', 'pill' + (v ? ({ over: ' bad', watch: ' warn', old: '' }[level(t)] ?? ' ok') : ''),
+                                                        v ? ({ old: 'not read for 10 days' }[level(t)] || level(t) || (t.last ? 'count starts' : 'no reading')) : 'taken down') },
     ], z.traps, { onRow: t => data.may_edit ? editTrap(t, z) : (t.last ? openReading(t, t.last) : null),
                   rowClass: t => t.active ? '' : 'off' }));
     mount.append(c);

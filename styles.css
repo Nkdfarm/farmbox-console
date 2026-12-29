@@ -4809,6 +4809,7 @@ body:is(.ai-locked, .ai-reporting) .mx-rest { opacity: .5; }
 .fx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .fx-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; padding: 0 2px 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-full); font-size: var(--text-xs); }
 .fx-chip.is-bad { border-color: var(--warning); }
+.fx-chip.is-waiting { opacity: .55; }
 .fx-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
 .fx-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-now { white-space: nowrap; font-variant-numeric: tabular-nums; }

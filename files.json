@@ -1,5 +1,5 @@
 {
-  "version": "0.55.00",
+  "version": "0.55.01",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,7 +8,7 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "38a12e31873df3c66c8bb963f0121f2170716e44" },
+    { "path": "index.html", "git": "bee9ed78d0c7b4d2ddb841e8c32631b8846e539e" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
@@ -48,8 +48,8 @@
     { "path": "js/farmnet/cleaning-plan.js", "git": "f7528ec8b3b5a5a916179a5041e311a5cb98ebb2" },
     { "path": "js/farmnet/cleaning.js", "git": "a87f18611841a47b5b8e9a9e6679496f460e56af" },
     { "path": "js/farmnet/commands.js", "git": "b5b1545fb1fc57edc2dac408d0aed755eec35a6b" },
-    { "path": "js/farmnet/explorer-data.js", "git": "e1cf2ff5e7a043780f9066065b97dee1a56946ed" },
-    { "path": "js/farmnet/explorer.js", "git": "7eae72ab615cd83817d18b9283963292c1c09321" },
+    { "path": "js/farmnet/explorer-data.js", "git": "b3bf8835fc2bcee6e05acd297089a62f4d6a00e9" },
+    { "path": "js/farmnet/explorer.js", "git": "8c113dd325e440c8ddd89de95d30a3b60fc055c9" },
     { "path": "js/farmnet/irrigation-actions.js", "git": "69c7818a8d05f46495074018dafd2974063d544e" },
     { "path": "js/farmnet/irrigation-day.js", "git": "cf6bc507698157f06ffdefdf25c0c88fab3f9c7d" },
     { "path": "js/farmnet/irrigation-records.js", "git": "5cc67704eeed8e6bcb4cc436a1b68628a2727921" },
@@ -64,7 +64,7 @@
     { "path": "js/farmnet/refill-state.js", "git": "27a6aee21c6cbadabc4d8ebba842402969136966" },
     { "path": "js/farmnet/refill.js", "git": "32651bf81bb65cba7161dffc79ee976483df4630" },
     { "path": "js/farmnet/sensors.js", "git": "04d7face216561bbc0431dea0f501768737a4179" },
-    { "path": "js/farmnet/shell.js", "git": "d561efeb363af53066ab5abdbb79a9ac19baf96e" },
+    { "path": "js/farmnet/shell.js", "git": "33da6bf26acb79c257d3574127d17dfce3e714e2" },
     { "path": "js/farmnet/suncycle.js", "git": "230edb429a1494610dd5e61b8f08f18326a45777" },
     { "path": "js/farmnet/tankrefill.js", "git": "8ef1f7f91cf00868c0a9641c7a8b5df706e4b7eb" },
     { "path": "js/farmnet/valves.js", "git": "c03376fc43687b427f866700ec5ee3a5b6a3c1f1" },
@@ -201,7 +201,7 @@
     { "path": "js/ui.js", "git": "7f5bf64f8662df6c8d35ae5ff1b75955d90e2c56" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "a218af7e0d1ac12af6191df3829e2d4e2dfa5431" },
+    { "path": "js/update.js", "git": "17b716e5df813b9d152f9f617efa241a0f50d9b7" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -224,8 +224,8 @@
     { "path": "manifest.json", "git": "fb4a965e077b7e3c91f8e49e880047a9ec35b89f" },
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
-    { "path": "styles.css", "git": "67193655f74a13279b5731d3f481bfe1007edc34" },
-    { "path": "sw.js", "git": "068049b67fc6488e31e7bcb2d1a88fd534896897" },
-    { "path": "version.json", "git": "c8cf9d63b61042584e4870c2e59a67c967a14f05" }
+    { "path": "styles.css", "git": "5496df0da89d672cc13a3e3392cc82ee92761d8f" },
+    { "path": "sw.js", "git": "0bb0009346d5fc6368b7c8d579416167caee8a3a" },
+    { "path": "version.json", "git": "268bb3c98fc235d02f7eef9e2e41f2caefb5a33d" }
   ]
 }

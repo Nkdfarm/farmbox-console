@@ -10,7 +10,7 @@ import { el, drawer, toast, busy, confirmDrawer, emptyState, field, icon, loadin
 import { rpc } from '../api.js';
 import { WM2, isKlux, toWm2 } from './light.js';
 import { GROUPS, NO_SENSOR, ask, askPast, bad, isReplay, nowLocal, num, pinsOf, soft, sourcesOf } from './shell.js';
-import { MAX_SERIES, RANGES, axisFor, csvOf, readSpec, seriesOf, specOf, windowOf, wall } from './explorer-data.js';
+import { MAX_SERIES, RANGES, againEvery, axisFor, planReads, csvOf, readSpec, seriesOf, specOf, windowOf, wall } from './explorer-data.js';
 
 const LIB = 'https://cdn.jsdelivr.net/npm/echarts@6.1.0/dist/echarts.min.js';
 // sha384 of that exact file: it runs in the console's origin, so a changed file must not run
@@ -26,7 +26,7 @@ const echarts = () => (lib ??= new Promise((ok, no) => {
 }).catch(e => { lib = null; throw e; }));
 
 const COLOURS = ['#4c8dff', '#ff9f43', '#2ec4a6', '#c77dff', '#ff6b81', '#e0c341', '#5ac8fa', '#8bc34a'];
-const OPEN = 'fbc_fn_explorer_open', LIVE_EVERY = 15000, HIST_EVERY = 5 * 60000, RETRY_EVERY = 60000;
+const OPEN = 'fbc_fn_explorer_open', LIVE_EVERY = 15000, RETRY_EVERY = 60000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // drawn again, the button pressed keeps the keyboard: found by its key, its name or its words
 const keyOf = e => e.dataset.k || e.getAttribute('aria-label') || e.textContent;
@@ -136,6 +136,7 @@ function build(farm, KEY, body, box) {
       ax.onclick = () => { st.series.find(y => y.id === x.id).axis = x.axis === 'l' ? 'r' : 'l'; changed(); };
       const off = el('button', 'fx-off', '✕'); off.type = 'button'; off.setAttribute('aria-label', `Take ${n} off the graph`); off.onclick = () => toggleOne(x.id);
       c.append(el('i', 'fx-dot'), el('span', 'fx-name', n), el('b', 'fx-now', nowOf(x)), ax, off);
+      if (busyRead && !data.has(x.id) && !lost.has(x.id)) c.classList.add('is-waiting');
       if (lost.has(x.id)) { c.classList.add('is-bad'); c.title = lost.get(x.id); }
       return c;
     }));
@@ -237,21 +238,31 @@ function build(farm, KEY, body, box) {
     const ids = shown().map(x => x.id).filter(id => again || !win || (!data.has(id) && !lost.has(id)));
     win = w;
     if (!ids.length) { draw(); return; }
-    const my = ++asked; busyRead = true; stale = false; draw();
-    const r = await soft(askPast(farm, 'source_history', { srcId: ids.join(','), startTime: w.from, endTime: w.to }));
-    if (my !== asked || dead) return;
-    busyRead = false;
-    if (r.e) { failAt = Date.now(); ids.forEach(id => { silent.add(id); if (!data.has(id)) lost.set(id, r.e); }); }        // read before: what is on the graph stays
-    else {
+    const my = ++asked, parts = new Map(ids.map(id => [id, []])); busyRead = true; stale = false; drawChips(); draw();
+    let err = null;
+    for (const p of planReads(ids, w)) {
+      // taken off meanwhile: not asked any more; put back on before the end, it is read whole afterwards
+      p.ids.forEach(id => { if (!st.series.some(x => x.id === id)) parts.delete(id); });
+      const mine = p.ids.filter(id => parts.has(id)); if (!mine.length) continue;
+      const r = await soft(askPast(farm, 'source_history', { srcId: mine.join(','), startTime: p.from, endTime: p.to }, false));
+      if (my !== asked || dead) return;
+      if (r.e) { err = r.e; break; }                                       // what follows would wait as long: asked again later
       const order = (r.v?.idList || []).map(x => String(x.id)), rows = r.v?.dataList || [];
-      ids.forEach(id => {
-        const k = order.indexOf(id), s = src(id), lit = s && isKlux(s.unit);
-        if (k < 0) { data.delete(id); silent.delete(id); lost.set(id, 'FarmNet keeps no history of this sensor'); return; }
-        lost.delete(id); silent.delete(id);
-        data.set(id, rows.map(x => [wall(x[0]), num(x[k + 1])]).filter(([t]) => Number.isFinite(t)).sort((a, b) => a[0] - b[0]).map(([t, v]) => [t, v === null || NO_SENSOR(v) ? null : lit ? toWm2(v) : v]));
+      mine.forEach(id => {
+        const k = order.indexOf(id), s = src(id), lit = s && isKlux(s.unit), got = parts.get(id); if (!got) return;
+        if (k >= 0) got.push(...rows.map(x => [wall(x[0]), num(x[k + 1])]).filter(([t]) => Number.isFinite(t)).map(([t, v]) => [t, v === null || NO_SENSOR(v) ? null : lit ? toWm2(v) : v]));
+        else got.none = (got.none || 0) + 1;
+        if (!p.last) return;
+        silent.delete(id);
+        if (got.none && !got.length) { data.delete(id); lost.set(id, 'FarmNet keeps no history of this sensor'); }
+        else { lost.delete(id); data.set(id, got.sort((a, b) => a[0] - b[0])); }
       });
-      histAt = Date.now();
+      drawChips(); draw();                                                 // each curve as it comes
     }
+    busyRead = false;
+    // not read: said on those with nothing drawn; the others keep what they show
+    if (err) { failAt = Date.now(); ids.forEach(id => { if (parts.has(id) && !data.has(id) && !lost.has(id)) { silent.add(id); lost.set(id, err); } }); }
+    if (!err) histAt = Date.now(); else if (again) histAt = Date.now() - againEvery(st.range) + RETRY_EVERY;
     drawChips(); draw();
     if (stale) read(false);     // one was added meanwhile
   }
@@ -397,8 +408,8 @@ function build(farm, KEY, body, box) {
     if (!alive() || !all || document.hidden) return;
     readLive();
     // FarmNet did not answer for some: again after a minute, dates of one's own too
-    if (silent.size && !busyRead && Date.now() - failAt > RETRY_EVERY) { failAt = Date.now(); [...silent].forEach(id => { if (!data.has(id)) lost.delete(id); }); read(typeof st.range === 'number'); return; }
-    if (typeof st.range === 'number' && Date.now() - histAt > HIST_EVERY && !busyRead && st.series.length) { histAt = Date.now(); read(true); }
+    if (silent.size && !busyRead && Date.now() - failAt > RETRY_EVERY) { failAt = Date.now(); silent.forEach(id => lost.delete(id)); silent.clear(); read(false); return; }
+    if (typeof st.range === 'number' && Date.now() - histAt > againEvery(st.range) && !busyRead && st.series.length) { histAt = Date.now(); read(true); }
   }, LIVE_EVERY);
   return { show: () => started.then(() => { if (alive() && chart) { chart.resize(); draw(); } }) };
 }

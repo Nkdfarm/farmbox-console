@@ -44,6 +44,24 @@ export function windowOf(range, now) {
   return { from: s(end - range * 60000), to: s(end) };
 }
 
+// The questions of a history, one after another. FarmNet takes one at a time from everybody, so a long one keeps the live page waiting: on FB1,
+// 29 Dec 2026, 1 sensor over 30 days took 4 s, 7 over 3 days 2.4 s, and 7 over 30 days no answer in 15 s. So at most READ_DAYS sensor-days
+// each; past that span, one sensor in stretches. → [{ ids, from, to, last: these ids are then whole }]
+export const READ_DAYS = 15;
+export function planReads(ids, { from, to }) {
+  const a = wall(from), b = wall(to), days = (b - a) / 864e5, s = t => new Date(t).toISOString().slice(0, 16).replace('T', ' '), out = [];
+  if (days <= READ_DAYS) {
+    const n = Math.max(1, Math.min(MAX_SERIES, Math.floor(READ_DAYS / days)));
+    for (let i = 0; i < ids.length; i += n) out.push({ ids: ids.slice(i, i + n), from, to, last: true });
+    return out;
+  }
+  const parts = Math.ceil(days / READ_DAYS), len = (b - a) / parts;
+  ids.forEach(id => { for (let k = 0; k < parts; k++) out.push({ ids: [id], from: k ? s(a + k * len) : from, to: k === parts - 1 ? to : s(a + (k + 1) * len), last: k === parts - 1 }); });
+  return out;
+}
+// a range up to now is read again every 5 minutes, a long one less often: what is new in it is thin
+export const againEvery = range => Math.max(5, range / 200) * 60000;
+
 // [{ name, pts: [[ms, value | null]] }] → one line a moment, a column a sensor. A name that a spreadsheet would run as a formula is told as text
 export function csvOf(cols) {
   const at = new Map();

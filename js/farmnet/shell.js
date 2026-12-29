@@ -354,8 +354,9 @@ export const askNow = (farm, action, args = {}, { counts = true } = {}) => {
 };
 // a past day's records (Irrigation's day switcher, 19 Dec 2026): not kept on this computer, a month of them would push out
 // the copies the pages open on
-export const askPast = (farm, action, args = {}) => {
-  const read = () => fnRead({ farm: farm.id, action, args }).then(r => r?.data);
+// counts false: not answered, it is no sign that FarmNet is away (a long history takes long by itself)
+export const askPast = (farm, action, args = {}, counts = true) => {
+  const read = () => fnRead({ farm: farm.id, action, args }, counts).then(r => r?.data);
   return action === 'irrigation_records' && args.devId !== undefined ? oneValveLog(read) : read();
 };
 // For a board that is not a page() (Farm view, 12 Dec 2026). replay(run): run() reads only what is kept, nothing is asked of

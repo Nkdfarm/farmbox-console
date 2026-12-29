@@ -1,5 +1,5 @@
 {
-  "version": "0.55.00",
+  "version": "0.55.01",
   "released": "2026-12-29",
-  "note": "More room on the screen, one Irrigation page, all sensors on one graph"
+  "note": "The sensors graph over 7 and 30 days"
 }

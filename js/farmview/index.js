@@ -265,6 +265,7 @@ export async function renderFarmView(view, farm) {
   scroller.addEventListener('click', e => { if (swallow) { e.preventDefault(); e.stopPropagation(); swallow = false; } }, true);
   const fitting = () => typeof zoomOf() === 'string';
   const ro = new ResizeObserver(() => { arrange(); fitHeight(); if (fitting()) applyZoom(false); });
+  const top = document.getElementById('head'); if (top) ro.observe(top);   // the assistant opened or folded above it (29 Dec 2026)
   ro.observe(scroller); ro.observe(board);   // the board grows when FarmNet's blocks fill: Page follows
   visit.signal.addEventListener('abort', () => { ro.disconnect(); clearInterval(timer); planCtl?.dispose?.(); numCtl?.dispose(); });
 

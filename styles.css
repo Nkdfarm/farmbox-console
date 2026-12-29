@@ -4715,8 +4715,10 @@ button.fm-tile:hover, .fm-tile:focus-visible { border-color: var(--accent); }
   background: var(--accent); color: #fff; font: 700 10px/15px var(--font-body); text-align: center; pointer-events: none; }
 .rail-badge[hidden] { display: none; }
 .me-version { color: var(--text-faint); font-variant-numeric: tabular-nums; }
-.ai-drawer { display: none; position: absolute; top: 0; left: 0; right: 0; z-index: 30; background: var(--surface);
-  border-bottom: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); }
+/* it has its own room at the top of the head: the page goes down under it, nothing is covered (owner, 29 Dec 2026) */
+.ai-drawer { display: none; background: var(--surface); border-bottom: 1px solid var(--border-strong); }
+.ai-fold { flex: none; margin-left: auto; width: 32px; height: 32px; padding: 0; display: inline-grid; place-items: center; }
+.ai-fold svg { width: 18px; height: 18px; transform: rotate(90deg); }
 .ai-drawer.open { display: block; }
 .ai-drawer .ai-grip { border-bottom: 0; border-top: 1px solid var(--border); }
 /* reports: only the drawer is used, so it is open over everything (the rail's mark stays usable to close it) */
@@ -4724,8 +4726,8 @@ body.ai-reporting .rail .rail-ai { pointer-events: none; }
 /* an AI build: the build line (Stop, Validate) is at the top of the head and the page is locked; the drawer steps aside
    until the build is over and comes back as it was (a report opened meanwhile still shows it) */
 body.ai-locked:not(.ai-reporting) .ai-drawer.open { display: none; }
-/* phone: the head is not a box there (display: contents), so the drawer hangs from the screen */
-:root[data-size="phone"] .ai-drawer { position: fixed; z-index: 36; }
+/* phone: the head is not a box there (display: contents) and there is no room for both: over the page, folded with the same button */
+:root[data-size="phone"] .ai-drawer { position: fixed; top: 0; left: 0; right: 0; z-index: 36; box-shadow: var(--shadow-lg); }
 #tlStrip { position: fixed; left: var(--rail); right: 0; bottom: 0; z-index: 30; height: 40px; background: var(--surface);
   border-top: 1px solid var(--border-strong); box-shadow: 0 -12px 40px rgba(0, 0, 0, .45); }
 #tlStrip[hidden] { display: none; }

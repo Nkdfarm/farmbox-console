@@ -30,7 +30,7 @@
 // the model, for the person to review and validate.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, askAi } from './api.js';
-import { el, toast, pref, escapeHtml } from './ui.js';
+import { el, icon, toast, pref, escapeHtml } from './ui.js';
 import { createMic, readAllOn } from './assistant-local.js';
 import { SHAPE_CHIPS, splitShape, answerLines, planLines, cardsAfter, cardsLine, planPagesLine, effortBadge, STEP_MARK } from './assistant-shape.js';
 import { runCommand, getCommand } from './registry.js';
@@ -636,7 +636,14 @@ const AUTO = 0.2, SNAPS = [0, AUTO, 1 / 3, 0.5], MAX = 0.6;
 let frac = 0, lastOpen = AUTO;
 const bandKey = () => `fbc_band_${ctx.user?.() || 'none'}_${screen.width}x${screen.height}`;
 const closed = () => frac === 0;
+// the page goes down and up with it: left alone, the browser scrolls to hold what is on screen, which then ends up under the assistant
+let holdT = 0;
+function pushPage() {
+  const s = document.documentElement.style;
+  s.overflowAnchor = 'none'; clearTimeout(holdT); holdT = setTimeout(() => { s.overflowAnchor = ''; }, 600);
+}
 function setFrac(f, keep = true) {
+  pushPage();
   frac = Math.max(0, Math.min(MAX, f));
   if (frac > 0) lastOpen = frac;
   band.classList.toggle('closed', frac === 0);
@@ -653,7 +660,7 @@ function loadFrac() {
   let v = null;
   try { v = JSON.parse(pref.get(bandKey()) || 'null'); } catch { /* none */ }
   lastOpen = v && v.open > 0 ? Math.min(MAX, v.open) : AUTO;
-  setFrac(0, false);   // a drawer over the page (29 Dec 2026): it opens when asked for, at the person's last height
+  setFrac(0, false);   // closed at sign-in (29 Dec 2026): it opens when asked for, at the person's last height
 
 }
 const snap = f => f < 0.12 ? 0 : SNAPS.reduce((a, x) => Math.abs(x - f) < Math.abs(a - f) ? x : a, SNAPS[1]);
@@ -675,7 +682,7 @@ function wireGrip() {
     if (!grip.hasPointerCapture(e.pointerId)) return;
     if (Math.abs(e.clientY - y0) > 3) moved = true;
     if (!moved) return;
-    band.classList.remove('closed');
+    band.classList.remove('closed'); pushPage();
     band.style.height = Math.max(44, Math.min(MAX * screenH(), h0 + e.clientY - y0)) + 'px';
   });
   const end = e => {
@@ -831,7 +838,10 @@ export function initAssistant(context) {
   titleEl = el('b', 'ai-title', 'New chat');
   ageEl = el('span', 'ai-age');
   peek = el('span', 'ai-peek');
-  head.append(titleEl, ageEl, peek);
+  const fold = el('button', 'btn btn-ghost btn-sm ai-fold');
+  fold.type = 'button'; fold.append(icon('chevronLeft')); fold.title = 'Fold the assistant away (Esc)'; fold.setAttribute('aria-label', 'Fold the assistant away');
+  fold.onclick = () => { setOpen(false); document.getElementById('aiMark')?.focus(); };
+  head.append(titleEl, ageEl, peek, fold);
   list = el('div', 'ai-list');
   busyRow = el('div', 'ai-busy'); busyRow.hidden = true;
   const bar = el('div', 'loading-bar busy'); bar.append(el('i'));

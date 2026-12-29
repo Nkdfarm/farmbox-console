@@ -923,7 +923,7 @@ async function paintPestDot() {
   a.querySelector('.rail-dot')?.remove();
   const rows = await readPests(asked, ds);
   if (farm !== asked) return;
-  if (!rows.length || rows.some(s => s.whole === false)) dotSeen.at = 0;       // a unit not read: asked again at the next page
+  if (!rows.length || rows.some(s => s.whole === false)) dotSeen.at -= 90000;       // a unit not read: asked again after half a minute
   setSignals(asked.id, rows);
 }
 

@@ -1,5 +1,5 @@
 {
-  "version": "0.55.11",
+  "version": "0.55.12",
   "released": "2026-12-29",
-  "note": "The bell: what the red numbers are, to check or to silence; Scouting has a number too"
+  "note": "Scouting's red number: only traps read in the last ten days, each by its name"
 }

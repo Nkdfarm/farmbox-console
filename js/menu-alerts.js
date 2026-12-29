@@ -73,6 +73,7 @@ const tool = (name, label, on, act) => {
   b.onclick = act; return b;
 };
 
+const list0 = v => Array.isArray(v) ? v : [];      // a number kept by 0.55.11, when the traps had no names
 function line(s, st) {
   const mute = !!st.mute[s.id], n = total(s), fresh = news(s, st.seen[s.id]), out = el('div', 'ma-kind' + (mute ? ' is-silent' : fresh ? ' is-new' : ''));
   const row = el('div', 'ma-row'), go = el('button', 'ma-go'); go.type = 'button'; go.dataset.id = s.id;
@@ -85,10 +86,10 @@ function line(s, st) {
   const bell = tool(mute ? 'bell-off' : 'bell', mute ? `Silent: press to count ${s.label} again` : `Silence ${s.label}`, mute, () => { change(x => { if (mute) delete x.mute[s.id]; else x.mute[s.id] = 1; }); focus(s.id); });
   bell.setAttribute('aria-pressed', String(mute));
   row.append(go, check, bell); out.append(row);
-  if (s.items && !mute) s.items.filter(x => !(st.seen[s.id] || []).includes(x.k)).forEach(x => {
+  if (s.items && !mute) s.items.filter(x => !list0(st.seen[s.id]).includes(x.k)).forEach(x => {
     const r = el('div', 'ma-row ma-item'), g = el('button', 'ma-go'), w = el('span', 'ma-words'); g.type = 'button';
     w.append(el('span', null, x.text), el('small', null, x.sub || '')); g.append(w); g.onclick = () => { close(); api.go(s.route, x.unit); };
-    r.append(g, tool('check', `Checked: ${x.text}`, false, () => { change(y => { y.seen[s.id] = [...(y.seen[s.id] || []), x.k]; }); focus(s.id); }));
+    r.append(g, tool('check', `Checked: ${x.text}`, false, () => { change(y => { y.seen[s.id] = [...list0(y.seen[s.id]), x.k]; }); focus(s.id); }));
     out.append(r);
   });
   return out;

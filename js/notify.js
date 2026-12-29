@@ -1,7 +1,7 @@
 // Alerts that reach you (D8, improvements 17 Dec 2026): a browser notification, while Naked Heart is open or installed, for
 //   - a new FarmNet alarm            (the function `farmnet`, action alarms_now — what the Alarms tab reads)
 //   - a refill of the stock tanks left open, or not safe (refill mode, 19 Dec 2026: farmnet/refill.js; told again every hour)
-//   - a trap over its limit          (pest_overview counts.traps_over, read only when the menu dot is red)
+//   - a trap over its limit          (today.js trapsOf, read only when the menu dot is red)
 //   - a severe scouting case         (cases of severity high or critical)
 //   - a critical issue               (issues, severity critical, not closed)
 // Each person switches them on, on each device (this device's localStorage `fbc_notify:<user id>`); the browser's own
@@ -17,6 +17,7 @@
 import { rpc, getSession, BOX } from './api.js';
 import { kioskOn } from './screen.js';
 import { isSilent } from './menu-alerts.js';
+import { trapsOf } from './today.js';
 import { el, pref, toast } from './ui.js';
 
 const KEY = 'fbc_notify';
@@ -85,10 +86,10 @@ async function check(unit, kinds, seen, told, quiet = []) {
     if (dot !== 'red') return;                                    // red = a severe case or a trap over the limit
     const [cases, over] = await Promise.all([
       kinds.case ? rpc('cases', { p_farm: unit.id, p_include_closed: false }).catch(() => null) : null,
-      kinds.trap ? rpc('pest_overview', { p_farm: unit.id }).catch(() => null) : null]);
+      kinds.trap ? trapsOf(unit, dot) : null]);
     (cases?.cases || []).filter(c => ['high', 'critical'].includes(c.severity) && c.status !== 'closed').forEach(c => found.push({
       key: `case:${c.id}`, title: `Severe case · ${unit.name || ''}`.replace(/ · $/, ''), body: c.title || c.label || 'A severe scouting case', route: 'ipm/scouting' }));
-    const n = Number(over?.counts?.traps_over || 0);
+    const n = over?.v?.over.length || 0;
     // a trap is told again only when more traps are over than at the last telling
     if (n > 0) found.push({ key: `trap:${unit.id}:${n}`, title: `Trap over its limit · ${unit.name || ''}`.replace(/ · $/, ''),
       body: `${n} trap${n === 1 ? '' : 's'} over the limit`, route: 'ipm/scouting' });

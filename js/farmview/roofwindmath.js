@@ -48,6 +48,30 @@ export function sectorFromWind(slope, zone, speed, minWind) {
 }
 export const SECTOR_WORDS = { exposed: 'windward', ridge: 'wind along the ridge', sheltered: 'leeward' };
 
+// the sector FarmNet's storm protection goes by NOW, for the Overview's signal (29 Dec 2026). r: { south, north, ridgeOnlyS, ridgeOnlyN, speed2, angle2, dir };
+// design: { w, minWind } or null. FarmNet's own four signals first: they carry the minimum wind and the minutes a side is held; without them, the 2-minute
+// wind and the angle. → { at: 'N'|'S'|'E'|'W'|'R' (the ridge, its end not known)|null, on: a sector lowers a limit, all: [every sector on], held: the wind
+// itself is in another sector by now }. FarmNet has one ridge sector: its east and west ends are told apart here, by the wind's bearing
+export function signalOf(r, design, face = 335) {
+  const w = design?.w ?? null, a = r.angle2 !== null && r.angle2 >= 0 && r.angle2 <= 180 ? r.angle2 : null, off = b => 180 - Math.abs(Math.abs(b - m360(face)) - 180);
+  // the 2-minute angle is folded on the north face: put back on the side of the ridge the vane shows
+  const one = a === null ? null : m360(face + a), two = a === null ? null : m360(face - a), gap = (x, y) => 180 - Math.abs(Math.abs(x - y) - 180);
+  const bearing = a === null ? r.dir : r.dir === null ? null : gap(r.dir, one) <= gap(r.dir, two) ? one : two;
+  const zone = w === null ? null : zoneOf(a !== null ? a : r.dir === null ? null : off(m360(r.dir)), w);
+  const end = bearing === null ? 'R' : gap(bearing, m360(face + 90)) <= 90 ? 'E' : 'W', name = z => (z === 'R' ? end : z);
+  const sig = [r.south, r.north, r.ridgeOnlyS, r.ridgeOnlyN];
+  let on;
+  if (sig.every(x => x !== null && x !== undefined)) on = [r.south > 0 && 'S', r.north > 0 && 'N', (r.ridgeOnlyS > 0 || r.ridgeOnlyN > 0) && 'R'].filter(Boolean);
+  else if (zone === null || r.speed2 === null || design?.minWind == null) return { at: null, on: false, all: [], held: false };
+  else on = r.speed2 > design.minWind ? [zone] : [];
+  // a side is the strictest: it names the signal; both sides on (the wind just turned): the one it blows on now
+  const sides = on.filter(z => z !== 'R'), at = sides.length ? (sides.includes(zone) ? zone : sides[0]) : on.length ? 'R' : zone;
+  return { at: at === null ? null : name(at), on: on.length > 0, all: on.map(name), held: on.length > 0 && zone !== null && at !== zone };
+}
+export const SECTOR_NAMES = { N: 'North', S: 'South', E: 'Ridge east', W: 'Ridge west', R: 'Ridge' };
+// where a sector begins and ends on the compass, clockwise
+export function sectorArc(at, w, face = 335) { const e = edges(w, face); return { N: [e.wn, e.ne], E: [e.ne, e.es], S: [e.es, e.sw], W: [e.sw, e.wn] }[at] || null; }
+
 // a window's storm limits from its storm rule (windmath.js stormRule): the old logic (one signal: base and base − 11) or the
 // new (a side signal and a "ridge only" one). Anything else → { logic: 'other' }: shown, never edited from the page
 export function limitsOf(rule) {

@@ -2,6 +2,7 @@
 import { pause, resume, startMixing, stop } from './commands.js';
 import { tagCmd } from '../registry.js';
 import { NO_SENSOR, ask, btn, num } from './shell.js';
+import { findMeasures } from '../farmview/roofwindmath.js';
 
 // live values of any number of sources: the function takes 2000 characters of ids a call, so several calls when needed
 export async function realOf(farm, ids) {
@@ -105,7 +106,10 @@ export function planOf(P, src) {
   const windDir = take(src.find(s => s.group === 'general' && last(s) === 'Weather Station' && /wind\s*dir/i.test(s.label)));
   // FarmNet's own angle off the north face, 2-minute mean (20 Dec 2026): what its storm logic goes by, steadier than the vane
   const windAngle = take(src.find(s => s.group === 'general' && [s.label, last(s)].some(t => /^wind angle average 2/i.test(t))));
-  return { bays, zones, weather, windDir, windAngle, ids };
+  // the sector its storm protection goes by (29 Dec 2026): its four signals and the 2-minute wind, read with the rest on every beat
+  const found = findMeasures(src), wind2 = Object.fromEntries(['speed2', 'south', 'north', 'ridgeOnlyS', 'ridgeOnlyN'].map(k => [k, take(found[k])]));
+  wind2.angle2 = windAngle;
+  return { bays, zones, weather, windDir, windAngle, wind2, windMeasures: { ridge: found.ridge?.id, south: found.south?.id, north: found.north?.id }, ids };
 }
 
 export const valueOf = (real, s) => { if (!s) return null; const n = num(real.find(x => x.id === s.id)?.value); return n === null || NO_SENSOR(n) ? null : n; };

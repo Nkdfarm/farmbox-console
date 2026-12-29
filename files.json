@@ -1,5 +1,5 @@
 {
-  "version": "0.55.04",
+  "version": "0.55.05",
   "box_min": "0.1.0",
   "files": [
     { "path": "fonts/InterVariable.woff2", "git": "5a8d3e72ad7ffb62af3b146e1b1f54ab5813a212" },
@@ -8,7 +8,7 @@
     { "path": "icons/icon-192.png", "git": "a6146d1912fe3e83ca1629155cd0de342fca804a" },
     { "path": "icons/icon-512.png", "git": "388c72eebb1df99dea70a40274e5f06100dc84ec" },
     { "path": "icons/icon-maskable-512.png", "git": "1bfb25ad8f9e52a3b3ab4cbc2506e5d3a4bb24ce" },
-    { "path": "index.html", "git": "9531cb243002016f915da1979a4c7b265c05fb20" },
+    { "path": "index.html", "git": "891a82cadda6725fdf072a1ddb4e95b64ca053a7" },
     { "path": "js/ai-build-ui.js", "git": "3cfcef2240915b2c0b60947412c94e0f19623249" },
     { "path": "js/ai-build.js", "git": "299d34252d757ce0c01a35dd075f84e747b4fd21" },
     { "path": "js/ai-place.js", "git": "43a15fbadc9106c2c68170ce6e0fed84de02a098" },
@@ -58,7 +58,7 @@
     { "path": "js/farmnet/light.js", "git": "a4c8c65f5b37aa2af9460e8ef19d24703bb3ef03" },
     { "path": "js/farmnet/mixer-panel.js", "git": "170b2036ec8f3561cb2a87851772dc376b866f1b" },
     { "path": "js/farmnet/mixing.js", "git": "2d79c3dd6b38fb5328f405803d26de03ef130a84" },
-    { "path": "js/farmnet/overview.js", "git": "b249de911f215558dd532310d1f5c459a3fba7ad" },
+    { "path": "js/farmnet/overview.js", "git": "a7cca82d135a93ea2b055c65a82c771fc2ce3a90" },
     { "path": "js/farmnet/programs.js", "git": "9418c5cecb116261f515d70a1e0af1df4adbd230" },
     { "path": "js/farmnet/recipes.js", "git": "89db588d28a93e0f55a03b9b65c97ee7a3979170" },
     { "path": "js/farmnet/refill-state.js", "git": "27a6aee21c6cbadabc4d8ebba842402969136966" },
@@ -72,7 +72,7 @@
     { "path": "js/farmnet3d.js", "git": "e5f98b4e6b01e8fa8aa37028199d2daec4712e91" },
     { "path": "js/farmview/blocks.js", "git": "f51f8c2eaa30eaa9a55705360af48d7b15cdc278" },
     { "path": "js/farmview/camstrip.js", "git": "0c9bae1b06560cf81bf174285d85af9714a3a35e" },
-    { "path": "js/farmview/climate.js", "git": "793f01c7e07c209333cfe30c204445396627db0d" },
+    { "path": "js/farmview/climate.js", "git": "c233d6c85d5cfce88bd8a57f28f446714fe0251e" },
     { "path": "js/farmview/data.js", "git": "14dc6403864c26fb70765cc38e650c3a796b1ad5" },
     { "path": "js/farmview/device.js", "git": "3e2d2ad98ca68c9fef69449b2fa41296d536bdda" },
     { "path": "js/farmview/index.js", "git": "6cfb41861cbd840026c3439504de37be27fa2fe3" },
@@ -84,7 +84,7 @@
     { "path": "js/farmview/plan3d.js", "git": "48e2361c10ba46833a6efb8317ebac7d4d7fd002" },
     { "path": "js/farmview/robothere.js", "git": "517835e0dff89444b15444ab16756cd38e1aacfe" },
     { "path": "js/farmview/roofwind.js", "git": "e25c57bdf1980067cf6bae83d18fffe3ef7a5eca" },
-    { "path": "js/farmview/roofwindmath.js", "git": "4eee0f57f97f15213069ded981a51ad4c0804c88" },
+    { "path": "js/farmview/roofwindmath.js", "git": "5d8969a81d5200918aa5185c98a315e41c705386" },
     { "path": "js/farmview/shadepage.js", "git": "ae6a36e70041ce5cbd625200cbb17b01653414a5" },
     { "path": "js/farmview/side.js", "git": "3bd071bb57b638b5e4d85b69f3f8142feb01f453" },
     { "path": "js/farmview/switchpage.js", "git": "435e0ed210a1b9e25c9148dcc1b50d8018bcaf2d" },
@@ -202,7 +202,7 @@
     { "path": "js/ui.js", "git": "7f5bf64f8662df6c8d35ae5ff1b75955d90e2c56" },
     { "path": "js/undo.js", "git": "84d01ea28606f7a2a1b3db65a547f9173592da65" },
     { "path": "js/unfiled.js", "git": "82875944d70ac5496c1061e9b034ef28bfe8a76b" },
-    { "path": "js/update.js", "git": "de7386bd085bb314368efa8541d6707b42072323" },
+    { "path": "js/update.js", "git": "6ec42d766f04a63508369a4b3f8ffb154b26dc97" },
     { "path": "js/validation.js", "git": "a1cd88f073f740a91303289a68a63131ebb38a37" },
     { "path": "js/viewer.js", "git": "41da27f4843a0493444c34631cbad6217220e32f" },
     { "path": "js/viewer/notes.js", "git": "ae85323b4891aab5d56b590d21e48844b3475801" },
@@ -225,8 +225,8 @@
     { "path": "manifest.json", "git": "fb4a965e077b7e3c91f8e49e880047a9ec35b89f" },
     { "path": "oauth/consent.html", "git": "eb7b825892abd4b39ed6762f6931d64a779ca625" },
     { "path": "scale-card.html", "git": "26947d386fe7c93465f8d7e08199cac1ce023366" },
-    { "path": "styles.css", "git": "7e36356f39a7fc859d986bd84b0e4a6e4220ab75" },
-    { "path": "sw.js", "git": "5f88a728182df87ea1cbe12377ea4accce013b72" },
-    { "path": "version.json", "git": "16f96fc3eba2e05c23f85597696c26ec38a155d1" }
+    { "path": "styles.css", "git": "925964d5f79a7e7023ccc77f067f0aefa3754466" },
+    { "path": "sw.js", "git": "ccb58cc37f29390807e891c19652e1a3ad52d013" },
+    { "path": "version.json", "git": "2e63e4d3ee469f6439a9a2d6d004cd7706aa7c5e" }
   ]
 }

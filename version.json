@@ -1,5 +1,5 @@
 {
-  "version": "0.55.04",
+  "version": "0.55.05",
   "released": "2026-12-29",
-  "note": "The robot on its own, where an admin allows it"
+  "note": "The wind sector on the Overview, and locks on the windows held closed"
 }

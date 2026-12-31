@@ -26,6 +26,7 @@ export function boardOf(farm) {
   return p;
 }
 const forget = () => { boards.clear(); forgetDrains(); };
+export const forgetBoards = forget;      // the planner writes here too, from the sheets
 
 // ── numbers ──
 // "1 234,5" and "1,234.5" → 1234.5, "1,5" → 1.5, "" → null, a word → NaN. "1,234" is a thousand to one person and 1.234 to

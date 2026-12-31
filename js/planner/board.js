@@ -8,6 +8,7 @@ import { TYPES, typeOf, glyph } from './types.js';
 import { openEdit, openBatch, openPlan, openDrafts, ghosts, isOpen } from './panel.js';
 import { grips, late } from './phases.js';
 import { openSheets, hasSheets } from './sheets.js';
+import { photosButton, hasPhotos } from './photos.js';
 import { load, paint } from './index.js';
 
 const MANY = 24;
@@ -32,6 +33,7 @@ export function topBar() {
   SPANS.forEach(([n, label]) => { const b = btn(label, () => { pref.set(SPAN_KEY, String(n)); S.off = 0; paint(); }, 'seg-btn'); b.setAttribute('aria-pressed', String(n === span())); seg.append(b); });
   top.append(btn('Today', () => { S.off = 0; load(); }), back, next, el('b', 'tp-range', `${sd(v.from)} – ${sd(v.to - 1)} ${ds(v.to - 1).slice(0, 4)}`), seg, el('div', 'spacer'));
   if (S.data.may_plan && hasSheets(S.farm)) top.append(btn('Update from the sheets', openSheets, 'btn'));
+  if (S.data.may_plan && hasPhotos()) top.append(photosButton());
   if (S.data.may_plan) top.append(tagCmd(btn('＋ Plan a crop', () => openPlan(), 'btn btn-primary'), 'plan_position'));
   return top;
 }

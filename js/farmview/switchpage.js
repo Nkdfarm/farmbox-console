@@ -144,7 +144,7 @@ function kind({ title, thing, care, hours }) {
     off: {
       text: S => (S.rule ? `${infoOf(S)}${but(S)}` : S.others.length ? `Switches this Auto off, its settings kept.${but(S)}` : `${thing} stays off until you switch Auto on again. The Auto settings are kept.`),
       isText: S => (S.others.length ? `Auto is off, its settings kept.${but(S)}` : 'Auto is off: it does not start by itself. The Auto settings are kept.'),
-      askTitle: `Switch ${thing.toLowerCase()} off?`, ask: S => (S.others.length ? `This Auto stays off until somebody switches it on again.${but(S)}` : `${fog ? 'No mist in this house, also when the air is dry,' : 'It does not run'} until somebody switches Auto on again. There is no time limit.`),
+      askTitle: `Switch ${thing.toLowerCase()} off?`, ask: S => (S.others.length ? `This Auto stays off until somebody switches it on again.${but(S)}` : `${fog ? 'No mist in any bay it serves, also when the air is dry,' : 'It does not run'} until somebody switches Auto on again. There is no time limit.`),
       onAsk: S => `${two(S) ? runs(S) + '.' : infoOf(S)} It may start at once: ${care}`,
     },
     notes: (m, S, view) => [m.robot, S.others.length && view !== 'X' ? `Also on for it on FarmNet: ${S.others.join(', ')}.` : null].filter(Boolean),

@@ -339,14 +339,14 @@ export function drawClimate(slot, fv) {
   // the strawberry lift has a page of its own, like the roof windows' (owner, 23 Dec 2026)
   const openLift = spec => import('./liftpage.js').then(m => m.openLift(fv, spec));
   // the fogging and the fans (owner, 26 Dec 2026): all of a kind in one page, opened on one that runs
-  const openSwitch = kind => (spec, on) => import('./switchpage.js').then(m => (kind === 'mist' ? m.openFog : m.openFan)(fv, { dev: on || spec.dev, zone: spec.zone, devs: spec.devs.map(d => d.name) }, { after: () => { switchesAt = 0; switches(); } }));
+  const openSwitch = kind => (spec, on) => import('./switchpage.js').then(m => (kind === 'mist' ? m.openFog : m.openFan)(fv, { dev: on || spec.dev, zone: spec.zone, place: spec.place, devs: spec.devs.map(d => d.name) }, { after: () => { switchesAt = 0; switches(); } }));
   // what the fogging, the fans and the air pump are on, a word on each cell: AUTO 27° · OVR · OFF (owner, 27 Dec 2026). Read once a minute like the
   // windows' word; whether they run is the live value of every beat
   const switchWords = new Map(), switchRules = new Map(), switchOld = new Set();
   let switchesAt = 0;
   const saidOf = (kind, zone) => ({ word: switchWords.get(`${zone}|${kind}`) || null, old: switchOld.has(`${zone}|${kind}`), unread: !switchWords.has(`${zone}|${kind}`) });
   const switches = async () => {
-    const list = (last?.plan?.zones || []).flatMap(z => SWITCHED.map(([kind, is]) => ({ key: `${z.fn}|${kind}`, zone: z.fn, kind, devs: (z.devs || []).filter(d => is(d.name)).map(d => d.name) })).filter(x => x.devs.length));
+    const list = (last?.plan?.zones || []).flatMap(z => SWITCHED.map(([kind, is]) => ({ key: `${z.fn}|${kind}`, zone: z.fn, kind, devs: (z.devs || []).filter(d => is(d.name) && (!d.home || d.home === z.fn)).map(d => d.name) })).filter(x => x.devs.length));
     if (!list.length || Date.now() - switchesAt < 60000) return;
     switchesAt = Date.now();
     const got = await import('./switchpage.js').then(m => m.readSwitches(askWord, list, switchRules)).catch(() => null);
@@ -565,7 +565,13 @@ export function drawClimate(slot, fv) {
     const devs = (zone.devs || []).filter(d => !HIDDEN.test(d.name));
     const r3 = el('div', 'fvc-row fvc-r-dev');
     const cellsRow = el('div', 'fvc-devs');
-    KINDS.forEach(([kind, , label]) => cellsRow.append(deviceCell(kind, label, devs.filter(d => kindOf(d.name) === kind), v, undefined, openSwitch(kind), zone.fn, saidOf(kind, zone.fn))));
+    KINDS.forEach(([kind, , label]) => {
+      // one device for every bay (the fogging): the same cell in each house, read and set in the zone FarmNet has it in
+      const mine = devs.filter(d => kindOf(d.name) === kind), home = mine.find(d => d.home)?.home, at = home || zone.fn, open = openSwitch(kind);
+      const cell = deviceCell(kind, label, mine, v, undefined, home ? (spec, on) => open({ ...spec, place: 'All bays' }, on) : open, at, saidOf(kind, at));
+      if (home) cell.title += ' · one system for all the bays';
+      cellsRow.append(cell);
+    });
     if (zone.lift) cellsRow.append(deviceCell('lift', 'Strawberry lift', [], v, { s: zone.liftS, name: zone.liftS?.path?.[1] }, openLift, zone.fn));
     const routes = devs.filter(d => routeOf(d.name)).sort((x, y) => routeOf(y.name).localeCompare(routeOf(x.name)));   // B first: its window opens first
     // its fan with it, whatever the zone FarmNet lists it in; on a farm with no route it stays a chip of its zone

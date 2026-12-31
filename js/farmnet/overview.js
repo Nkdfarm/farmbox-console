@@ -40,6 +40,8 @@ export const PLANS = {
       // the zone's custom equipment is the height of the strawberries: 0 % at the bottom, 100 % at the top
       { fn: 'Strawberries', bays: [8], vents: ['S3_Win1', 'S3_Win2'], shade: 'S3_Shade', lift: 'Strawberry position' },
     ],
+    // devices that serve every bay, whatever the zone FarmNet lists them in: the fogging is in Vine crops there and mists all eight bays (owner, 31 Dec 2026)
+    everywhere: ['Fogging Sys'],
     // the first sensor of a bay is the one shown big; one that serves several bays is marked "zone sensor"
     sensors: { 1: ['FN_ETH_32'], 2: ['FN_ETH_32'], 3: ['FN_ETH_32'], 4: ['FN_ETH_32'], 5: ['FN_ETH_31'], 6: ['FN_ETH_31', 'FN_ASM_2'], 7: ['FN_ETH_31', 'FN_ASM_1'], 8: ['FN_ETH_33'] },
     // the sensors that also read the growing medium: of the rest of their values, light and CO2 are the air's, battery and signal the sensor's own, the others the medium's
@@ -85,6 +87,11 @@ export function planOf(P, src) {
         || pos.find(s => s.label === 'Calculated Position') || pos.find(s => s.label === 'Actual Position'));
     }
     return { ...z, shadeS: posOf(z.fn, z.shade), liftS, devs };
+  });
+  // one that serves every bay is in each house's list; home: the zone FarmNet has it in, where it is read and set
+  (P.everywhere || []).forEach(name => {
+    const home = zones.find(z => z.devs.some(d => d.name === name)), dev = home?.devs.find(d => d.name === name);
+    if (dev) zones.forEach(z => { z.devs = [...z.devs.filter(d => d.name !== name), { ...dev, home: home.fn }]; });
   });
   const uses = {};
   Object.values(P.sensors).forEach(l => l.forEach(n => { uses[n] = (uses[n] || 0) + 1; }));

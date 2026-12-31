@@ -35,7 +35,7 @@ export function settingText(p) {
 
 let openNow = null;
 // devs: more devices of the same kind in the house (three fans): one page, a row of buttons to go from one to the other
-export function openMode(fv, { dev, zone, devs = [] }, K, { after } = {}) {
+export function openMode(fv, { dev, zone, place, devs = [] }, K, { after } = {}) {
   openNow?.();
   const unit = fv.farm;
   let closed = false, m = null, S = null, at = null, error = null, may = null, view = null, sending = false, reading = false, said = '', advanced = false;
@@ -119,7 +119,7 @@ export function openMode(fv, { dev, zone, devs = [] }, K, { after } = {}) {
     if (!S) { if (!error) nodes.push(el('div', 'hint', 'Reading FarmNet…')); d.body.replaceChildren(...nodes); paintNow(); return; }
     if (!view) view = S.over ? 'O' : K.off && S.autoOn === false ? 'X' : 'A';
     const head = el('div', 'rw-head'), names = el('div');
-    names.append(el('h3', null, zone), nowBox = el('div', 'hint'));
+    names.append(el('h3', null, place || zone), nowBox = el('div', 'hint'));
     head.append(names, el('div', 'spacer'), el('span', 'rw-word is-' + (S.over ? 'over' : S.autoOn ? 'auto' : 'off'), S.over ? K.overWord?.(S) ?? `OVR ${pct(S.overPos)}` : S.autoOn ? K.word(S) : S.autoOn === null ? '—' : offWord));
     const sw = el('div', 'rw-switch' + (views.length === 2 ? ' is-two' : '')); sw.setAttribute('role', 'group'); sw.setAttribute('aria-label', K.off ? 'Auto, override or off' : 'Auto or override');
     views.forEach(([k, t]) => { const b = btn(t, 'v:' + k, 'is-' + k, () => { view = k; said = ''; draw(); }); b.setAttribute('aria-pressed', view === k); sw.append(b); });

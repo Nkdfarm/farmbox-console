@@ -7,6 +7,28 @@ export const open = l => !['applied', 'dismissed'].includes(l.status);
 export const spot = l => l.zone_id + '|' + l.place;
 const standing = l => l.now?.crops || [];
 
+// What the plants in the photo say beside the planner (reading.stands, reading.seen: 20261231120000), or null when they add nothing:
+//   same     the crop seen most stands there already, and surely no other (or both are empty): nothing to change      planned  it is planned there, not confirmed yet
+//   other    a crop that is surely another one         maybe   perhaps another one: said, not proposed
+//   empty    the planner has a crop, the table looks empty        bare   it looks empty, the planner does not know
+//   against  the label says one crop, the plants are surely another, or another too        left   a label that can be read, on a table that looks empty
+export const seenOf = l => (l.reading?.seen || []).filter(s => s.crop_id);
+export function plantsSay(l) {
+  const r = l.reading || {}, st = standing(l), seen = seenOf(l), sure = seen.filter(s => s.sure), here = s => st.some(c => c.crop_id === s.crop_id);
+  if (l.status !== 'read' || !r.stands) return null;
+  if (r.crop_id) return r.stands === 'empty' ? 'left' : sure.some(s => s.crop_id !== r.crop_id) ? 'against' : null;
+  // something is written, or may be (glare, half a label), or was remarked: a person looks at it, whatever the plants say
+  const label = r.crop_text || r.cultivar || r.day_text || r.plants || r.note || !['ok', 'not_a_label'].includes(r.quality) || !['none', undefined].includes(r.day_kind);
+  if (r.stands === 'empty') return st.length ? 'empty' : l.now?.state === 'empty' && !label ? 'same' : 'bare';
+  if (!seen.length) return null;
+  if (sure.some(s => !here(s))) return 'other';
+  if (here(r.seen[0])) return seen.some(s => st.some(c => c.crop_id === s.crop_id && !c.planted)) ? 'planned' : label ? null : 'same';
+  return 'maybe';
+}
+// the crop to propose from the plants: the one seen most, when it is sure and no second one is, or when the planner has it too. Trays of several
+// crops on one table: a person says which
+const byPlants = l => { const a = l.reading?.seen || [], sure = a.filter(s => s.sure); return !a[0]?.crop_id ? null : a[0].sure && sure.length === 1 || !sure.some(s => s !== a[0]) && standing(l).some(c => c.crop_id === a[0].crop_id) ? a[0].crop_id : null; };
+
 // what the planner holds there: the batch the label is about, or the long row's own line (its crop is the bay's)
 export function had(l, v) {
   const crops = standing(l);
@@ -14,11 +36,11 @@ export function had(l, v) {
   const b = crops[0] || null, r = l.now?.row;
   return r || b ? { crop_id: b?.crop_id ?? null, name: b?.name, planted: b ? b.planted : true, cultivar: r?.cultivar ?? null, day: r?.day ?? null, plants: r?.plants || null, none: !r } : null;
 }
-// the values proposed: what was read; nothing is made up for what was not
+// the values proposed: what was read, or the crop its plants show; nothing is made up for what was not
 export function start(l) {
-  const r = l.reading || {}, crops = standing(l), alike = crops.filter(c => c.crop_id === r.crop_id);
+  const r = l.reading || {}, crops = standing(l), crop = r.crop_id || (l.long ? crops[0]?.crop_id : null) || byPlants(l), alike = crops.filter(c => c.crop_id === crop);
   const plan = l.long ? null : crops.length === 1 ? crops[0].plan_id : alike.length === 1 ? alike[0].plan_id : null;
-  return { plan, mode: null, crop: r.crop_id || (l.long ? crops[0]?.crop_id : null) || '', cultivar: r.cultivar || '', day: r.day || '', plants: l.long && r.plants ? String(r.plants) : '', touched: false };
+  return { plan, mode: null, crop: crop || '', cultivar: r.cultivar || '', day: r.day || '', plants: l.long && r.plants ? String(r.plants) : '', touched: false };
 }
 // a day well after the planner's, or another crop on a later day: most often other plants. The same guess as on the phone
 export function modeOf(l, v) {
@@ -45,8 +67,9 @@ export function lacks(l, v, crops, today) {
   if (v.plants && !/^[0-9]{1,4}$/.test(v.plants.trim())) return 'The plants are a number up to 9999.';
   return null;
 }
-// read clearly enough to be ticked without a person's look at each field: crop, variety and date all on the label, no remark
-export const clear = l => { const r = l.reading || {}; return l.status === 'read' && r.quality === 'ok' && !r.note && !!r.crop_id && !!r.cultivar && !!r.day; };
+// read clearly enough to be ticked without a person's look at each field: crop, variety and date all on the label, no remark, and
+// the plants do not say otherwise. A crop told only from the plants is never ticked by itself
+export const clear = l => { const r = l.reading || {}; return l.status === 'read' && r.quality === 'ok' && !r.note && !['against', 'left'].includes(plantsSay(l)) && !!r.crop_id && !!r.cultivar && !!r.day; };
 // one label a place: the newest photo, and none older than one that is on the planner already (settled: [{zone_id, place, taken_at}])
 export function newest(labels, settled = []) {
   const at = new Map(), last = new Map();
@@ -76,7 +99,7 @@ export function differs(l, v) {
 export function told(l, v) {
   const h = had(l, v), d = differs(l, v), m = modeOf(l, v);
   if (!h || h.none) return l.long ? 'This row is not written down yet: it is added.' : 'Nothing is written there: it is added as planted.';
-  if (!h.planted) return 'It was planned: it is confirmed as planted that day.';
+  if (!h.planted) return v.crop && v.crop !== h.crop_id ? `${h.name} was planned there: it is changed to this crop, planted that day.` : 'It was planned: it is confirmed as planted that day.';
   if (m === 'new') return l.long ? 'The row was planted again: what stood there stays in its note.' : 'Other plants took its place: the old batch is closed.';
   return Object.values(d).some(Boolean) ? 'The same plants: the planner had them wrong.' : h.estimated ? 'The same as the planner: its date is confirmed.' : 'The same as the planner.';
 }

@@ -1,5 +1,5 @@
 // "Update from photos" (owner, 31 Dec 2026): the crop labels photographed on the phone (Naked Brain › Digital scouting › a bay › Crop label), or
-// chosen here from the computer. The AI reads the crop, the variety and the transplanting day; this shows the photo, what was read and
+// chosen here from the computer. The AI reads the crop, the variety and the transplanting day, or tells the crop from the plants when there is no label; this shows the photo, what was read and
 // what the planner has, side by side, and writes what is ticked. Nothing on the planner moves before the button is pressed.
 // The rules are the database's (crop_label_*, 20261229190000), the same as on the phone; what is proposed is photos-read.js.
 import { el, drawer, toast, loading, input, selectBox, fmtDate, farmToday, confirmDrawer, pref } from '../ui.js';
@@ -7,7 +7,7 @@ import { rpc, api, select, ApiError, BOX, URL_BASE } from '../api.js';
 import { S, ds, allTables, real } from './state.js';
 import { load } from './index.js';
 import { openEdit } from './panel.js';
-import { waiting, open, spot, had, modeOf, canChoose, bayDiffers, lacks, clear, newest, differs, told, sendOf, forGood, carry, shotTime } from './photos-read.js';
+import { waiting, open, spot, had, modeOf, canChoose, bayDiffers, lacks, clear, newest, differs, told, sendOf, forGood, carry, seenOf, plantsSay, shotTime } from './photos-read.js';
 
 const quiet = (name, args) => rpc(name, args, { quiet: true });
 const btn = (text, on, cls = 'btn btn-sm') => { const b = el('button', cls, text); b.type = 'button'; b.onclick = on; return b; };
@@ -64,14 +64,14 @@ export function openPhotos() {
   const farm = S.farm, pics = new Map(), states = new Map(), cards = new Map(), errors = new Map(), signed = new Map();   // states: id → { v, tick, said, moved } (photos-read.js)
   let labels = [], crops = new Map(), zones = null, settled = [], first = new Set(), fresh = [], busy = false, wrote = false, gone = false, timer = 0, seq = 0, today = farmToday(), refused = '', hidden = 0;
   const undone = () => fresh.length || labels.some(l => open(l) && states.get(l.id)?.v.touched);
-  const d = drawer('Update from photos', `${farm.name}: crop labels read by the AI, beside the crop planner`, {
+  const d = drawer('Update from photos', `${farm.name}: crop labels and plants read by the AI, beside the crop planner`, {
     guard: () => { if (busy) { toast('Still working — a moment.'); return false; } return undone() ? confirmDrawer('Close without saving?', fresh.length ? 'The photos you chose are not sent yet.' : 'What you changed is not on the planner yet. The labels stay here.', 'Close', true) : true; },
     onClose: () => { gone = true; clearTimeout(timer); count.at = 0; if (S.farm?.id === farm.id && S.mount?.isConnected) { if (wrote) load(true); else document.querySelectorAll('.ph-open').forEach(x => x.replaceWith(photosButton())); } } });
   d.box.classList.add('ph');
   const pick = btn('Add photos', () => file.click(), 'btn'), file = el('input'), add = el('div', 'ph-add'), list = el('div', 'ph-list'), sum = el('span', 'hint'), go = btn('Update', () => write(ready()), 'btn btn-primary'), known = el('datalist');
   file.type = 'file'; file.multiple = true; file.accept = 'image/*'; file.hidden = true; file.onchange = () => { take(file.files); file.value = ''; };
   known.id = 'ph-cultivars'; [...new Set([...S.batches.values()].flatMap(b => (b.rows || []).map(r => r.cultivar)).filter(Boolean))].sort().forEach(c => { const o = el('option'); o.value = c; known.append(o); });
-  const top = el('div', 'ph-top'); top.append(el('div', 'hint', 'Labels photographed in Naked Brain arrive here by themselves. Photos on this computer can be added.'), pick, file);
+  const top = el('div', 'ph-top'); top.append(el('div', 'hint', 'Photos taken in Naked Brain (a bay, Crop label) arrive here by themselves: the label close up, or the plants when there is none. Photos on this computer can be added.'), pick, file);
   d.body.append(top, add, list, known); d.footer.append(sum, el('div', 'spacer'), go); go.disabled = true;
   list.append(loading('Reading the labels…'));
 
@@ -98,9 +98,10 @@ export function openPhotos() {
   const plansOf = l => (tableOf(l)?.list || []).filter(b => b.status === 'validated' && !b.planted).map(b => ({ crop_id: b.crop_id, day: ds(b.tp) }));
   const why = l => lacks(l, states.get(l.id).v, cropsOf(l), today), lasting = l => forGood(l, states.get(l.id).v, plansOf(l), today);
   const ready = () => labels.filter(l => open(l) && states.get(l.id)?.tick && !why(l));
+  const alike = l => open(l) && plantsSay(l) === 'same' && !states.get(l.id)?.v.touched;      // the plants are what the planner has: nothing to do
   function sumUp() {
-    const n = ready().length, w = labels.filter(l => open(l) && !waiting(l) && why(l)).length;
-    go.disabled = busy || !n; go.textContent = n > 1 ? `Update all ${n} ticked` : n ? 'Update 1 ticked' : 'Nothing ticked';
+    const n = ready().length, w = labels.filter(l => open(l) && !waiting(l) && !alike(l) && why(l)).length;
+    sumRight(); go.disabled = busy || !n; go.textContent = n > 1 ? `Update all ${n} ticked` : n ? 'Update 1 ticked' : 'Nothing ticked';
     sum.textContent = [w ? `${w} need${w === 1 ? 's' : ''} you` : '', labels.some(waiting) ? `${labels.filter(waiting).length} being read` : ''].filter(Boolean).join(' · ');
   }
 
@@ -133,20 +134,25 @@ export function openPhotos() {
       if (l.may_undo) { main.append(btn('Undo', () => ask('crop_label_undo', `${l.place} is as it was before`))); } else main.append(el('div', 'hint', 'To change it, open the table on the planner.'));
       return box;
     }
-    let sure = false; const drop = btn('Not needed', () => { if (!sure) { sure = true; drop.textContent = 'Remove this photo?'; return; } ask('crop_label_dismiss', 'Label removed'); }, 'btn btn-sm btn-ghost');
+    const plants1 = plantsSay(l), names = xs => [...new Set(xs.map(x => cropName(l, x.crop_id) || 'another crop'))].join(' and ');
+    let sure = false; const drop = btn('Not needed', () => { if (alike(l)) { ask('crop_label_dismiss', `${l.place} is right: photo closed`); return; } if (!sure) { sure = true; drop.textContent = 'Remove this photo?'; return; } ask('crop_label_dismiss', 'Label removed'); }, 'btn btn-sm btn-ghost');
     if (waiting(l)) { main.append(head(l, el('span', 'pill', 'Being read')), el('div', 'hint', 'The AI is reading the label: some seconds.'), drop); return box; }
 
     const s = states.get(l.id), v = s.v, r = l.reading || {}, tick = el('input'); tick.type = 'checkbox'; tick.setAttribute('aria-label', `Update ${l.place}`);
     const lab = el('label', 'ph-tick'); lab.append(tick, 'Update'); main.append(head(l, lab));
     tick.onchange = () => { if (busy) return; s.tick = s.said = tick.checked; s.moved = false; errors.delete(l.id); if (tick.checked) onlyOne(l); paint(); sumUp(); };
     if (l.status === 'failed') main.append(el('div', 'ph-warn', `Not read${l.error ? ': ' + l.error : ''}${/by hand/.test(l.error || '') ? '' : '. It can be filled in by hand'}.`));
-    else if (r.quality && r.quality !== 'ok') main.append(el('div', 'ph-warn', { blurry: 'The photo is blurry.', partial: 'Part of the label is out of the photo.', glare: 'There is glare on the label.', not_a_label: 'This does not look like a crop label.' }[r.quality] || ''));
+    else if (r.quality && r.quality !== 'ok' && !(r.quality === 'not_a_label' && (plants1 || r.seen?.length))) main.append(el('div', 'ph-warn', { blurry: 'The photo is blurry.', partial: 'Part of the label is out of the photo.', glare: 'There is glare on the label.', not_a_label: r.stands ? 'No label in this photo, and the crop could not be told from the plants.' : 'This does not look like a crop label.' }[r.quality] || ''));
     if (!first.has(l.id)) main.append(el('div', 'ph-warn', `There is a newer photo of ${l.long ? 'this row' : 'this table'}.`));
     if (r.day_kind === 'sown') main.append(el('div', 'ph-warn', 'The date on the label is a sowing day: write the transplanting date.')); else if (r.day_text && !r.day) main.append(el('div', 'ph-warn', 'The date is not certain: write it as you read it.'));
+    const seen = seenOf(l), there = names(l.now?.crops || []), thing = l.long ? 'row' : 'table';
+    const says = { other: there && `The plants look like ${names(seen.filter(x => x.sure))}, the planner has ${there}.`, maybe: `The plants may be ${names(seen)}, not sure${there ? `; the planner has ${there}` : ''}.`, empty: `The ${thing} looks empty, the planner has ${there}${l.now.crops.some(c => c.planted) ? '' : ' as planned'}.`, bare: `The ${thing} looks empty.`, planned: `The plants are there: the planner still has them as planned.`,
+      against: `The label says ${cropName(l, r.crop_id)}, the plants look like ${names(seen.filter(x => x.sure && x.crop_id !== r.crop_id))}${seen.some(x => x.sure && x.crop_id === r.crop_id) ? ' too' : ''}: check which is right.`, left: `There is a label, but the ${thing} looks empty: check it before you update.` }[plants1];
+    if (says) main.append(el('div', 'ph-warn', says));
     if (r.note) main.append(el('div', 'ph-warn', r.note));
 
     const two = !l.long && (l.now?.crops || []).length > 1, which = el('div', 'seg ph-seg');
-    if (two) { l.now.crops.forEach(c => { const b = btn([say(c), c.day ? fmtDate(c.day, { year: undefined }) : ''].filter(Boolean).join(', '), () => change(() => { v.plan = c.plan_id; }), 'seg-btn'); b.dataset.v = c.plan_id; which.append(b); }); main.append(el('div', 'hint', 'Two crops stand there. The label is of:'), which); }
+    if (two) { l.now.crops.forEach(c => { const b = btn([say(c), c.day ? fmtDate(c.day, { year: undefined }) : ''].filter(Boolean).join(', '), () => change(() => { v.plan = c.plan_id; }), 'seg-btn'); b.dataset.v = c.plan_id; which.append(b); }); main.append(el('div', 'hint', 'Two crops stand there. The photo is of:'), which); }
 
     // the comparison: a click on what was read, or on what the planner has, takes it as the new value
     const grid = el('div', 'ph-grid'), rows = [];
@@ -159,12 +165,16 @@ export function openPhotos() {
       field.oninput = field.onchange = () => change(() => { v[k] = field.value; });
       grid.append(n, a, p, w); rows.push(() => { const h = had(l, v), val = k === 'crop' ? h?.crop_id : h?.[k]; p.replaceChildren(...cell(val, val ? (k === 'crop' ? cropName(l, val) : k === 'day' ? fmtDate(val) + (h.estimated ? ', estimated' : h.planted === false ? ', planned' : '') : String(val)) : '', 'Planner').childNodes); p.dataset.from = 'Planner'; const x = differs(l, v)[k]; [n, a, p, w].forEach(e => e.classList.toggle('is-diff', x)); });
     };
+    // no crop on a label: those told from the plants, each to take with a click
+    const sawn = c => { const xs = r.seen || []; if (!r.crop_id && r.stands === 'empty') { c.replaceChildren(el('span', 'hint', 'nothing planted')); return; } if (r.crop_id || !xs.length) return;
+      c.replaceChildren(...xs.flatMap(x => { const n = x.crop_id && cropName(l, x.crop_id), b = n ? btn(n, () => change(() => { if (![...crop.options].some(o => o.value === x.crop_id)) { const o = el('option', null, n); o.value = x.crop_id; crop.append(o); } v.crop = crop.value = x.crop_id; }), 'ph-take') : el('span', 'hint', 'no crop of the list for sure'); if (n) b.title = 'Take this value';
+        return [b, el('span', 'hint', [n ? (x.sure ? 'seen on the plants' : 'perhaps, by the plants') : '', x.look].filter(Boolean).join(': '))]; }), ...(r.crop_text ? [el('span', 'hint', `written “${r.crop_text}”: not a crop of the list for sure`)] : [])); };
     const quote = (t, is) => t && t !== is ? `written “${t}”` : '';
-    line('crop', 'Crop', crop, r.crop_id, r.crop_id ? quote(r.crop_text, cropName(l, r.crop_id)) : r.crop_text ? `written “${r.crop_text}”: not a crop of the list for sure` : '');
+    line('crop', 'Crop', crop, r.crop_id, r.crop_id ? quote(r.crop_text, cropName(l, r.crop_id)) : r.crop_text ? `written “${r.crop_text}”: not a crop of the list for sure` : ''); sawn(grid.children[5]);
     line('cultivar', 'Variety', cv, r.cultivar, ''); line('day', 'Transplanted', day, r.day, quote(r.day_text)); if (l.long) line('plants', 'Plants', plants, r.plants, '');
     const mode = el('div', 'seg ph-seg'), say2 = el('div', 'ph-told'), last = el('div', 'ph-warn'), err = el('div', 'ph-bad'), foot = el('div', 'ph-foot');
     [['fix', 'A correction'], ['new', 'A new planting']].forEach(([m, t]) => { const b = btn(t, () => change(() => { v.mode = m; }), 'seg-btn'); b.dataset.v = m; mode.append(b); });
-    const bay = btn('Open the bay', async () => { const t = tableOf(l); if (busy || !t || (undone() && !await confirmDrawer('Leave the photos?', fresh.length ? 'The photos you chose from this computer are not sent yet: they would have to be chosen again.' : 'What you changed here is not on the planner yet. The labels stay.', 'Open the bay', true)) || busy) return; d.close(); openEdit(t.sec.id, t.id); });
+    const bay = btn(l.long || plants1 !== 'empty' ? 'Open the bay' : 'Open the table', async () => { const t = tableOf(l); if (busy || !t || (undone() && !await confirmDrawer('Leave the photos?', fresh.length ? 'The photos you chose from this computer are not sent yet: they would have to be chosen again.' : 'What you changed here is not on the planner yet. The labels stay.', bay.textContent, true)) || busy) return; d.close(); openEdit(t.sec.id, t.id); });
     const reread = btn('Read it again', () => ask('crop_label_again')); reread.hidden = !(l.status === 'failed' && l.may_ask);
     foot.append(mode, say2, bay, el('div', 'spacer'), reread, drop); main.append(grid, foot, last, err);
     // a person changed something: it is theirs now, and ticked as soon as nothing is missing
@@ -173,8 +183,8 @@ export function openPhotos() {
       const no = why(l), m = modeOf(l, v); rows.forEach(f => f());
       tick.disabled = busy || !!no; tick.checked = !no && s.tick; [crop, cv, day, plants].forEach(x => { x.disabled = busy; });
       cv.placeholder = !l.long && m === 'fix' && had(l, v)?.crop_id === v.crop && had(l, v)?.cultivar || l.long && l.now?.row?.cultivar ? 'stays as it is' : 'not known';
-      mode.hidden = !canChoose(l, v) || bayDiffers(l, v); mode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === m))); which.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v.plan)));
-      say2.textContent = no || told(l, v); say2.classList.toggle('is-ask', !!no); bay.hidden = !bayDiffers(l, v);
+      mode.hidden = !canChoose(l, v) || bayDiffers(l, v) || alike(l); mode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === m))); which.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v.plan)));
+      const same = alike(l); say2.textContent = same ? (l.now?.crops?.length ? 'The plants are what the planner has: nothing to change.' : 'Empty, as on the planner: nothing to change.') : plants1 === 'empty' && !v.touched ? 'If it is, take the crop off on the planner.' : no || told(l, v); say2.classList.toggle('is-ask', !!no && !same); bay.hidden = !bayDiffers(l, v) && plants1 !== 'empty'; if (!sure) drop.textContent = same ? 'Close it' : 'Not needed';
       last.textContent = !no && lasting(l) || ''; last.hidden = !last.textContent;
       err.textContent = errors.get(l.id) || (s.moved ? 'What the planner has, or the reading, changed a moment ago: look at it again.' : ''); box.classList.toggle('is-on', tick.checked); if (busy) hold(box, true);
     }
@@ -183,7 +193,17 @@ export function openPhotos() {
   // two photos of one place: one is written at a time
   function onlyOne(l) { labels.forEach(x => { if (x.id !== l.id && open(x) && spot(x) === spot(l) && states.get(x.id)?.tick) { Object.assign(states.get(x.id), { tick: false, said: false }); cards.get(x.id)?.node.paint?.(); } }); }
 
-  const titles = { todo: el('h3', 'sh-title'), done: el('h3', 'sh-title', 'On the planner, last two days'), more: el('div', 'hint'), none: el('div', 'note', 'No label waits. Photograph one in Naked Brain (Digital scouting, a bay, Crop label), or add a photo from this computer.') };
+  // those the plants say are right, closed together: nothing on the planner moves
+  let allSure = 0; const right = el('div', 'ph-top ph-right'), rightT = el('h3', 'sh-title'), rightB = btn('', async () => {
+    const n = labels.filter(alike).length; if (busy || !n) return; if (allSure !== n) { allSure = n; sumRight(); return; }
+    // the planner as it is now, not as it was when this was opened
+    const ids = new Set(labels.filter(alike).map(l => l.id)); rightB.disabled = true; await read(); rightB.disabled = false; if (busy || gone || refused) return; const xs = labels.filter(l => ids.has(l.id) && alike(l)); if (!xs.length) return;
+    clearTimeout(timer); seq++; lock(true); let ok = 0, bad = '';
+    for (const l of xs) { try { await rpc('crop_label_dismiss', { p_id: l.id }); ok++; } catch (e) { bad = e.message; if (e instanceof ApiError && (e.status === 0 || e.status === 401)) break; } }
+    allSure = 0; lock(false); if (ok) toast(`${ok} photo${ok === 1 ? '' : 's'} closed`, 'ok'); if (bad) toast(bad, 'bad'); await read();
+  }); right.append(rightT, rightB);
+  function sumRight() { const n = labels.filter(alike).length; if (allSure !== n) allSure = 0; rightB.hidden = n < 2; rightB.textContent = allSure ? `Close these ${n} photos?` : `Close all ${n}`; }
+  const titles = { todo: el('h3', 'sh-title'), done: el('h3', 'sh-title', 'On the planner, last two days'), more: el('div', 'hint'), none: el('div', 'note', 'No photo waits. Take one in Naked Brain (Digital scouting, a bay, Crop label), or add one from this computer.') };
   function draw() {
     first = newest(labels, settled);
     for (const l of labels) {
@@ -193,9 +213,10 @@ export function openPhotos() {
       if (open(l) && !waiting(l) && !s.v.touched) { const auto = clear(l) && first.has(l.id) && !why(l) && !lasting(l); states.set(l.id, carry(old, l, auto)); }
       cards.set(l.id, { sig, node: card(l) });
     }
-    const order = (a, b) => String(a.place).localeCompare(String(b.place), 'en', { numeric: true }) || Date.parse(b.at) - Date.parse(a.at), todo = labels.filter(open).sort(order), done = labels.filter(l => l.status === 'applied').sort((a, b) => Date.parse(b.settled_at) - Date.parse(a.settled_at));
+    const order = (a, b) => String(a.place).localeCompare(String(b.place), 'en', { numeric: true }) || Date.parse(b.at) - Date.parse(a.at), every = labels.filter(open).sort(order), todo = every.filter(l => plantsSay(l) !== 'same'), fine = every.filter(l => plantsSay(l) === 'same'), done = labels.filter(l => l.status === 'applied').sort((a, b) => Date.parse(b.settled_at) - Date.parse(a.settled_at));
     titles.todo.textContent = `To check (${todo.length})`; titles.more.textContent = `${hidden} more wait: at most 40 labels a bay are listed, the newest first.`;
-    const node = l => cards.get(l.id).node, out = [...(todo.length ? [titles.todo, ...todo.map(node)] : []), ...(hidden ? [titles.more] : []), ...(done.length ? [titles.done, ...done.map(node)] : [])];
+    rightT.textContent = `The same as the planner (${fine.length})`;
+    const node = l => cards.get(l.id).node, out = [...(todo.length ? [titles.todo, ...todo.map(node)] : []), ...(fine.length ? [right, ...fine.map(node)] : []), ...(hidden ? [titles.more] : []), ...(done.length ? [titles.done, ...done.map(node)] : [])];
     if (!out.length) out.push(titles.none);
     // only what is new or gone moves: the card somebody is typing in is not touched
     [...list.childNodes].forEach(x => { if (!out.includes(x)) x.remove(); }); out.forEach((x, i) => { if (list.childNodes[i] !== x) list.insertBefore(x, list.childNodes[i] || null); });
@@ -204,7 +225,7 @@ export function openPhotos() {
 
   // ── writing: one after the other, each on the planner as it was shown ──
   const hold = (box, on) => box.querySelectorAll('button:not(.ph-pic), input, select').forEach(x => { x.disabled = on; });
-  const lock = on => { busy = on; pick.disabled = on; cards.forEach(c => { hold(c.node, on); c.node.paint?.(); }); sumUp(); drawNew(); };
+  const lock = on => { busy = on; pick.disabled = rightB.disabled = on; cards.forEach(c => { hold(c.node, on); c.node.paint?.(); }); sumUp(); drawNew(); };
   async function write(todo) {
     if (busy || !todo.length) return;
     const sends = todo.map(l => [l, sendOf(l, states.get(l.id).v)]);          // what is on the screen at the press, nothing later

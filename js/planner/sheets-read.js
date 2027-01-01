@@ -45,7 +45,8 @@ export function day(v) {
 const farmOf = v => (/farm\s*lab/i.test(v) ? 'FL' : /farm\s*box\s*0*1\b/i.test(v) ? 'FB1' : null);
 
 // ── what the sheets call things ──────────────────────────────────────────────
-const CROPS = [[/basil/, 'basil-genovese'], [/chive/, 'chives'], [/coriander|cilantro/, 'cilantro'], [/spinach|fordhook|chard/, 'spinach-bloomsdale'],
+const CROPS = [[/basil/, 'basil-genovese'], [/chive/, 'chives'], [/coriander|cilantro/, 'cilantro'], [/babyspinach|bloomsdale/, 'spinach-bloomsdale'],
+  [/spinach|fordhook|chard/, 'chard-bright-lights'],        // the farm's "Spinach" is Fordhook Giant, a Swiss chard
   [/cucumber/, 'cucumber-english'], [/^cos|romaine/, 'lettuce-romaine'], [/^butt/, 'lettuce-butterhead'], [/lettuce/, 'lettuce-leaf'], [/strawberr/, 'strawberry-albion'],
   [/cele?ry|celey/, 'celery'], [/p[ao]kchoi|bokchoy/, 'bok-choy-shanghai'], [/tom[ao]to/, 'tomato-cherry'], [/pepper/, 'pepper-bell'],
   [/oregan/, 'oregano'], [/^sage/, 'sage'], [/thyme/, 'thyme']];

@@ -1,6 +1,7 @@
 // The robot's map as a drawing: the picture recoloured for the page's look, the aisles with their names, the walks (the newest
 // strongest), the robot where it says it is, and the place that was chosen. It asks for nothing: index.js gives it what to draw.
 import { U, turnOf, frame, placeOf, pointIn, aisleStates, boxOf } from './geo.js';
+import { names } from './onplan.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, at = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) if (v != null) n.setAttribute(k, v); n.append(...kids); return n; };
@@ -14,6 +15,7 @@ export function robotDrawing({ onPick }) {
   root.append(s('defs', {}, s('filter', { id: ink, x: 0, y: 0, width: 1, height: 1 }, s('feFlood', { class: 'rmap-flood', result: 'c' }), s('feComposite', { in: 'c', in2: 'SourceGraphic', operator: 'in' }))));
   const layer = Object.fromEntries(['pic', 'aisles', 'walks', 'names', 'now', 'mark'].map(k => [k, root.appendChild(s('g', { class: 'rmap-' + k }))]));
   let map = null, F = frame(0), turn = 0, flat = false, whole = null, view = null, size = { w: 0, h: 0 }, at = null, last = { walks: [], now: null, only: null };
+  let says = names(null);                  // the farm's names of the aisles, where this map is placed on its plan
   const fixed = [];                        // what keeps its size on the screen whatever the zoom: [node, u, v, angle]
   const keep = (g, u, v, angle = 0) => { fixed.push([g, u, v, angle]); return g; };
 
@@ -28,7 +30,7 @@ export function robotDrawing({ onPick }) {
   }
   // the names stand along their aisles when there is no room for them side by side
   const gap = () => { const m = (map?.aisles || []).map(a => F.on(a.x0, a.y0)[flat ? 1 : 0]).sort((x, y) => x - y); return Math.min(...m.slice(1).map((x, i) => x - m[i]).filter(x => x > 20), 1e6); };
-  const tight = k => gap() / k < (flat ? 12 : 38);
+  const tight = k => gap() / k < (flat ? 12 : says.placed ? 92 : 38);
   function whole_() {
     const pts = (map?.aisles || []).flatMap(a => [F.on(a.x0, a.y0), F.on(a.x1, a.y1)]).concat(last.walks.flatMap(w => w.path.map(p => F.on(p[1], p[2]))));
     if (!pts.length && map) for (const [r, c] of [[0, 0], [0, map.width], [map.height, 0], [map.height, map.width]]) pts.push(F.on(map.x_top - r * map.m_per_px, map.y_left - c * map.m_per_px));
@@ -57,9 +59,9 @@ export function robotDrawing({ onPick }) {
 
   function setMap(m) {
     const same = map && m && map.code === m.code && map.version === m.version;
-    map = m;
+    map = m; says = names(m?.code);
     if (same) return;
-    turn = turnOf(m?.aisles || [], flat); F = frame(turn); view = null;
+    turn = says.turn(flat) ?? turnOf(m?.aisles || [], flat); F = frame(turn); view = null;
     layer.pic.replaceChildren();
     if (m?.picture) layer.pic.append(s('image', { href: m.picture, width: m.width, height: m.height, filter: `url(#${ink})`, transform: `rotate(${turn}) scale(${U}) translate(${-m.y_left} ${-m.x_top}) scale(${m.m_per_px})` }));
   }
@@ -67,7 +69,7 @@ export function robotDrawing({ onPick }) {
     const st = aisleStates(last.only ? last.walks.filter(w => w.id === last.only) : last.walks);
     layer.aisles.replaceChildren(...(map?.aisles || []).map(a => {
       const [u0, v0] = F.on(a.x0, a.y0), [u1, v1] = F.on(a.x1, a.y1), x = st.get(a.name);
-      return s('line', { x1: u0, y1: v0, x2: u1, y2: v1, class: 'rmap-aisle' + (x ? ' is-' + x.state : '') }, s('title', {}, a.name + (x ? ', ' + (WORD[x.state] || x.state) + (x.why ? ': ' + x.why : '') : '')));
+      return s('line', { x1: u0, y1: v0, x2: u1, y2: v1, class: 'rmap-aisle' + (x ? ' is-' + x.state : '') }, s('title', {}, [says.aisle(a), says.robots(a)].filter(Boolean).join(', ') + (x ? ', ' + (WORD[x.state] || x.state) + (x.why ? ': ' + x.why : '') : '')));
     }));
   }
   function paintNames() {
@@ -79,10 +81,10 @@ export function robotDrawing({ onPick }) {
     layer.names.replaceChildren(...map.aisles.map((a, i) => {
       const [u, v] = ends[i][0], x = st.get(a.name);
       if (facing) {
-        const up = ahead(ends[i]) > 0, t = s('text', { class: 'rmap-name-text' + (x ? ' is-' + x.state : ''), 'text-anchor': flat || narrow ? (up ? 'start' : 'end') : 'middle', y: 4 }, a.name), into = up ? 1 : -1;
+        const up = ahead(ends[i]) > 0, t = s('text', { class: 'rmap-name-text' + (x ? ' is-' + x.state : ''), 'text-anchor': flat || narrow ? (up ? 'start' : 'end') : 'middle', y: 4 }, says.aisle(a)), into = up ? 1 : -1;
         return keep(s('g', { class: 'rmap-name' }, t), flat ? u + into * far : u, flat ? v : v - into * (narrow ? far : far * 1.6), !flat && narrow ? -90 : 0);
       }
-      const t = s('text', { class: 'rmap-name-text' + (x ? ' is-' + x.state : ''), 'text-anchor': flat || narrow ? 'end' : 'middle', y: flat || narrow ? 4 : 9 }, a.name);
+      const t = s('text', { class: 'rmap-name-text' + (x ? ' is-' + x.state : ''), 'text-anchor': flat || narrow ? 'end' : 'middle', y: flat || narrow ? 4 : 9 }, says.aisle(a));
       return keep(s('g', { class: 'rmap-name' }, t), flat ? u - far - 30 : u, flat ? v : v + far + 30, !flat && narrow ? -90 : 0);
     }));
   }

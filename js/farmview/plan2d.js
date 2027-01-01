@@ -6,6 +6,7 @@
 import { el, farmToday, shortDay, toast, fmtNum } from '../ui.js';
 import { cachedRpc, select } from '../api.js';
 import { spotName } from '../site/fb1.js';
+import { robotLayer } from './robotlayer.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (tag, attrs = {}, cls) => {
@@ -117,6 +118,13 @@ export function drawPlan(slot, fv) {
     g.append(title(na, 'North, read off the site drawing (not surveyed): south is the plan\'s left'));
   }
   svg.append(g);
+
+  // ── what the robot drew, under the spots (robotlayer.js)
+  const ink = svgEl('filter', { id: 'fv-robot-ink', x: 0, y: 0, width: 1, height: 1 }), rob = svgEl('g', {}, 'fv-robot');
+  ink.append(svgEl('feFlood', { result: 'c' }, 'fv-robot-flood'), svgEl('feComposite', { in: 'c', in2: 'SourceGraphic', operator: 'in' }));
+  rob.dataset.layer = 'robot';
+  svg.append(ink, rob);
+  const offRobot = robotLayer(rob, fv, svgEl);
 
   // ── the spots: a light dot per row and pole, named as the tables are: 5C12 = bay 5, row C, 12th pole (owner, 28 Dec 2026)
   const sg = svgEl('g', {}, 'fv-spots');
@@ -298,5 +306,5 @@ export function drawPlan(slot, fv) {
   readFarm().catch(err => console.warn('Farm view plan', err));
   const offTick = fv.onTick(n => { if (n % 5 === 0) readFarm().catch(() => {}); });
 
-  return { dispose() { off(); offTick(); } };
+  return { dispose() { off(); offTick(); offRobot(); } };
 }

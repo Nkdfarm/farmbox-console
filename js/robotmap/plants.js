@@ -3,8 +3,10 @@
 import { rpc, cachedRpc } from '../api.js';
 import { el, num, emptyState, loading, fmtDate } from '../ui.js';
 import { SIDE, sawWords, signAll, picture } from './files.js';
+import { names } from './onplan.js';
 
-export function dayPlants({ farm, onPlace }) {
+// aisleOf(name): the aisle on the map, for the farm's own names of its tables
+export function dayPlants({ farm, onPlace, aisleOf = () => null }) {
   const box = el('section', 'rmap-plants card'), more = new Map();      // aisle → the pictures asked for after its first six
   let at = null, crop = '', data = null, turn = 0;
   const args = extra => ({ p_farm: farm.id, p_robot: at.robot, p: { code: at.code, day: at.day, ...(crop ? { crop } : {}), ...extra } });
@@ -46,17 +48,19 @@ export function dayPlants({ farm, onPlace }) {
     for (const [k, t] of [['', 'All'], ...data.crops.map(x => [x.name, `${x.name} · ${num(x.pictures)}`])]) { const b = el('button', 'chip' + (crop === k ? ' on' : ''), t); b.type = 'button'; b.setAttribute('aria-pressed', String(crop === k)); b.onclick = () => { crop = k; more.clear(); read(true); paint(); }; c.append(b); }
     return c;
   }
+  const known = a => aisleOf(a.name) || { name: a.name };
   function figure(a, p) {
+    const says = names(at.code), k = known(a), table = p.along != null && says.table(k, p.side);
     const f = el('button', 'rmap-fig is-small'), cap = el('span', 'rmap-cap'), seen = p.plants == null && p.holes == null ? null : { plants: p.plants, holes: p.holes || undefined };
     f.type = 'button'; f.title = 'Open this place by date';
-    cap.append(el('b', null, p.along != null ? `${num(p.along, 1)} m${p.side ? ' · ' + p.side : ''}` : SIDE[p.side] || 'a place'), el('span', Number(p.holes) ? 'warn' : 'hint', sawWords(seen)));
-    f.append(picture({ ...p, seen }, a.name ? 'Aisle ' + a.name : 'Outside the aisles', { small: true }), cap);
+    cap.append(el('b', null, table ? `${table} · pole ${says.pole(k, p.along)}` : p.along != null ? `${num(p.along, 1)} m${p.side ? ' · ' + p.side : ''}` : SIDE[p.side] || 'a place'), el('span', Number(p.holes) ? 'warn' : 'hint', sawWords(seen)));
+    f.append(picture({ ...p, seen }, table || (a.name ? 'Aisle ' + a.name : '') || 'Outside the aisles', { small: true }), cap);
     f.onclick = () => onPlace(a.name, p);
     return f;
   }
   function row(a) {
     const s = el('section', 'rmap-row'), h = el('div', 'rmap-row-head'), g = el('div', 'rmap-small'), all = a.photos.concat(more.get(a.name) || []), left = a.pictures - all.length;
-    h.append(el('h3', null, a.name || 'Outside the aisles'), el('span', 'hint', [a.zone, a.crop, `${num(a.pictures)} ${a.pictures === 1 ? 'picture' : 'pictures'}`, a.holes ? `empty holes in ${num(a.holes)}` : null].filter(Boolean).join(' · ')));
+    h.append(el('h3', null, a.name ? names(at.code).aisle(known(a)) : 'Outside the aisles'), el('span', 'hint', [names(at.code).robots(known(a)), a.zone, a.crop, `${num(a.pictures)} ${a.pictures === 1 ? 'picture' : 'pictures'}`, a.holes ? `empty holes in ${num(a.holes)}` : null].filter(Boolean).join(' · ')));
     g.append(...all.map(p => figure(a, p))); s.append(h, g);
     if (left > 0) { const b = el('button', 'btn btn-sm', `${num(Math.min(left, 24))} more of ${a.name || 'these'}`); b.type = 'button'; b.onclick = () => further(a, b); s.append(b); }
     return s;

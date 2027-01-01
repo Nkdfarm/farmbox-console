@@ -3622,6 +3622,16 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-corridor { fill: var(--surface-2); stroke: none; opacity: .8; }
 .fv-pillars rect { fill: var(--text-muted); }
 .fv-scalebar rect { fill: var(--text); } .fv-scalebar text { fill: var(--text-muted); font: 600 13px Inter, system-ui, sans-serif; }
+.fv-off-robot [data-layer="robot"] { display: none; }
+.fv-robot-tables { cursor: pointer; }
+.fv-robot image { opacity: .7; pointer-events: none; }
+.fv-robot-flood { flood-color: var(--info, var(--accent)); flood-opacity: .75; }
+.fv-robot-tables rect { fill: var(--surface); fill-opacity: .25; stroke: var(--text-muted); stroke-width: 1.5px; }
+.fv-robot-tables g:hover rect { stroke: var(--accent); fill-opacity: .6; }
+.fv-robot-tables text { font-size: 15px; font-weight: 700; fill: var(--text); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.fv-robot-walks, .fv-robot-now { pointer-events: none; }
+.fv-robot-walks polyline { fill: none; stroke: var(--accent); stroke-width: 2.5px; stroke-linejoin: round; stroke-linecap: round; opacity: .8; }
+.fv-robot-now circle { fill: var(--text); stroke: var(--surface); stroke-width: 3px; } .fv-robot-now path { fill: var(--surface); } .fv-robot-now.is-old { opacity: .5; }
 .fv-spots circle { fill: var(--text-muted); opacity: .35; cursor: crosshair; }
 .fv-spots circle:hover { opacity: 1; fill: var(--accent); r: 5px; }
 .fv-spots circle.is-picked { opacity: 1; fill: var(--accent); r: 7px; }

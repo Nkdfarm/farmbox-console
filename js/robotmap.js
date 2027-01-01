@@ -9,6 +9,7 @@
 //   robotmap/place.js  the panel of one place
 //   robotmap/plants.js the plants of the day, by aisle
 //   robotmap/files.js  the pictures, signed
+//   robotmap/onplan.js the map on the farm's plan, and the farm's own names of its tables
 //   robotmap/geo.js    the geometry, checked by scripts/check-robot-map.mjs
 //
 // Read only. The address keeps the place: #/ipm/robot/<aisle>/<metres in>.
@@ -18,6 +19,7 @@ import { el, num, selectBox, pageHead, emptyState, loading, farmTime, farmToday,
 import { robotDrawing } from './robotmap/draw.js';
 import { placePanel } from './robotmap/place.js';
 import { dayPlants } from './robotmap/plants.js';
+import { names } from './robotmap/onplan.js';
 
 const PERIODS = [[1, 'Day'], [7, '7 days'], [30, '30 days']];
 const PILL = { done: ['ok', ''], part: ['warn', ' partly'], left: ['', ' left'] };
@@ -36,7 +38,8 @@ export async function renderRobotMap(container, farm, ctx = {}) {
   const panel = placePanel({ farm, robot: () => data?.robot, close: () => { drawing.mark(null); address(null); drawing.node.focus({ preventScroll: true }); } });
   const drawing = robotDrawing({ onPick: p => { address(p); panel.show(p, data.map.code); follow(); } });
   // a picture of the day's plants pressed: its place on the map and its history on the right
-  const plants = dayPlants({ farm, onPlace: (name, p) => {
+  const aisleOf = name => data?.map?.aisles.find(x => x.name === name) || null, called = name => names(data?.map?.code).aisle(aisleOf(name) || { name });
+  const plants = dayPlants({ farm, aisleOf, onPlace: (name, p) => {
     const spot = (name && drawing.placeAt(name, p.along ?? 0)) || (p.x != null ? { aisle: null, side: null, x: p.x, y: p.y } : null);
     if (!spot) return;
     if (spot.aisle) spot.side = p.side || null;
@@ -86,9 +89,9 @@ export async function renderRobotMap(container, farm, ctx = {}) {
       b.type = 'button'; b.setAttribute('aria-pressed', String(only === w.id)); b.onclick = () => { only = only === w.id ? null : w.id; paint(); };
       when.append(el('b', null, (days > 1 ? dayName(w.day) + ', ' : '') + farmTime(w.started_at) + (w.ended_at ? ' to ' + farmTime(w.ended_at) : ', still walking')),
         el('span', 'hint', [w.metres != null ? `${num(w.metres)} m` : null, w.photos ? `${num(w.photos)} ${w.photos === 1 ? 'picture' : 'pictures'}` : null].filter(Boolean).join(' · ')));
-      for (const a of w.aisles) { const [cls, word] = PILL[a.state] || ['', ' ' + a.state], p = el('span', 'pill ' + cls, a.name + word); if (a.why) p.title = a.why; aisles.append(p); }
+      for (const a of w.aisles) { const [cls, word] = PILL[a.state] || ['', ' ' + a.state], p = el('span', 'pill ' + cls, called(a.name) + word); p.title = [called(a.name) !== a.name ? `Robot’s aisle ${a.name}` : '', a.why].filter(Boolean).join(': '); aisles.append(p); }
       b.append(when, aisles);
-      const why = [w.why, ...w.aisles.filter(a => a.why).map(a => `${a.name}: ${a.why}`)].filter(Boolean).join(' · '); if (why) b.append(el('span', 'hint rmap-walk-why', why));
+      const why = [w.why, ...w.aisles.filter(a => a.why).map(a => `${called(a.name)}: ${a.why}`)].filter(Boolean).join(' · '); if (why) b.append(el('span', 'hint rmap-walk-why', why));
       return b;
     }));
   }

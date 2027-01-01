@@ -46,6 +46,16 @@ export const SITE = {
     { kind: 'reservoir', name: 'Reservoir 1', s: -10.03, d: 35.25, r: 4.15, tank: /\bro\b|rain/i },
     { kind: 'reservoir', name: 'Reservoir 2', s: -10.03, d: 46.75, r: 4.15, tank: /\bro\b|rain/i },
   ],
+  // the robot's maps, by their code, laid on this plan (robotmap/onplan.js; owner, 1 Jan 2027): degrees turned, metres shifted. Fitted on the
+  // walls the robot drew: the front wall, Bay 1's outer wall (s 0), the lines of bays 3|4 (28.8) and 4|5 (38.4), each within 10 cm.
+  // tables: the robot's numbers 1, 2, 3 … in the farm's names. 1 to 11 stand between the front corridor and the small passage, 12 to 22 past it.
+  robotMaps: {
+    'place-20261222-172931': {
+      turn: 50, s: -7.48, d: 4.1,
+      tables: ['4D02', '4C02', '4B02', '4A02', '3D02', '3C02', '3B02', '3A02', '2D02', '2C02', '2B02',
+        '4D10', '4C10', '4B10', '4A10', '3D10', '3C10', '3B10', '3A10', '2D10', '2C10', '2B10'],
+    },
+  },
   // the irrigation centre's equipment, live from FarmNet (irrigation_detail). `match` finds a tank by the name typed in
   // FarmNet (farmnet_snapshot, centre WFC1, 8 Dec 2026), `tankType` by FarmNet's tank type (5 = day tank). Placed by
   // the owner (9 Dec 2026): along the Bay 1 wall, from the back, Raw-Borehole, Filtered Water, the day tank (the small

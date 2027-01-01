@@ -3,18 +3,21 @@
 import { rpc, cachedRpc } from '../api.js';
 import { el, num, selectBox, drawer, emptyState, loading, farmTime, fmtDate } from '../ui.js';
 import { SIDE, WAY, sawWords, signAll, picture } from './files.js';
+import { names } from './onplan.js';
 
 const FIRST = 2;                           // pictures of a day shown before "more"
 const CLIMATE = { air_temp: 'Air', rh: 'Humidity', vpd: 'VPD', co2: 'CO₂' };
 const longDay = d => fmtDate(d, { weekday: 'long', month: 'long' });
 const sure = seen => seen?.score != null ? `${Math.round(Number(seen.score) * 100)} % sure` : '';
-const placeName = p => p.aisle ? `Aisle ${p.aisle.name}, ${num(p.along, 1)} m in` : 'A place outside the aisles';
+// the farm's own name where the map is placed on its plan: the table of that side, else the two tables of the aisle, and the pole beside
+const placeName = (p, side, says) => !p.aisle ? 'A place outside the aisles' : says.pole(p.aisle, p.along) != null ? `${says.table(p.aisle, side) || says.aisle(p.aisle)}, pole ${says.pole(p.aisle, p.along)}` : `Aisle ${p.aisle.name}, ${num(p.along, 1)} m in`;
 
 export function placePanel({ farm, robot, close }) {
   const box = el('aside', 'rmap-side card'); box.setAttribute('aria-label', 'The place chosen on the map');
   const said = el('span', 'sr-only'); said.setAttribute('role', 'status');      // what a screen reader hears when a place is chosen
   let place = null, code = null, side = 'both', pair = null, data = null, turn = 0, open = new Set();
-  const where = () => placeName(place);
+  const says = () => names(code), where = (s = side) => placeName(place, s, says());
+  const sideName = s => (place?.aisle && says().table(place.aisle, s)) || SIDE[s];
 
   function idle(text) {
     place = null; data = null; pair = null;
@@ -65,19 +68,19 @@ export function placePanel({ farm, robot, close }) {
   function figure(p) {
     const f = el('button', 'rmap-fig'); f.type = 'button';
     const cap = el('span', 'rmap-cap');
-    cap.append(el('b', null, sawWords(p.seen)), el('span', 'hint', [farmTime(p.at), side === 'both' && SIDE[p.side], WAY[p.way]].filter(Boolean).join(' · ')));
-    f.append(picture(p, where()), cap);
+    cap.append(el('b', null, sawWords(p.seen)), el('span', 'hint', [farmTime(p.at), side === 'both' && sideName(p.side), WAY[p.way]].filter(Boolean).join(' · ')));
+    f.append(picture(p, where(p.side)), cap);
     f.onclick = () => large(p);
     return f;
   }
   function large(p) {
-    const d = drawer(where(), [longDay(data.days.find(x => x.photos.some(y => y.id === p.id))?.day || String(p.at).slice(0, 10)), farmTime(p.at)].join(' · '));
+    const d = drawer(where(p.side), [longDay(data.days.find(x => x.photos.some(y => y.id === p.id))?.day || String(p.at).slice(0, 10)), farmTime(p.at)].join(' · '));
     d.box.classList.add('rmap-drawer');
-    d.body.append(picture(p, where(), { cls: 'is-large' }));
+    d.body.append(picture(p, where(p.side), { cls: 'is-large' }));
     const facts = el('div', 'rb-facts'), row = (k, v) => { if (!v) return; const r = el('div'); r.append(el('span', 'hint', k), el('b', null, v)); facts.append(r); };
     row('Seen', sawWords(p.seen)); row('Crop', p.seen?.crop);
     row('How sure', sure(p.seen)); row('Model', p.seen?.model);
-    row('Side', SIDE[p.side]); row('Taken', WAY[p.way]); row('Zone', data.zone?.name);
+    row('Side', SIDE[p.side]); row('On the robot', place.aisle && says().robots(place.aisle) ? `Aisle ${place.aisle.name}, ${num(place.along, 1)} m in` : null); row('Taken', WAY[p.way]); row('Zone', data.zone?.name);
     d.body.append(facts, el('p', 'hint', 'What the robot’s vision saw is the robot’s word, not a confirmed count.'));
   }
   function dayBlock(d) {
@@ -105,15 +108,17 @@ export function placePanel({ farm, robot, close }) {
 
   function paint() {
     if (!place) return;
-    const head = el('div', 'rmap-side-head'), names = el('div'), x = el('button', 'btn btn-ghost btn-sm', '✕');
-    names.append(el('h2', null, where()));
-    const zone = data?.zone?.name || place.aisle?.zone; if (zone) names.append(el('div', 'hint', zone));
+    const head = el('div', 'rmap-side-head'), names_ = el('div'), x = el('button', 'btn btn-ghost btn-sm', '✕');
+    names_.append(el('h2', null, where()));
+    const zone = data?.zone?.name || place.aisle?.zone; if (zone) names_.append(el('div', 'hint', zone));
+    if (place.aisle && says().robots(place.aisle)) names_.append(el('div', 'hint', `Robot’s aisle ${place.aisle.name}, ${num(place.along, 1)} m in`));
     x.type = 'button'; x.setAttribute('aria-label', 'Close this place'); x.onclick = () => { idle(); close(); };
-    head.append(names, el('div', 'spacer'), x);
+    head.append(names_, el('div', 'spacer'), x);
     const kids = [head], days = data ? daysShown() : [];
     if (place.aisle) {
       const bar = el('div', 'rmap-side-bar'), seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Side of the aisle, seen from its entrance');
-      for (const [k, t] of [['left', 'Left'], ['both', 'Both sides'], ['right', 'Right']]) { const b = el('button', 'seg-btn', t); b.type = 'button'; b.setAttribute('aria-pressed', String(side === k)); b.onclick = () => { side = k; pair = null; paint(); }; seg.append(b); }
+      const [one, two] = says().sides(place.aisle), word = s => says().table(place.aisle, s) || (s === 'left' ? 'Left' : 'Right');
+      for (const [k, t] of [[one, word(one)], ['both', 'Both sides'], [two, word(two)]]) { const b = el('button', 'seg-btn', t); b.type = 'button'; b.setAttribute('aria-pressed', String(side === k)); b.onclick = () => { side = k; pair = null; paint(); }; seg.append(b); }
       bar.append(seg); kids.push(bar);
     }
     if (days.length > 1) {
@@ -124,7 +129,7 @@ export function placePanel({ farm, robot, close }) {
     }
     const list = el('div', 'rmap-days');
     if (!data) list.append(loading('Reading the pictures…'));
-    else if (!days.length) list.append(emptyState(data.days.length ? `No picture of the ${side} side here. The other side has some.` : 'No picture of this place yet.'));
+    else if (!days.length) list.append(emptyState(data.days.length ? `No picture of ${says().table(place.aisle, side) || `the ${side} side`} here. The other side has some.` : 'No picture of this place yet.'));
     else if (pair) list.append(twoDays(days));
     else {
       list.append(...days.map(dayBlock));

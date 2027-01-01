@@ -28,7 +28,7 @@ import { openPinPad, kioskActing } from '../kiosk.js';
 
 const K = 25;                                   // board pixels a metre, at zoom 100 %
 const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2];
-const LAYERS = [['crops', 'Crops'], ['scouting', 'Scouting'], ['sensors', 'Sensors & equipment'], ['cameras', 'Cameras'], ['spots', 'Spot grid']];
+const LAYERS = [['crops', 'Crops'], ['scouting', 'Scouting'], ['sensors', 'Sensors & equipment'], ['cameras', 'Cameras'], ['spots', 'Spot grid'], ['robot', 'Robot map']];
 const ZOOM_KEY = 'fbc_fv_zoom', VIEW_KEY = 'fbc_fv_view', LAYER_KEY = 'fbc_fv_off';
 
 // the unit drawn: the farm itself, or on a site the unit that has a site file (FarmLab + FarmBox1 → FarmBox1)
@@ -316,9 +316,9 @@ export async function renderFarmView(view, farm) {
   const paintLayers = () => LAYERS.forEach(([k]) => board.classList.toggle('fv-off-' + k, off.has(k)));
   const layerBtn = el('button', 'btn btn-sm btn-ghost', 'Layers'); layerBtn.type = 'button';
   const layerMenu = el('div', 'fv-layers'); layerMenu.hidden = true;
-  LAYERS.forEach(([k, label]) => {
+  LAYERS.filter(([k]) => k !== 'robot' || site.robotMaps).forEach(([k, label]) => {
     const l = el('label', 'fv-layer'), c = el('input'); c.type = 'checkbox'; c.checked = !off.has(k);
-    c.onchange = () => { c.checked ? off.delete(k) : off.add(k); pref.set(LAYER_KEY, JSON.stringify([...off])); paintLayers(); };
+    c.onchange = () => { c.checked ? off.delete(k) : off.add(k); pref.set(LAYER_KEY, JSON.stringify([...off])); paintLayers(); window.dispatchEvent(new Event('fbc:fv-layers')); };
     l.append(c, document.createTextNode(' ' + label)); layerMenu.append(l);
   });
   layerBtn.onclick = e => { e.stopPropagation(); layerMenu.hidden = !layerMenu.hidden; };

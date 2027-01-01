@@ -22,6 +22,7 @@ import { drawCamStrip } from './camstrip.js';
 import { outageStrip } from './outage.js';
 import { decideStrip } from '../dashboard.js';
 import { weatherTile } from '../weather.js';
+import { FLOOR_KEY } from '../robotmap/clean.js';
 import { isTablet, onSize, kioskOn, wallZoom } from '../screen.js';
 import { openPinPad, kioskActing } from '../kiosk.js';
 
@@ -317,6 +318,11 @@ export async function renderFarmView(view, farm) {
     c.onchange = () => { c.checked ? off.delete(k) : off.add(k); pref.set(LAYER_KEY, JSON.stringify([...off])); paintLayers(); window.dispatchEvent(new Event('fbc:fv-layers')); };
     l.append(c, document.createTextNode(' ' + label)); layerMenu.append(l);
   });
+  if (site.robotMaps) {      // the robot's map shows what stands; the floor it saw only when asked for (robotmap/clean.js)
+    const l = el('label', 'fv-layer'), c = el('input'); c.type = 'checkbox'; c.checked = pref.get(FLOOR_KEY) === '1';
+    c.onchange = () => { pref.set(FLOOR_KEY, c.checked ? '1' : null); window.dispatchEvent(new Event('fbc:fv-layers')); };
+    l.append(c, document.createTextNode(' Robot map: floor')); layerMenu.append(l);
+  }
   layerBtn.onclick = e => { e.stopPropagation(); layerMenu.hidden = !layerMenu.hidden; };
   document.addEventListener('click', e => { if (!layerMenu.contains(e.target)) layerMenu.hidden = true; }, sig);
   paintLayers();

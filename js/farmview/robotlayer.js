@@ -2,8 +2,9 @@
 // drew, recoloured and laid to scale, the tables it walks between by their own names, the walks of its last day, and where it says it
 // is. A click on a table opens that place on the robot's page in Scouting. Read only; nothing is read while the layer is off.
 import { rpc, cachedRpc } from '../api.js';
-import { farmTime, fmtDate } from '../ui.js';
+import { farmTime, fmtDate, pref } from '../ui.js';
 import { onPlan } from '../robotmap/onplan.js';
+import { mapPicture, FLOOR_KEY } from '../robotmap/clean.js';
 
 const OLD = 15 * 60e3, AGAIN = 5;           // minutes between two reads: the picture comes with each
 
@@ -18,7 +19,8 @@ export function robotLayer(g, fv, svgEl) {
     const m = data?.map;
     place = m ? onPlan(m.code) : null;
     if (!place || place.site !== site) { g.replaceChildren(); return; }
-    const pic = svgEl('image', { href: m.picture, width: m.width, height: m.height, transform: `matrix(${place.matrix(m, K, site.frame.s0, site.frame.d1).join(' ')})`, filter: 'url(#fv-robot-ink)' });
+    const pic = svgEl('image', { width: m.width, height: m.height, transform: `matrix(${place.matrix(m, K, site.frame.s0, site.frame.d1).join(' ')})`, filter: 'url(#fv-robot-ink)' });
+    mapPicture(m, pref.get(FLOOR_KEY) === '1').then(p => pic.setAttribute('href', p));
     const tables = svgEl('g', {}, 'fv-robot-tables');
     for (const t of place.tables) {
       const one = svgEl('g'); one.dataset.table = t.name;
@@ -59,7 +61,7 @@ export function robotLayer(g, fv, svgEl) {
   }
   requestAnimationFrame(read);
   const offTick = fv.onTick(n => { if (n % AGAIN === 0 || !data) read(); });
-  const turned = () => { if (Date.now() - readAt > 60e3) read(); };      // the layer switched on: read now, not at the next minute
+  const turned = () => { paint(); if (Date.now() - readAt > 60e3) read(); };      // the layer switched on: read now, not at the next minute
   window.addEventListener('fbc:fv-layers', turned);
   return () => { offTick(); window.removeEventListener('fbc:fv-layers', turned); };
 }

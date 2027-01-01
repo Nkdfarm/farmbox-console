@@ -10,16 +10,18 @@
 //   robotmap/plants.js the plants of the day, by aisle
 //   robotmap/files.js  the pictures, signed
 //   robotmap/onplan.js the map on the farm's plan, and the farm's own names of its tables
+//   robotmap/clean.js  the map without its floor: only what stands
 //   robotmap/geo.js    the geometry, checked by scripts/check-robot-map.mjs
 //
 // Read only. The address keeps the place: #/ipm/robot/<aisle>/<metres in>.
 // ═══════════════════════════════════════════════════════════════════════════
 import { rpc, openFast } from './api.js';
-import { el, num, selectBox, pageHead, emptyState, loading, farmTime, farmToday, fmtDate, ago, addDays, ymd, parseYmd } from './ui.js';
+import { el, num, selectBox, pageHead, emptyState, loading, farmTime, farmToday, fmtDate, ago, addDays, ymd, parseYmd, pref } from './ui.js';
 import { robotDrawing } from './robotmap/draw.js';
 import { placePanel } from './robotmap/place.js';
 import { dayPlants } from './robotmap/plants.js';
 import { names } from './robotmap/onplan.js';
+import { FLOOR_KEY } from './robotmap/clean.js';
 
 const PERIODS = [[1, 'Day'], [7, '7 days'], [30, '30 days']];
 const PILL = { done: ['ok', ''], part: ['warn', ' partly'], left: ['', ' left'] };
@@ -118,6 +120,9 @@ export async function renderRobotMap(container, farm, ctx = {}) {
   function key() {
     const k = el('div', 'rmap-key');
     for (const [c, t] of [['done', 'Aisle done'], ['part', 'Partly'], ['walk', 'Walk, newest strongest'], ['robot', 'Robot']]) { const r = el('span'); r.append(el('i', 'is-' + c), t); k.append(r); }
+    const l = el('label', 'rmap-floor'), c = el('input'); c.type = 'checkbox'; c.checked = pref.get(FLOOR_KEY) === '1';
+    c.onchange = () => { pref.set(FLOOR_KEY, c.checked ? '1' : null); drawing.floor(c.checked); };
+    l.title = 'The floor the robot saw, and every loose point'; l.append(c, 'Show the floor'); k.append(l); drawing.floor(c.checked);
     return k;
   }
 

@@ -4727,7 +4727,7 @@ button.fm-tile:hover, .fm-tile:focus-visible { border-color: var(--accent); }
 .rmap-pin { pointer-events: none; } .rmap-pin circle { fill: none; stroke: var(--text); stroke-width: 2.5px; } .rmap-pin .rmap-dot { fill: var(--text); stroke: none; }
 .rmap-zoom { position: absolute; right: 12px; top: 12px; display: grid; gap: 6px; } .rmap-zoom .btn { width: 36px; min-height: 36px; padding: 0; font-size: var(--text-md); }
 .rmap-key { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px var(--space-4) 10px; font-size: var(--text-xs); color: var(--text-muted); }
-.rmap-key span { display: inline-flex; align-items: center; gap: 6px; } .rmap-key i { width: 16px; height: 8px; border-radius: 4px; }
+.rmap-floor { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; cursor: pointer; } .rmap-key span { display: inline-flex; align-items: center; gap: 6px; } .rmap-key i { width: 16px; height: 8px; border-radius: 4px; }
 .rmap-key .is-done { background: var(--success); opacity: .6; } .rmap-key .is-part { background: var(--warning); opacity: .6; } .rmap-key .is-walk { height: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 20%, transparent), var(--accent)); } .rmap-key .is-robot { width: 10px; height: 10px; border-radius: 50%; background: var(--text); }
 .rmap-walks { display: grid; min-width: 0; padding: var(--space-3) var(--space-2); }
 .rmap-walks-head { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 var(--space-2); }

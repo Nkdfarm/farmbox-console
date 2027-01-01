@@ -2,6 +2,7 @@
 // strongest), the robot where it says it is, and the place that was chosen. It asks for nothing: index.js gives it what to draw.
 import { U, turnOf, frame, placeOf, pointIn, aisleStates, boxOf } from './geo.js';
 import { names } from './onplan.js';
+import { mapPicture } from './clean.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, at = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) if (v != null) n.setAttribute(k, v); n.append(...kids); return n; };
@@ -15,6 +16,8 @@ export function robotDrawing({ onPick }) {
   root.append(s('defs', {}, s('filter', { id: ink, x: 0, y: 0, width: 1, height: 1 }, s('feFlood', { class: 'rmap-flood', result: 'c' }), s('feComposite', { in: 'c', in2: 'SourceGraphic', operator: 'in' }))));
   const layer = Object.fromEntries(['pic', 'aisles', 'walks', 'names', 'now', 'mark'].map(k => [k, root.appendChild(s('g', { class: 'rmap-' + k }))]));
   let map = null, F = frame(0), turn = 0, flat = false, whole = null, view = null, size = { w: 0, h: 0 }, at = null, last = { walks: [], now: null, only: null };
+  let floor = false, pic = null;           // the floor the robot saw is drawn only when asked for
+  const ink_ = () => { const to = pic; if (to) mapPicture(map, floor).then(p => { if (to === pic) to.setAttribute('href', p); }); };
   let says = names(null);                  // the farm's names of the aisles, where this map is placed on its plan
   const fixed = [];                        // what keeps its size on the screen whatever the zoom: [node, u, v, angle]
   const keep = (g, u, v, angle = 0) => { fixed.push([g, u, v, angle]); return g; };
@@ -62,8 +65,9 @@ export function robotDrawing({ onPick }) {
     map = m; says = names(m?.code);
     if (same) return;
     turn = says.turn(flat) ?? turnOf(m?.aisles || [], flat); F = frame(turn); view = null;
-    layer.pic.replaceChildren();
-    if (m?.picture) layer.pic.append(s('image', { href: m.picture, width: m.width, height: m.height, filter: `url(#${ink})`, transform: `rotate(${turn}) scale(${U}) translate(${-m.y_left} ${-m.x_top}) scale(${m.m_per_px})` }));
+    layer.pic.replaceChildren(); pic = null;
+    if (m?.picture) layer.pic.append(pic = s('image', { width: m.width, height: m.height, filter: `url(#${ink})`, transform: `rotate(${turn}) scale(${U}) translate(${-m.y_left} ${-m.x_top}) scale(${m.m_per_px})` }));
+    ink_();
   }
   function paintAisles() {
     const st = aisleStates(last.only ? last.walks.filter(w => w.id === last.only) : last.walks);
@@ -165,7 +169,7 @@ export function robotDrawing({ onPick }) {
   });
   watch.observe(root);
   return {
-    node: root, mark, zoom, fit, placeAt: (name, along) => { const a = map?.aisles.find(x => x.name === name); if (!a) return null; const [x, y] = pointIn(a, along); return { aisle: a, along, side: null, x, y }; },
+    node: root, mark, zoom, fit, floor(on) { floor = on; ink_(); }, placeAt: (name, along) => { const a = map?.aisles.find(x => x.name === name); if (!a) return null; const [x, y] = pointIn(a, along); return { aisle: a, along, side: null, x, y }; },
     paint(d) {     // { map, walks (newest first), now, only: the id of the one walk shown }
       last = { walks: d.walks || [], now: d.now || null, only: d.only || null };
       if (map && map.code !== d.map?.code) { at = null; layer.mark.replaceChildren(); }      // another map: the place chosen on the last one is not here

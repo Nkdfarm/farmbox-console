@@ -3635,13 +3635,13 @@ body.rep-capturing .rail, body.rep-capturing #page, body.rep-capturing #head > *
 .fv-spots circle { fill: var(--text-muted); opacity: .35; cursor: crosshair; }
 .fv-spots circle:hover { opacity: 1; fill: var(--accent); r: 5px; }
 .fv-spots circle.is-picked { opacity: 1; fill: var(--accent); r: 7px; }
-.fv-fov { fill: var(--accent); opacity: .035; stroke: var(--accent); stroke-opacity: .35; stroke-width: 1; }
+.fv-fov { fill: var(--accent); opacity: 0; stroke: var(--accent); stroke-opacity: .35; stroke-width: 1; }   /* hidden until its camera is pointed at or picked */
 .fv-fov-single { fill: var(--info); stroke: var(--info); }
 .fv-cam { fill: var(--accent); stroke: var(--surface); stroke-width: 3; }
 .fv-cam-single { fill: var(--info); }
 .fv-cam-id { fill: #fff; font: 700 var(--text-2xs)/1 Inter, system-ui, sans-serif; pointer-events: none; }
-.fv-cameras { pointer-events: none; }   /* only the light shape: cameras open from the camera strip (10 Dec 2026) */
-.fv-fov { transition: opacity var(--transition); } .fv-cam-g.is-lit .fv-fov { opacity: .2; }   /* its card in the strip pointed at */
+.fv-cameras { pointer-events: none; } .fv-cam { pointer-events: auto; cursor: pointer; } .fv-cam:focus-visible { outline: none; stroke: var(--text); }
+.fv-fov { transition: opacity var(--transition); } .fv-cam-g:is(.is-lit, .is-picked) .fv-fov, .fv-cam-g:has(.fv-cam:hover, .fv-cam:focus-visible) .fv-fov { opacity: .2; }
 .fv-north line { stroke: var(--text); stroke-width: 2.5; } .fv-north polygon { fill: var(--text); }
 .fv-north text { fill: var(--text); font: 700 var(--text-sm) Inter, system-ui, sans-serif; }
 /* the cards over each bay */
@@ -4672,7 +4672,6 @@ button.fm-tile:hover, .fm-tile:focus-visible { border-color: var(--accent); }
 /* a gateway or sensors lost, said whole in the alarms' line */
 .fk-line.is-out { align-items: flex-start; } .fk-line.is-out .fk-sub { display: grid; gap: .25em; white-space: normal; }
 .fk-out strong { color: var(--warning); } .fk-out.is-bad strong { color: var(--error); } .fk-line.is-out .fk-out { overflow-wrap: anywhere; line-height: 1.25; }
-.fk-flat .fk-line.is-out { flex-basis: 100%; } .fk-flat .fk-line.is-out .fk-words { flex: 0 1 auto; } .fk-flat .fk-line.is-out .fk-out.is-bad { font-size: var(--text-sm); }
 .fk-line b { font-size: 1.2em; font-weight: 700; font-variant-numeric: tabular-nums; }
 .fk-line.is-ok b { color: var(--lvl-mid); } .fk-line.is-warn b { color: var(--warning); } .fk-line.is-bad b { color: var(--lvl-high); } .fk-line.is-quiet b { color: var(--text-muted); font-weight: 500; }
 .fk-line.is-quiet .tp-g { background: none; border: 1px solid var(--border-strong); color: var(--text-muted); }
@@ -4684,8 +4683,6 @@ button.fm-tile:hover, .fm-tile:focus-visible { border-color: var(--accent); }
 .fk-level b { font-weight: 650; } .fk-level span { font-size: .85em; font-variant-numeric: tabular-nums; }
 .fk-foot { position: relative; text-align: center; font-size: .85em; font-weight: 700; padding: .15em 0 .25em; font-variant-numeric: tabular-nums; }
 .fk-bar.is-low { border-color: var(--lvl-high); } .fk-bar.is-low .fk-foot { color: var(--lvl-high); background: var(--surface); } .fk-bar.is-off { border-style: dashed; color: var(--text-muted); } .fk-bar.is-off i { display: none; }
-.fk-flat { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 2px 4px 8px; font-size: var(--text-sm); } .fk-flat .fk-words { flex: none; } .fk-flat .fk-sub { display: none; } .fk-flat .fk-line { min-height: 32px; gap: 7px; }
-@media (max-width: 699px) { .fk-flat .is-quiet { display: none; } }      /* a phone: only what is not 0 */
 .fm-side .hint { font-size: .8em; }
 /* a tile of several rows has room for its words the usual way; a table of two crops, or one row of vines, has no room for the day */
 .fm-tile.is-wide .fm-crop { flex-direction: column; justify-content: center; } .fm-tile.is-wide .fm-words { writing-mode: horizontal-tb; transform: none; flex: none; max-width: 100%; text-align: center; font-size: .82em; }

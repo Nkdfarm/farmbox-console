@@ -1,5 +1,5 @@
 {
-  "version": "0.57.02",
+  "version": "0.57.03",
   "released": "2027-01-01",
-  "note": "The robot's map on the farm plan"
+  "note": "A calmer 2D and 3D plan"
 }

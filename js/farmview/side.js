@@ -44,12 +44,12 @@ const LINES = [
   ['ask', 'sprout', 'other', 'Tables to confirm', '#/grow/planner'],
 ];
 
-// flat: one row of small links (2D, 3D, a farm without a Map), which then reads the open cases itself
-export function drawKpis(slot, fv, { flat = false, moved } = {}) {
-  const hasFn = fv.site.farmnet !== false, list = el('nav', flat ? 'fk-flat' : 'fk-list'), at = new Map();
+// on the Map only: 2D and 3D had them in one row until 1 Jan 2027 (owner: "not needed")
+export function drawKpis(slot, fv) {
+  const hasFn = fv.site.farmnet !== false, list = el('nav', 'fk-list'), at = new Map();
   list.setAttribute('aria-label', 'What needs you now');
   for (const [k, pic, crop, label, href] of LINES) {
-    if ((k === 'alarms' && !hasFn) || (k === 'ask' && flat)) continue;
+    if (k === 'alarms' && !hasFn) continue;
     const a = el('a', 'fk-line'), g = el('span', 'tp-g'), sub = el('span', 'fk-sub'), n = el('b', null, '…'), words = el('span', 'fk-words');
     a.href = href; a.dataset.k = k; g.dataset.kind = crop === 'leaf' ? 'leaf' : crop; g.style.setProperty('--c', `var(--crop-${crop})`); g.append(icon(pic));
     words.append(el('span', null, label), sub); a.append(g, words, n); list.append(a); at.set(k, { a, n, sub, label });
@@ -63,7 +63,6 @@ export function drawKpis(slot, fv, { flat = false, moved } = {}) {
     x.n.textContent = value ?? '—'; x.sub.textContent = value === null ? 'not read' : sub;
     x.a.className = 'fk-line' + (value === null || value === 0 ? ' is-quiet' : tone ? ' is-' + tone : '');
     x.a.title = title || ''; x.a.setAttribute('aria-label', `${x.label}: ${value ?? 'not read'}${sub && value !== null ? ', ' + sub : ''}`);
-    moved?.();
   };
   const s = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
@@ -91,7 +90,6 @@ export function drawKpis(slot, fv, { flat = false, moved } = {}) {
     put('alarms', count, sub, 'bad', tip);
     x.a.classList.toggle('is-out', lines.length > 0);
     if (lines.length) x.sub.replaceChildren(...lines.map(([level, head, text]) => { const p = el('span', 'fk-out is-' + level); p.append(el('strong', null, head), ' ' + text); return p; }), ...(rest ? [el('span', 'fk-out', rest)] : []));
-    moved?.();
   }
   // the open issues hold the pest cases too: those have their own line, and are taken off here
   let cases, issues;
@@ -131,13 +129,13 @@ export function drawKpis(slot, fv, { flat = false, moved } = {}) {
     due('tomorrow', on(d.calendar, next) || on((await rpc('dashboard', { p_farm: fv.farm.id, p_on: next }).catch(() => null))?.calendar, next));
   }
   const p = { p_farm: fv.farm.id };
-  const read = () => openFast([['dashboard', p, true], ['scouting_dates', { ...p, p_before: null, p_limit: 1 }, true], ...(flat ? [['pest_overview', p, true]] : [])], {
+  const read = () => openFast([['dashboard', p, true], ['scouting_dates', { ...p, p_before: null, p_limit: 1 }, true]], {
     // what is kept from before is drawn first: a part not kept waits for the answer, and the numbers of another day are not today's
-    show: ([d, dates, over], fresh) => { if (fresh || d?.today === farmToday()) farm(d); if (fresh || dates) scouted(dates); if (flat && (fresh || over)) pest(over); },
+    show: ([d, dates], fresh) => { if (fresh || d?.today === farmToday()) farm(d); if (fresh || dates) scouted(dates); },
     stillHere: () => fv.live() && list.isConnected,
   });
   // nothing kept and nothing read: said, not left waiting
-  const none = () => { if (fv.live() && list.isConnected) { farm(null); scouted(null); if (flat) pest(null); } };      // a number already there stays (put)
+  const none = () => { if (fv.live() && list.isConnected) { farm(null); scouted(null); } };      // a number already there stays (put)
   read().catch(e => console.warn('Farm view numbers', e)).then(none);
   const offs = [fv.onTick(n => { if (n % 5 === 0) read().catch(() => {}); }), hasFn ? fv.onFn(farmnet) : () => {}];
   return { pest, ask: n => put('ask', n, n ? 'crop or date not known' : 'all known', 'warn'), dispose() { offs.forEach(f => f()); list.remove(); } };

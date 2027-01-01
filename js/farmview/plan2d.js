@@ -152,9 +152,11 @@ export function drawPlan(slot, fv) {
   site.bays.forEach(b => { for (let i = 0; i < (b.rows || 0); i++) rg.append(Object.assign(svgEl('text', { x: X(b.s0 + (i + 0.5) * (b.s1 - b.s0) / b.rows), y: Y(0) + 16, 'text-anchor': 'middle' }, 'fv-axis'), { textContent: String.fromCharCode(65 + i) })); });
   svg.append(rg);
 
-  // ── the cameras and what they see (drawn only: the clicks go through to what lies under them)
+  // ── the cameras; what one sees is drawn only while it is pointed at or picked, here or by its card (owner, 1 Jan 2027)
   const cg = svgEl('g', {}, 'fv-cameras');
   cg.dataset.layer = 'cameras';
+  const unpick = () => cg.querySelectorAll('.is-picked').forEach(g => g.classList.remove('is-picked'));
+  svg.addEventListener('click', unpick);
   (site.cameras || []).forEach(c => {
     const a = c.aim * Math.PI / 180, half = c.hfov / 2 * Math.PI / 180;
     const pt = ang => [X(c.s + Math.sin(ang) * c.range), Y(c.d + Math.cos(ang) * c.range)];
@@ -163,10 +165,14 @@ export function drawPlan(slot, fv) {
     const wedge = svgEl('polygon', { points: pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ') }, 'fv-fov fv-fov-' + c.kind);
     const dot = svgEl('circle', { cx: X(c.s), cy: Y(c.d), r: 11 }, 'fv-cam fv-cam-' + c.kind);
     const label = Object.assign(svgEl('text', { x: X(c.s), y: Y(c.d) + 4, 'text-anchor': 'middle' }, 'fv-cam-id'), { textContent: c.id });
-    // only the light shape: no tooltip, no click — a camera is opened from the camera strip under the plan, and pointing
-    // at its card there lights its shape here (camstrip.js, data-cam; owner, 10 Dec 2026)
+    // a click keeps the area until the next click; the camera itself opens from its card under the plan, and pointing at
+    // that card lights the area too (camstrip.js, data-cam; owner, 10 Dec 2026)
     const one = svgEl('g', {}, 'fv-cam-g');
     one.dataset.cam = c.id;
+    dot.setAttribute('tabindex', '0'); dot.setAttribute('role', 'button'); dot.setAttribute('aria-label', `Camera ${c.id}: show what it sees`);
+    const pick = e => { e.stopPropagation(); const on = !one.classList.contains('is-picked'); unpick(); one.classList.toggle('is-picked', on); };
+    dot.addEventListener('click', pick);
+    dot.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e); } });
     one.append(wedge, dot, label);
     cg.append(one);
   });

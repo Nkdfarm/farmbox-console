@@ -17,7 +17,6 @@ import { fnRead, fnLive } from './data.js';
 import { replay, takeFellBack, wasSilent, farmnetSlow, fnBadge, farmnetVia } from '../farmnet/shell.js';
 import { drawPlan } from './plan2d.js';
 import { drawBlocks } from './blocks.js';
-import { drawKpis } from './side.js';
 import { drawClimate } from './climate.js';
 import { drawCamStrip } from './camstrip.js';
 import { outageStrip } from './outage.js';
@@ -114,10 +113,9 @@ export async function renderFarmView(view, farm) {
   };
   swipe(pageBox.climate); swipe(pageBox.cams);
   scroller.append(board);
-  // sensors or gateways FarmNet has lost (outage.js, owner 26 Dec 2026): said in the box "FarmNet alarms" (side.js, 29 Dec 2026); above the page only on a tablet's Climate and Cams
+  // sensors or gateways FarmNet has lost (outage.js, owner 26 Dec 2026): said in the box "FarmNet alarms" of the Map (side.js, 29 Dec 2026); above the page where that box is not: 2D, 3D, a tablet's Climate and Cams
   const outage = outageStrip(() => { view.style.setProperty('--fv-out', (outage.box.offsetHeight ? outage.box.offsetHeight + 6 : 0) + 'px'); fitHeight(); if (fitting()) applyZoom(false); });
-  const nums = el('div', 'fv-nums');       // the numbers of the Map's left side, in one row where there is no Map (2D, 3D, FarmLab)
-  view.append(bar, outage.box, nums, scroller);
+  view.append(bar, outage.box, scroller);
   if (kioskOn()) view.classList.add('is-kiosk');
 
   // ── the shared object
@@ -162,7 +160,7 @@ export async function renderFarmView(view, farm) {
     view.classList.toggle('is-tablet', t);
     if (t) {
       pageBox.climate.replaceChildren(decide, hasFn ? slots.climate : slots.weather);
-      pageBox.plan.replaceChildren(nums, mapPage, scroller);
+      pageBox.plan.replaceChildren(mapPage, scroller);
       board.replaceChildren(slots.plan);
       pageBox.cams.replaceChildren(slots.cams);
       view.replaceChildren(bar, outage.box, pageBox.climate, pageBox.plan, pageBox.cams, dots);
@@ -170,7 +168,7 @@ export async function renderFarmView(view, farm) {
     } else {
       bar.prepend(decide);
       board.replaceChildren(...[hasFn ? slots.climate : slots.weather, slots.plan, slots.cams]);
-      view.replaceChildren(bar, outage.box, nums, scroller);
+      view.replaceChildren(bar, outage.box, scroller);
     }
     if (planCtl && viewOf() === 'map') showPlan();      // the map is drawn for one or the other
   };
@@ -270,7 +268,7 @@ export async function renderFarmView(view, farm) {
   const ro = new ResizeObserver(() => { arrange(); fitHeight(); if (fitting()) applyZoom(false); });
   const top = document.getElementById('head'); if (top) ro.observe(top);   // the assistant opened or folded above it (29 Dec 2026)
   ro.observe(scroller); ro.observe(board);   // the board grows when FarmNet's blocks fill: Page follows
-  visit.signal.addEventListener('abort', () => { ro.disconnect(); clearInterval(timer); planCtl?.dispose?.(); numCtl?.dispose(); });
+  visit.signal.addEventListener('abort', () => { ro.disconnect(); clearInterval(timer); planCtl?.dispose?.(); });
 
   // the scroller fills the window under the console's top bars (the whole screen in full screen)
   const fitHeight = () => {
@@ -289,10 +287,8 @@ export async function renderFarmView(view, farm) {
   const seg = el('div', 'seg fv-seg');
   const VIEWS = [...(site.blocks ? [['map', 'Map']] : []), ['2d', '2D'], ...(site.model3d !== false ? [['3d', '3D']] : [])];
   const viewOf = () => { const v = pref.get(VIEW_KEY); return VIEWS.some(([k]) => k === v) ? v : VIEWS[0][0]; };
-  let numCtl = null;
   const showPlan = async () => {
     planCtl?.dispose?.();
-    numCtl?.dispose(); numCtl = viewOf() === 'map' ? null : drawKpis(nums, fv, { flat: true, moved: () => fitHeight() });
     slots.plan.textContent = ''; mapPage.textContent = '';
     view.dataset.view = viewOf(); slots.plan.style.height = viewOf() === 'map' ? 'auto' : planHeight + 'px';
     seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === viewOf())));

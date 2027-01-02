@@ -117,7 +117,8 @@ export function windowShots(par, x, shot) {
 //     hand held Pepper, not Cucumber's own cycle; 26 Dec: an EBB 1B by hand did not hold NFT, both from the Day Tank): busy
 //   · a cycle's pause counts from the end of its last real shot: a shot that waited moves all that follow
 //   · a program not made yet, switched off or deleted at that hour holds nobody (its own whole day is still drawn)
-//   · when FarmNet restarts, every cycle that is on begins again with a shot at that moment (restarts)
+//   · at midnight, and when FarmNet restarts (restarts), every cycle that is on begins again: with a shot at that moment, or with one
+//     whole pause when "Irrig. Once at Start Time" is off (windows-plan.js chainOf). Never from the last shot of the evening before
 // It never looks at which shots ran, nor at when a program was switched on or changed (owner, 24 Dec 2026: "the theoretical
 // shots of the day, with the last saved parameters, over the log of realized shots").
 // programs: programsOn's or irrigation-day.js programsNow's, in FarmNet's order; plan on one: used as it is (a panel being

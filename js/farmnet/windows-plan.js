@@ -105,6 +105,7 @@ export function planFromFarmnet(prog, par, diy = {}) {
     valves, mint: Math.round((num(diyV(par?.MINT)) ?? 0) / 60), maxt: Math.round((num(diyV(par?.MAXT)) ?? 0) / 60),
     cmd: Number(par?.CMD) === 0 ? 0 : 1,
     days: { mode: Number(par?.DT?.DMD) || 0, every: Number(par?.DT?.DID) || 1, weekdays: Number(par?.DT?.DWD) || 127 },
+    once: par?.RSIF !== false,   // "Irrig. Once at Start Time": how each start begins (chainOf); not given (a copy of a past day): on
     from: 'farmnet',
   };
   // the off of each period: CST's own periods when it is DIY, else its one value, else (a timer) the mean gap of its starts
@@ -243,7 +244,7 @@ export function dayOf(plan, sun) {
 }
 
 // → { starts: [{ at: seconds after midnight, k: its period }], perPeriod, on }: the day these settings make, counted from
-// midnight (owner, 21 Nov 2026: a day like today, the program running since midnight). It never looks at what ran: the clock
+// midnight, as FarmNet does (chainOf; owner, 21 Nov 2026: a day like today, the program running since midnight). It never looks at what ran: the clock
 // draws this day and, over it, the real shots (owner, 24 Dec 2026).
 export function simulate(plan, sun) {
   const d = dayOf(plan, sun); if (!d) return null;
@@ -273,15 +274,22 @@ export function chainOf(plan, d) {
   // no 12:42 shot — at 13:40 FarmNet's countdown said 23:22, the 06:43 end + 999 min). So the next shot is the first
   // moment, period by period from the end, at which the period's interval has passed since the end (at a period's start
   // when it passed already); a period set to no irrigation is skipped, and the one after it begins with a shot whatever the pause:
-  // the program is switched on again there ("Irrig. Once at Start Time"; Strawberry, 27 Dec 2026: watered at 06:01, again at 07:16)
+  // the program is switched on again there ("Irrig. Once at Start Time"; Strawberry, 27 Dec 2026: watered at 06:01, again at 07:16).
+  // A start is midnight, a restart of FarmNet, or that switch-on: the count never goes on from the shot before it. With the tick
+  // (plan.once) it begins with a shot; without it, with one whole pause. FB1, 2 Jan 2027: EBB 1B's pause at night is 350 min and its
+  // first shot came at 05:51 on 30 Dec, after a last one at 22:00, and on 31 Dec, after one at 23:51; with the tick on, 24 to 28 Dec, at 00:10
+  const once = plan.once !== false;
+  // waited: a start at `from`
   const nextAfter = (end, waited = false, from = end) => {
-    let at0 = waited;
+    let at0 = waited && once;
+    if (waited && !once) end = from;
     for (let g = 0; g < 8; g++) {
       const off = plan.periods[kOf(from)]?.off, bound = nextBound(from);
       if (off !== null && off !== undefined) {
         const c = at0 ? from : Math.max(from, end + Math.max(60, Math.round(off * 60)) + LAG);
         if (c < bound) return c;
-      } else at0 = true;
+      } else if (once) at0 = true;
+      else end = bound;
       from = bound;
     }
     return null;
@@ -343,7 +351,7 @@ export function morningLate(plan, sun, sim = null) {
   const fits = [], said = sim?.starts.find(s => s.k === 0)?.at ?? at;
   for (let c = 900; c <= d.periods[2].len; c += 900) {
     if (c < d.on + 60) continue;
-    const p = { ...plan, periods: plan.periods.map(x => ({ ...x })) }; setCycle(p, 2, c);
+    const p = { ...plan, once: true, periods: plan.periods.map(x => ({ ...x })) }; setCycle(p, 2, c);   // (Save sets the tick)
     const x = first(p); if (x !== null && x - start <= 60) fits.push({ c, n: simulate(p, sun).starts.length });
   }
   const best = fits.filter(f => f.c < night).pop() || fits.find(f => f.c > night), n = simulate(plan, sun).starts.length;

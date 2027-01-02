@@ -123,8 +123,10 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
   const bar = el('div'), says = el('div'), times = [0, 1, 2].map(() => el('div', 'hint sc-times'));
   // a day like today with the farm's other programs: those of one pump wait for each other, as FarmNet runs them (and as the clock
   // draws it). others: irrigation-day.js programsNow's; a new program is the last of FarmNet's list
+  // Save always sets "Irrig. Once at Start Time": while editing the day is drawn with it, while viewing as FarmNet holds it
+  const asDrawn = () => (may ? { ...plan, once: true } : plan);
   const simDay = () => {
-    const id = prog?.ID ?? null, me = { ID: id, NM: '', on: true, valves: [], set: { par: { SRC: r.par.SRC } }, plan };
+    const id = prog?.ID ?? null, me = { ID: id, NM: '', on: true, valves: [], set: { par: { SRC: r.par.SRC } }, plan: asDrawn() };
     const at = others.findIndex(o => Number(o.ID) === Number(id)), all = id !== null && at >= 0 ? others.map((o, i) => (i === at ? me : o)) : [...others, me];
     const marks = plannedDay(all, sun, farmToday()).get(id)?.marks || [];
     return { starts: marks.map(m => ({ at: m.a * 60, k: m.k })), perPeriod: [0, 1, 2].map(k => marks.filter(m => m.k === k).length), on: num(plan.on) ?? W.dayOf(plan, sun)?.on ?? 0 };
@@ -139,7 +141,7 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
     });
     says.replaceChildren(summary(sim), ...(probs.length ? [el('div', 'note bad', `Not ready: ${probs.join(' · ')}`)]
       : [...[...W.warningsOf(plan, sun, sim), ...W.longCycles(plan, sun, sim)].map(w => el('div', 'note warn', w)),
-        ...W.morningLate(plan, sun, sim).map(w => el('div', 'note', w))]));
+        ...W.morningLate(asDrawn(), sun, sim).map(w => el('div', 'note', w))]));
   };
   const out = el('div', 'win-result');
   d.body.append(body, out);
@@ -451,7 +453,7 @@ export async function openSunCycle(ctx, c, p, { recipes = [], records = [], prog
       if (res?.prog) prog = res.prog;   // made: later Saves change this program, never a second one
       if (res?.ok) {   // sent: back to viewing what FarmNet now holds
         plan.enNow = plan.periods.map(x => x.off !== null && (plan.switchOn || res.wasOn));   // on in every period with a cycle, or off
-        plan.switchOn = false;
+        plan.switchOn = false; plan.once = true;
         plan.kept = (plan.kept || []).filter(k => !k.dropped); plan.drop = [];   // the dropped influences are gone on FarmNet
         held = true;
         saved = structuredClone(plan); was = JSON.stringify(strip(plan)); may = false; redraw(); footer();
@@ -480,6 +482,7 @@ const STEP_OF = { st: 1, et: 2, cst: 3, en: 4 };
 
 export async function saveSun(ctx, c, prog, planIn, sun, out, go, sourceIds, programs = []) {
   const plan = structuredClone(strip(planIn));
+  plan.once = true;   // as prepareSave sends it
   plan.enNow = planIn.enNow;
   const early = W.problemsOf(plan, sun);
   if (early.length) { toast(`Not sent: ${early[0]}`, 'bad'); return { ok: false }; }
